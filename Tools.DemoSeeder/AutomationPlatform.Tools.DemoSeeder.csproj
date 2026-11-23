@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Contracts\AutomationPlatform.Contracts.csproj" />
+    <ProjectReference Include="..\Engine\AutomationPlatform.Engine.csproj" />
+    <ProjectReference Include="..\Diagnostics.Printing\AutomationPlatform.Diagnostics.Printing.csproj" />
+    <ProjectReference Include="..\Platform.Windows\AutomationPlatform.Platform.Windows.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>
