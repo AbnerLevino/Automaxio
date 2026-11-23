@@ -4,10 +4,22 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <!-- Só para o ícone na área de notificação (NotifyIcon), que o WPF não tem. Faz parte do SDK. -->
+    <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>AutomationPlatform.Host.Desktop</RootNamespace>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Os nomes do Windows Forms (Button, Application...) colidem com os do WPF: nada de using automático deles. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="automaxion.config.example.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Contracts\AutomationPlatform.Contracts.csproj" />

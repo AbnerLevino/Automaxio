@@ -1,0 +1,8 @@
+{
+  "//": "Copie este arquivo para automaxion.config.json (ao lado do programa) para enviar os atendimentos ao painel do suporte.",
+  "//chave": "Os valores abaixo são os de DESENVOLVIMENTO do Server.Api (appsettings.Development.json). Nunca use em produção.",
+  "servidor": "http://localhost:5180",
+  "cliente": "LOJA-TESTE",
+  "chave": "dev-chave-loja-teste",
+  "inatividadeMinutos": 15
+}

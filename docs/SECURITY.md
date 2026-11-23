@@ -6,7 +6,26 @@
 - Não exige administrador. Se faltar permissão, a fonte é marcada `PermissionDenied` e o resultado vira `Inconclusive`; o programa não trava.
 - Não executa comandos arbitrários: a única entrada é o id de um diagnóstico já registrado.
 - Não coleta nomes de documentos da fila, conteúdo de arquivos, credenciais ou senhas.
-- Não envia dados pela rede nem chama serviços externos. O relatório, hoje, fica só em memória (`IReportSink`); quando houver um destino definido, o texto da tela deve passar a dizê-lo.
+- Não chama serviços externos nem IA. O único envio pela rede é o do relatório ao painel do suporte, e só quando a instalação está configurada para isso (seção abaixo).
+
+## Envio do relatório ao painel do suporte
+
+Até a versão 1.3 do relatório, nada saía da máquina. Agora, **por decisão explícita do projeto**, o relatório de cada atendimento pode ser enviado ao servidor do painel (`Server.Api`), para o suporte ver o que a automação fez sem entrar na máquina do cliente.
+
+- **Desligado por padrão.** Só envia se existir `automaxion.config.json` ao lado do programa (ou as variáveis `AUTOMAXION_SERVIDOR`, `AUTOMAXION_CLIENTE`, `AUTOMAXION_CHAVE`). Sem isso, o relatório fica só em memória, como antes.
+- **O que sai:** o relatório JSON (seção "Dados que aparecem no relatório") mais a origem: código do cliente, nome do computador, versão do programa e se é demonstração. **Não sai:** usuário do Windows, nomes de documentos, conteúdo de arquivos, credenciais.
+- **Como sai:** `POST /api/relatorios` com a chave da instalação no cabeçalho `X-Installation-Key`. O servidor aceita só se a chave for a **do cliente que o relatório declara**: uma máquina não envia em nome de outro cliente. No servidor, a chave é guardada como hash SHA-256 e comparada em tempo constante.
+- **Criptografia:** HTTP sem criptografia só é aceito para o próprio computador (`localhost`). Para a rede, o programa exige `https://`, salvo a opção de desenvolvimento `permitirHttpNaRede` / `AUTOMAXION_DEV_HTTP=1`. Do lado do servidor, escutar na rede é opção explícita (`Painel:ListenOnNetwork`), e HTTP vindo da rede exige `Painel:AllowHttpOnNetwork`, que aparece como aviso no log e no painel. Nunca use essas opções fora de uma rede de teste sua.
+- **Caixa de saída:** antes de qualquer envio, o relatório é gravado em `%LOCALAPPDATA%\Automaxion\caixa-de-saida` (gravação atômica). Sem conexão, ele espera e é reenviado ao abrir o programa e a cada 5 minutos. O servidor ignora reenvios do mesmo `reportId`. O que o servidor recusa por formato vai para `recusados\` e não é reenviado. A pasta é do perfil do usuário: quem usa a máquina pode ler os relatórios dela (eles contêm o mesmo que a tela mostrou).
+- **A tela diz a verdade:** "serão enviados" até o servidor confirmar, e só então "foram enviados".
+- **Painel sem login, por enquanto:** nesta etapa o servidor roda só na máquina do autor, com dados de demonstração e máquinas de teste próprias. Dados de clientes reais **não** devem ser enviados a um servidor pessoal. O login dos técnicos vem antes de qualquer uso fora disso.
+
+## Atendimento aberto, inatividade e abandono
+
+- Com um atendimento aberto, o X **esconde** a janela (ícone na área de notificação) em vez de encerrar. Abrir o programa de novo traz a mesma janela (instância única por sessão do Windows).
+- Uma pergunta sem resposta por 15 minutos (configurável) encerra o atendimento como **abandonado**. Nada mais é alterado no computador, e o relatório parcial vai para o suporte.
+- A cada passo, um rascunho do atendimento fica na caixa de saída. Se o computador desligar no meio, o rascunho vira relatório de abandono na próxima abertura (depois do limite de inatividade mais 5 minutos).
+- Uma correção cuja confirmação demorou 1 minuto ou mais **confere a condição de novo** antes de executar: o computador pode ter mudado enquanto a pergunta esperava.
 
 ## Correções: só com confirmação, uma ação nomeada por vez
 
@@ -34,7 +53,9 @@ Nome e identificador de dispositivos de impressão e nomes de filas instaladas. 
 
 ## Limitações conhecidas
 
-- O relatório não é assinado nem criptografado.
+- O relatório não é assinado nem criptografado em repouso (caixa de saída e banco do painel).
+- A chave da instalação fica em texto no `automaxion.config.json`: quem lê o arquivo pode enviar relatórios em nome daquele cliente. Na implantação real, o arquivo deve ficar numa pasta protegida, como o executor elevado.
+- As chaves de `Server.Api/appsettings.Development.json` são públicas (estão no repositório) e servem só para desenvolvimento.
 - Se o WMI estiver comprometido ou adulterado, os dados refletirão isso.
 - A confiabilidade do resultado depende do que o Windows reporta; ver `limitations` em cada relatório.
 - O executor não é assinado digitalmente, e a distribuição (instalador em pasta protegida, assinatura) ainda não foi desenhada: depende de como será implantado.
