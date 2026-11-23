@@ -103,8 +103,13 @@ function TimelineCard({ report }: { report: DiagnosticReport }) {
   );
 }
 
+/** O servidor aceita qualquer relatório 1.x: um tipo que este painel ainda não conhece aparece pelo nome, sem derrubar a página. */
+function kindOf(entry: TimelineEntry) {
+  return timelineKind[entry.kind] ?? { label: entry.kind, symbol: '·' };
+}
+
 function Bullet({ entry }: { entry: TimelineEntry }) {
-  const symbol = entry.kind === 'StepFinished' ? verdict[entry.data?.verdict ?? '']?.symbol ?? '✔' : timelineKind[entry.kind].symbol;
+  const symbol = entry.kind === 'StepFinished' ? verdict[entry.data?.verdict ?? '']?.symbol ?? '✔' : kindOf(entry).symbol;
   return <Text size="xs" fw={700}>{symbol}</Text>;
 }
 
@@ -114,7 +119,7 @@ function EntryTitle({ entry }: { entry: TimelineEntry }) {
   return (
     <Group gap={6}>
       <Text size="xs" c="dimmed">{time(entry.atUtc)}</Text>
-      <Text size="sm" fw={600} c={color}>{timelineKind[entry.kind].label}</Text>
+      <Text size="sm" fw={600} c={color}>{kindOf(entry).label}</Text>
     </Group>
   );
 }

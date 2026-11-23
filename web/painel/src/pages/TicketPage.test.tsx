@@ -51,6 +51,18 @@ describe('Chamado', () => {
     expect(within(card).getByText('Consultando Win32_Printer.')).toBeInTheDocument();
   });
 
+  it('tipo de evento que o painel não conhece (relatório mais novo) aparece pelo nome, sem derrubar a página', async () => {
+    const novo = { atUtc: new Date().toISOString(), kind: 'AlgoNovo', text: 'Evento de uma versão mais nova.', data: null };
+    const base = detail();
+    server.use(http.get('*/api/chamados/:number', () => HttpResponse.json({
+      ...base, report: { ...base.report, timeline: [...(base.report.timeline ?? []), novo] },
+    })));
+    renderAt('/chamados/7');
+
+    expect(await screen.findByText('Evento de uma versão mais nova.')).toBeInTheDocument();
+    expect(screen.getByText('AlgoNovo')).toBeInTheDocument();
+  });
+
   it('sem o nome do técnico, pede o nome em vez de mostrar as ações', async () => {
     renderAt('/chamados/7');
 
