@@ -86,6 +86,7 @@ static void Json(JsonSerializerOptions options)
 {
     options.Converters.Add(new JsonStringEnumConverter());
     options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
+    options.NumberHandling = JsonNumberHandling.Strict;   // número é número (o padrão web aceitaria "12" como texto)
 }
 
 /// <summary>Visível para os testes de integração (WebApplicationFactory).</summary>
