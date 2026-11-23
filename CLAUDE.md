@@ -20,7 +20,8 @@ Motor de diagnóstico e correção assistida de impressoras no Windows, mais um 
 | `Host.Elevated` | Executor com UAC, lista fixa de ações |
 | `Server.Api` (ASP.NET Core, Controllers) | API do painel, SQLite/EF Core (migrations em `Data/Migrations`), catálogo dos 36 modelos homologados em `Catalog/printers.json`, SignalR `/hubs/chamados` |
 | `web/painel` | React + TypeScript + Mantine. Tipos gerados da API (`npm run api:tipos`) |
-| `Tests`, `Server.Tests`, `web/painel` (Vitest+MSW) | ~512 + 71 + 14 testes |
+| `Tools.DemoSeeder` | Enche o painel com ~40 atendimentos de demonstração (fluxo real sobre o `DemoPrintingProvider`, perfis de resposta, 14 dias, semente fixa = sem duplicar) |
+| `Tests`, `Server.Tests`, `web/painel` (Vitest+MSW) | 512 + 72 + 15 testes |
 
 ## Comandos
 ```powershell
@@ -31,6 +32,7 @@ npm run build                                        # gera Server.Api/wwwroot
 npm test
 dotnet tool run dotnet-ef migrations add <Nome> --project Server.Api --output-dir Data/Migrations
 dotnet run --project Host.Desktop -- --demo pausada  # janela com dados falsos
+dotnet run --project Tools.DemoSeeder                # dados de demonstração no painel (--simular, --dias, --semente)
 ```
 Envio da janela: `Host.Desktop/automaxion.config.example.json` (copiar para `automaxion.config.json`) ou variáveis `AUTOMAXION_SERVIDOR/CLIENTE/CHAVE`. Chaves de desenvolvimento em `Server.Api/appsettings.Development.json`.
 
@@ -39,10 +41,8 @@ Envio da janela: `Host.Desktop/automaxion.config.example.json` (copiar para `aut
 - Formato do relatório: `docs/DIAGNOSTIC-REPORT.md` · Segurança: `docs/SECURITY.md`
 
 ## Estado (2026-11-23)
-Fases **P1 a P6 feitas e commitadas**. **Falta a fase 7** (o autor retoma com o comando **"fase 7"**):
-1. Resumo diário e filtro de datas por **data do atendimento** (`StartedAtUtc`) em vez de recebimento, em `Server.Api/Tickets/TicketQueries.cs` (a ordem da lista continua por recebimento; repetição continua por recebimento).
-2. `Tools.DemoSeeder` (console net10.0-windows): roda os cenários do `DemoPrintingProvider` com respostas programadas (perfis: resolvido, recusou corrigir, papel atolado, abandono, cancelado...), relógio no passado espalhado em ~14 dias, clientes de demonstração, `isDemo = true`, e envia ao `/api/relatorios`.
-3. Conferência visual do painel com dados (ex.: screenshot headless do Edge) e reescrever o `README.md` (está desatualizado).
-4. Ao fim: commit e **push para o GitHub** (o autor já pediu push ao terminar tudo).
+Fases **P1 a P6 e a fase 7 feitas** (datas pelo atendimento, `Tools.DemoSeeder`, conferência visual, README) e enviadas ao GitHub.
+
+Atenção: `Server.Api/wwwroot` está no `.gitignore`. Depois de mudar o painel, rodar `npm run build`, senão o servidor serve um painel velho (foi o que derrubou a página do chamado na P6).
 
 Pendência aberta: numa sonda de UI, a pergunta "qual impressora?" se respondeu sozinha duas vezes (Epson, ~2 s). Não reproduziu em 4 tentativas seguidas e a versão anterior não teve o problema; suspeita de clique físico do autor. Perguntar a ele.
