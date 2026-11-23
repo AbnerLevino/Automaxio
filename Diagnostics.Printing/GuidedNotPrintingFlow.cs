@@ -27,6 +27,19 @@ public sealed class GuidedNotPrintingFlow(
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly TimeSpan _collectTimeout = collectTimeout ?? DefaultCollectTimeout;
+    private readonly GuidedTimeline _timeline = new(clock ?? TimeProvider.System);
+
+    // O estado da execução em andamento: o relatório parcial (rascunho ou abandono) é montado a partir dele.
+    private readonly Guid _reportId = Guid.NewGuid();
+    private readonly List<ActionRecord> _actions = [];
+    private DateTimeOffset? _started;
+    private (PrintingSnapshot Snapshot, ScenarioAnalysis Analysis)? _last;
+
+    /// <summary>Toda pergunta ao usuário passa por aqui, para a pergunta e a resposta irem para a linha do tempo.</summary>
+    private IUserInteraction User => _timeline.Wrap(user);
+
+    /// <summary>Identidade deste atendimento (vai no relatório final e no parcial).</summary>
+    public Guid ReportId => _reportId;
 
     /// <summary>Quais impressoras entram na análise: o padrão do cenário, uma escolhida, ou todas as físicas ("não sei qual").</summary>
     private sealed record PrinterScope(string? Only = null, bool AllPhysical = false)
@@ -51,7 +64,9 @@ public sealed class GuidedNotPrintingFlow(
     public async Task<DiagnosticReport> RunAsync(IProgress<GuidedEvent> events, CancellationToken cancellationToken = default)
     {
         var started = _clock.GetUtcNow();
-        var actions = new List<ActionRecord>();
+        lock (_actions) _started = started;
+        var actions = _actions;
+        events = _timeline.Wrap(events);
         try
         {
             return await RunCoreAsync(started, events, actions, cancellationToken);
@@ -87,7 +102,7 @@ public sealed class GuidedNotPrintingFlow(
         if (physical.Count > 1)
         {
             var options = physical.Select(n => new Choice(n, n)).Append(new Choice(AnyPrinter, "Não sei qual")).ToList();
-            var choice = await user.ChooseAsync("Encontrei mais de uma impressora. Qual delas está com problema?", options, ct);
+            var choice = await User.ChooseAsync("Encontrei mais de uma impressora. Qual delas está com problema?", options, ct);
             if (choice is null)
                 return Finish(started, actions, analysis, snapshot,
                     new FlowClosing(FlowResult.Cancelled, ClosingBasis.None, "Você cancelou. Nada foi alterado."), events);
@@ -134,7 +149,7 @@ public sealed class GuidedNotPrintingFlow(
         Say(events, "Sei como resolver isso.");
 
         // Depois do "sim" do usuário, a tela já mostra que a impressora está sendo corrigida.
-        var confirmation = new AnnounceOnConfirm(user, () =>
+        var confirmation = new AnnounceOnConfirm(User, () =>
         {
             if (cause.PrinterName is { } name)
                 events.Report(new PrinterStateChanged(name, PrinterCardState.Unknown, "corrigindo…"));
@@ -143,14 +158,14 @@ public sealed class GuidedNotPrintingFlow(
 
         var target = new ActionTarget(cause.PrinterName);
         var record = await runner.RunAsync(action, target, confirmation, ct);
-        actions.Add(record);
+        lock (actions) actions.Add(record);
         if (!Executed(record)) events.Report(new ActionFinished(record));   // o resultado de uma ação executada só é dito depois da conferência
 
         // Aprovação do administrador recusada: nada mudou. Oferece tentar de novo, sem repetir a pergunta já respondida.
-        while (record.Status == ActionStatus.ElevationDenied && await user.ConfirmAsync(RetryElevation, ct))
+        while (record.Status == ActionStatus.ElevationDenied && await User.ConfirmAsync(RetryElevation, ct))
         {
             record = await runner.RunAsync(action, target, AlreadyConfirmed.Instance, ct);
-            actions.Add(record);
+            lock (actions) actions.Add(record);
             if (!Executed(record)) events.Report(new ActionFinished(record));
         }
 
@@ -206,8 +221,8 @@ public sealed class GuidedNotPrintingFlow(
     {
         if (printer is null || catalog.Find(PrinterActionIds.PrintTestPage) is not { } testPage) return null;
 
-        var record = await runner.RunAsync(testPage, new ActionTarget(printer), user, ct);
-        actions.Add(record);
+        var record = await runner.RunAsync(testPage, new ActionTarget(printer), User, ct);
+        lock (actions) actions.Add(record);
         if (record.Status == ActionStatus.NotConfirmed) return null;   // não quis: sem fala sobre "ação não confirmada"
 
         events.Report(new ActionFinished(record));
@@ -250,7 +265,7 @@ public sealed class GuidedNotPrintingFlow(
     {
         while (true)
         {
-            var reply = await user.RequestPhysicalActionAsync(CauseWording.AtTheEquipment(cause.PrinterName, cause.Description), ct);
+            var reply = await User.RequestPhysicalActionAsync(CauseWording.AtTheEquipment(cause.PrinterName, cause.Description), ct);
             if (reply == PhysicalActionReply.Cancel)
                 return new FlowClosing(FlowResult.Cancelled, ClosingBasis.None, "Você cancelou. Nada foi alterado.");
             if (reply == PhysicalActionReply.Skipped)
@@ -284,7 +299,7 @@ public sealed class GuidedNotPrintingFlow(
 
     private async Task<FlowClosing> CloseWithUserAsync(FlowResult objective, ClosingTexts texts, CancellationToken ct)
     {
-        var answer = await user.AskIfResolvedAsync(texts.Question, ct);
+        var answer = await User.AskIfResolvedAsync(texts.Question, ct);
         return answer switch
         {
             ResolutionAnswer.Worked => new FlowClosing(FlowResult.Resolved, ClosingBasis.UserAnswer, texts.Worked),
@@ -309,7 +324,9 @@ public sealed class GuidedNotPrintingFlow(
         try
         {
             var (snapshot, analysis) = await scenario.AnalyzeAsync(new NarrationProgress(events), timeout.Token, events);
-            return (snapshot, Narrow(snapshot, analysis, scope));
+            var narrowed = (snapshot, Narrow(snapshot, analysis, scope));
+            lock (_actions) _last = narrowed;
+            return narrowed;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -371,6 +388,7 @@ public sealed class GuidedNotPrintingFlow(
         var outcome = AnalysisOutcomeBuilder.Build(snapshot, analysis, Headline);
         return new DiagnosticReport
         {
+            ReportId = _reportId,
             DiagnosticId = NotPrintingScenario.DiagnosticId,
             ExecutionStatus = ExecutionStatus.Completed,
             OverallStatus = outcome.OverallStatus,
@@ -382,8 +400,9 @@ public sealed class GuidedNotPrintingFlow(
             Sources = outcome.Sources,
             Limitations = outcome.Limitations,
             Recommendations = outcome.Recommendations,
-            Actions = actions,
-            Closing = closing
+            Actions = CopyOf(actions),
+            Closing = closing,
+            Timeline = _timeline.Snapshot()
         };
     }
 
@@ -391,6 +410,7 @@ public sealed class GuidedNotPrintingFlow(
         DateTimeOffset started, List<ActionRecord> actions, ExecutionStatus status, string summary, string error) =>
         new()
         {
+            ReportId = _reportId,
             DiagnosticId = NotPrintingScenario.DiagnosticId,
             ExecutionStatus = status,
             OverallStatus = OverallStatus.NotEvaluated,
@@ -398,9 +418,48 @@ public sealed class GuidedNotPrintingFlow(
             CompletedAtUtc = _clock.GetUtcNow(),
             Summary = summary,
             ErrorMessage = error,
-            Actions = actions,
-            Limitations = ["Nenhuma conclusão foi tirada: a execução não terminou normalmente."]
+            Actions = CopyOf(actions),
+            Limitations = ["Nenhuma conclusão foi tirada: a execução não terminou normalmente."],
+            Timeline = _timeline.Snapshot()
         };
+
+    /// <summary>
+    /// O relatório de um atendimento que parou no meio (o usuário ficou sem responder, ou o computador desligou):
+    /// tudo o que já aconteceu, com o resultado <see cref="FlowResult.Abandoned"/>. Serve para o abandono e para o
+    /// rascunho salvo durante o atendimento. Pode ser chamado enquanto o fluxo roda.
+    /// </summary>
+    /// <param name="reason">Por que parou, em palavras simples (vai no fechamento e na linha do tempo).</param>
+    public DiagnosticReport AbandonedReport(string reason)
+    {
+        DateTimeOffset? startedAt;
+        (PrintingSnapshot Snapshot, ScenarioAnalysis Analysis)? analyzed;
+        lock (_actions) (startedAt, analyzed) = (_started, _last);
+
+        var started = startedAt ?? _clock.GetUtcNow();
+        var closing = new FlowClosing(FlowResult.Abandoned, ClosingBasis.None, reason);
+        var timeline = _timeline.Snapshot().Append(new TimelineEntry(_clock.GetUtcNow(), TimelineKind.Interrupted, reason)).ToList();
+        var partial = Failure(started, _actions, ExecutionStatus.Cancelled, $"O atendimento parou antes do fim. {reason}", "Atendimento interrompido.")
+            with { Closing = closing, Timeline = timeline };
+
+        // O que já tinha sido verificado continua valendo como evidência para o suporte.
+        if (analyzed is not { } last) return partial;
+        var outcome = AnalysisOutcomeBuilder.Build(last.Snapshot, last.Analysis, Headline);
+        return partial with
+        {
+            OverallStatus = outcome.OverallStatus,
+            Summary = $"{outcome.Summary} O atendimento parou antes do fim. {reason}",
+            Findings = outcome.Findings,
+            Evidence = outcome.Evidence,
+            Sources = outcome.Sources,
+            Recommendations = outcome.Recommendations,
+            Limitations = [.. outcome.Limitations, "O atendimento não chegou ao fim: as conclusões valem só para o que foi verificado até ali."]
+        };
+    }
+
+    private static List<ActionRecord> CopyOf(List<ActionRecord> actions)
+    {
+        lock (actions) return [.. actions];
+    }
 
     private static string Describe(Exception ex) => $"{ex.GetType().Name}: {ex.Message}";
 

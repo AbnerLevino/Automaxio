@@ -9,9 +9,26 @@ namespace AutomationPlatform.Host.Desktop.Guided;
 /// Liga o fluxo guiado à tela. Roda o fluxo em segundo plano e consome, NA ORDEM, tudo que ele produz
 /// (eventos e perguntas) numa fila só, mostrando cada coisa pelo <see cref="IGuidedScreen"/> no ritmo da conversa.
 /// No fim mostra a conclusão. Se a tela falhar ou for cancelada, o fluxo é cancelado junto.
+/// <para>Inatividade: se uma pergunta fica sem resposta por <paramref name="inactivityLimit"/> (15 minutos por padrão),
+/// o atendimento é encerrado como abandonado e o relatório parcial é entregue mesmo assim.</para>
 /// </summary>
-public sealed class GuidedPresenter(ChatPacing pacing, IReportSink sink)
+public sealed class GuidedPresenter(ChatPacing pacing, IReportSink sink, TimeSpan? inactivityLimit = null, TimeProvider? clock = null)
 {
+    public static readonly TimeSpan DefaultInactivityLimit = TimeSpan.FromMinutes(15);
+
+    private readonly TimeSpan _limit = inactivityLimit ?? DefaultInactivityLimit;
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
+    /// <summary>
+    /// Recebe, depois de cada passo mostrado, o relatório parcial do atendimento (como ficaria se parasse agora).
+    /// A janela usa para salvar um rascunho: se o computador desligar no meio, o atendimento não se perde.
+    /// </summary>
+    public Action<DiagnosticReport>? Drafts { get; init; }
+
+    /// <summary>O motivo registrado quando o atendimento é encerrado por falta de resposta.</summary>
+    public string InactivityReason =>
+        $"O atendimento ficou {Minutes(_limit)} sem resposta e foi encerrado. Nada mais foi alterado.";
+
     public async Task<DiagnosticReport> RunAsync(
         Func<IUserInteraction, GuidedNotPrintingFlow> createFlow, IGuidedScreen screen, CancellationToken cancellationToken)
     {
@@ -29,11 +46,26 @@ public sealed class GuidedPresenter(ChatPacing pacing, IReportSink sink)
         {
             var board = new GuidedBoard();
             await foreach (var item in queue.Reader.ReadAllAsync(linked.Token))
+            {
                 await ShowAsync(item, board, screen, linked.Token);
+                Drafts?.Invoke(flow.AbandonedReport(InactivityReason));
+            }
 
             var report = await running;
             await screen.ShowConclusionAsync(ReportToChat.GuidedConclusion(report), linked.Token);
             return await EndServiceAsync(report, screen, linked.Token);
+        }
+        catch (InactivityException)
+        {
+            // Ninguém respondeu: o fluxo para (nada mais é alterado) e o que aconteceu até aqui vai para o suporte.
+            await linked.CancelAsync();
+            try { await running; } catch { /* o fluxo só estava esperando a resposta */ }
+
+            var abandoned = flow.AbandonedReport(InactivityReason);
+            await screen.ShowConclusionAsync(ReportToChat.GuidedConclusion(abandoned), cancellationToken);
+            await sink.SubmitAsync(abandoned, cancellationToken);
+            await screen.ShowClosedAsync(cancellationToken);
+            return abandoned;
         }
         catch
         {
@@ -53,8 +85,18 @@ public sealed class GuidedPresenter(ChatPacing pacing, IReportSink sink)
         var worthRating = report.ExecutionStatus == ExecutionStatus.Completed && report.Closing is { Result: not FlowResult.Cancelled };
         if (worthRating)
         {
-            var feedback = await screen.CollectFeedbackAsync(ct);
-            if (!feedback.IsEmpty) report = report with { Feedback = feedback };
+            // Avaliar é opcional: quem some na tela de avaliação não transforma o atendimento em abandonado.
+            ServiceFeedback feedback;
+            try { feedback = await AwaitUserAsync(screen.CollectFeedbackAsync, ct); }
+            catch (InactivityException) { feedback = ServiceFeedback.Create(null, null); }
+
+            if (!feedback.IsEmpty)
+                report = report with
+                {
+                    Feedback = feedback,
+                    Timeline = [.. report.Timeline, new TimelineEntry(_clock.GetUtcNow(), TimelineKind.Feedback, Describe(feedback),
+                        feedback.Rating is { } r ? new Dictionary<string, string> { ["rating"] = r.ToString() } : null)]
+                };
         }
 
         await sink.SubmitAsync(report, ct);
@@ -78,21 +120,58 @@ public sealed class GuidedPresenter(ChatPacing pacing, IReportSink sink)
                 break;
 
             case ConfirmItem c:
-                Complete(c.Reply, await screen.ConfirmAsync(c.Prompt, ct));
+                Complete(c.Reply, await AwaitUserAsync(t => screen.ConfirmAsync(c.Prompt, t), ct));
                 break;
             case ChooseItem c:
-                Complete(c.Reply, await screen.ChooseAsync(c.Question, c.Options, ct));
+                Complete(c.Reply, await AwaitUserAsync(t => screen.ChooseAsync(c.Question, c.Options, t), ct));
                 break;
             case PhysicalItem p:
-                Complete(p.Reply, await screen.RequestPhysicalAsync(p.Instruction, ct));
+                Complete(p.Reply, await AwaitUserAsync(t => screen.RequestPhysicalAsync(p.Instruction, t), ct));
                 break;
             case ResolvedItem r:
-                Complete(r.Reply, await screen.AskResolvedAsync(r.Question, ct));
+                Complete(r.Reply, await AwaitUserAsync(t => screen.AskResolvedAsync(r.Question, t), ct));
                 break;
         }
     }
 
     private static void Complete<T>(TaskCompletionSource<T> reply, T answer) => reply.TrySetResult(answer);
+
+    /// <summary>
+    /// Espera a resposta do usuário, mas não para sempre: passado o limite, a pergunta é retirada da tela
+    /// (o token dela é cancelado) e sai <see cref="InactivityException"/>. Só conta o tempo em que a tela espera o usuário.
+    /// </summary>
+    private async Task<T> AwaitUserAsync<T>(Func<CancellationToken, Task<T>> ask, CancellationToken ct)
+    {
+        using var prompt = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var answer = ask(prompt.Token);
+        var timeout = Task.Delay(_limit, _clock, prompt.Token);
+
+        var first = await Task.WhenAny(answer, timeout);
+        if (first == timeout && timeout.IsCompletedSuccessfully)
+        {
+            await prompt.CancelAsync();
+            throw new InactivityException();
+        }
+
+        await prompt.CancelAsync();   // a resposta chegou: o relógio para
+        return await answer;
+    }
+
+    private static string Describe(ServiceFeedback feedback)
+    {
+        var parts = new List<string>();
+        if (feedback.Rating is { } rating) parts.Add($"Nota {rating} de 5");
+        if (feedback.Comment is { } comment) parts.Add($"\"{comment}\"");
+        return "Avaliação do usuário: " + string.Join(", ", parts);
+    }
+
+    private static string Minutes(TimeSpan limit) =>
+        limit.TotalMinutes >= 1
+            ? (limit.TotalMinutes == 1 ? "1 minuto" : $"{limit.TotalMinutes:0} minutos")
+            : $"{limit.TotalSeconds:0.#} segundos";
+
+    /// <summary>O usuário não respondeu a tempo.</summary>
+    private sealed class InactivityException : Exception;
 
     /// <summary>Entrega os eventos do fluxo à fila, um a um e na ordem (Progress&lt;T&gt; poderia embaralhar).</summary>
     private sealed class QueueProgress(ChannelWriter<ScreenItem> queue) : IProgress<GuidedEvent>

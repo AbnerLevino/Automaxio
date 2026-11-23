@@ -44,14 +44,14 @@ public sealed class WpfGuidedScreen(ChatView view, Border boardHost) : IGuidedSc
         [
             new ChatButton<bool>(GuidedSpeech.Yes, true, Primary: true),
             new ChatButton<bool>(GuidedSpeech.NotNow, false)
-        ]);
+        ], cancellationToken);
 
     public Task<Choice?> ChooseAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken) =>
         view.AskAsync<Choice?>(question,
         [
             .. options.Select(o => new ChatButton<Choice?>(o.Label, o, Primary: true)),
             new ChatButton<Choice?>(GuidedSpeech.Cancel, null)
-        ]);
+        ], cancellationToken);
 
     public Task<PhysicalActionReply> RequestPhysicalAsync(string instruction, CancellationToken cancellationToken) =>
         view.AskAsync(instruction,
@@ -59,7 +59,7 @@ public sealed class WpfGuidedScreen(ChatView view, Border boardHost) : IGuidedSc
             new ChatButton<PhysicalActionReply>(GuidedSpeech.Done, PhysicalActionReply.Done, Primary: true),
             new ChatButton<PhysicalActionReply>(GuidedSpeech.CouldNot, PhysicalActionReply.Skipped),
             new ChatButton<PhysicalActionReply>(GuidedSpeech.Cancel, PhysicalActionReply.Cancel)
-        ]);
+        ], cancellationToken);
 
     public Task<ResolutionAnswer> AskResolvedAsync(string question, CancellationToken cancellationToken) =>
         view.AskAsync(question,
@@ -67,9 +67,9 @@ public sealed class WpfGuidedScreen(ChatView view, Border boardHost) : IGuidedSc
             new ChatButton<ResolutionAnswer>(GuidedSpeech.Worked, ResolutionAnswer.Worked, Primary: true),
             new ChatButton<ResolutionAnswer>(GuidedSpeech.StillBroken, ResolutionAnswer.StillNotWorking),
             new ChatButton<ResolutionAnswer>(GuidedSpeech.CannotTest, ResolutionAnswer.CannotTest)
-        ]);
+        ], cancellationToken);
 
-    public Task<ServiceFeedback> CollectFeedbackAsync(CancellationToken cancellationToken) => view.AskFeedbackAsync();
+    public Task<ServiceFeedback> CollectFeedbackAsync(CancellationToken cancellationToken) => view.AskFeedbackAsync(cancellationToken);
 
     public Task ShowClosedAsync(CancellationToken cancellationToken) => SpeakAsync(GuidedSpeech.Closed, cancellationToken);
 

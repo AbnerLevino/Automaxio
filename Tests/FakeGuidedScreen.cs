@@ -59,9 +59,26 @@ internal sealed class FakeGuidedScreen : IGuidedScreen
         return Task.FromResult(id is null ? null : options.Single(o => o.Id == id));
     }
 
+    /// <summary>O usuário "some": o pedido de ação física nunca é respondido (só termina se a pergunta for retirada).</summary>
+    public bool IgnorePhysical { get; set; }
+
+    /// <summary>O usuário "some" na tela de avaliação.</summary>
+    public bool IgnoreFeedback { get; set; }
+
+    /// <summary>Quantas perguntas foram retiradas da tela (token cancelado) sem resposta.</summary>
+    public int Withdrawn { get; private set; }
+
+    private Task<T> NeverAnswered<T>(CancellationToken cancellationToken)
+    {
+        var pending = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        cancellationToken.Register(() => { Withdrawn++; pending.TrySetCanceled(cancellationToken); });
+        return pending.Task;
+    }
+
     public Task<PhysicalActionReply> RequestPhysicalAsync(string instruction, CancellationToken cancellationToken)
     {
         Log.Add("physical");
+        if (IgnorePhysical) return NeverAnswered<PhysicalActionReply>(cancellationToken);
         if (FailOnPhysical?.Invoke() is { } failure) throw failure;
         var reply = Next(_physical, "ação física");
         if (reply == PhysicalActionReply.Done) OnPhysicalDone?.Invoke();
@@ -78,7 +95,7 @@ internal sealed class FakeGuidedScreen : IGuidedScreen
     {
         FeedbackAsked = true;
         Log.Add("feedback");
-        return Task.FromResult(Feedback);
+        return IgnoreFeedback ? NeverAnswered<ServiceFeedback>(cancellationToken) : Task.FromResult(Feedback);
     }
 
     public Task ShowClosedAsync(CancellationToken cancellationToken)

@@ -56,6 +56,10 @@ public static class ReportToChat
     /// </summary>
     public static ChatMessage GuidedConclusion(DiagnosticReport report)
     {
+        if (report.Closing is { Result: FlowResult.Abandoned } abandoned)
+            return new ChatMessage(ChatKind.Conclusion, "Atendimento encerrado por falta de resposta", ChatTone.Neutral,
+                abandoned.Message, ["Se ainda precisar, comece um novo atendimento ou procure o suporte."]);
+
         var common = Conclusion(report);
         if (report.ExecutionStatus != ExecutionStatus.Completed || report.Closing is not { } closing)
             return common;

@@ -60,7 +60,9 @@ public enum FlowResult
     /// <summary>Não há como afirmar nada (nenhuma causa achada, ou nada a verificar).</summary>
     Inconclusive,
     /// <summary>O usuário parou o fluxo. Nada mais foi alterado.</summary>
-    Cancelled
+    Cancelled,
+    /// <summary>O atendimento ficou sem resposta do usuário por tempo demais e foi encerrado no meio.</summary>
+    Abandoned
 }
 
 /// <summary>Em que se baseia a conclusão: na resposta do usuário ou na leitura objetiva do sistema.</summary>

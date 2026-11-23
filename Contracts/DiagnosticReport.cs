@@ -3,14 +3,22 @@ namespace AutomationPlatform.Contracts;
 /// <summary>Versão do formato JSON. Muda quando o formato muda de forma incompatível.</summary>
 public static class ReportSchema
 {
-    // 1.1 acrescentou "actions"; 1.2 acrescentou "closing"; 1.3 acrescentou "feedback". Relatórios anteriores continuam válidos: o campo novo vem vazio.
-    public const string CurrentVersion = "1.3";
+    // 1.1 acrescentou "actions"; 1.2 "closing"; 1.3 "feedback"; 1.4 "reportId", "origin", "timeline" e o resultado "Abandoned".
+    // Relatórios anteriores continuam válidos: o campo novo vem vazio.
+    public const string CurrentVersion = "1.4";
 }
 
 /// <summary>Resultado completo de uma execução. É o que sai em JSON.</summary>
 public sealed record DiagnosticReport
 {
     public string SchemaVersion { get; init; } = ReportSchema.CurrentVersion;
+
+    /// <summary>Identidade deste atendimento, criada na máquina. Quem recebe usa para não contar o mesmo relatório duas vezes. Null = relatório anterior à 1.4.</summary>
+    public Guid? ReportId { get; init; }
+
+    /// <summary>Cliente e máquina de onde o relatório veio. Null = não informado (ex.: terminal).</summary>
+    public ReportOrigin? Origin { get; init; }
+
     public required string DiagnosticId { get; init; }
     public required ExecutionStatus ExecutionStatus { get; init; }
     public required OverallStatus OverallStatus { get; init; }
@@ -34,6 +42,9 @@ public sealed record DiagnosticReport
 
     /// <summary>Descrição técnica do erro quando a execução não foi <see cref="ExecutionStatus.Completed"/>.</summary>
     public string? ErrorMessage { get; init; }
+
+    /// <summary>O atendimento na ordem em que aconteceu: verificações, perguntas e respostas, ações e fechamento. Vazio = sem fluxo guiado.</summary>
+    public IReadOnlyList<TimelineEntry> Timeline { get; init; } = [];
 }
 
 /// <summary>Um problema ou condição encontrada.</summary>

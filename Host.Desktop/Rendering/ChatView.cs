@@ -70,8 +70,9 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
     /// Pergunta ao usuário: o computador fala, aparecem os botões, e a escolha vira uma bolha do usuário.
     /// Os botões somem depois do clique (não dá para responder duas vezes). Fechar a janela cancela a espera.
     /// </summary>
-    public async Task<T> AskAsync<T>(string text, IReadOnlyList<ChatButton<T>> options)
+    public async Task<T> AskAsync<T>(string text, IReadOnlyList<ChatButton<T>> options, CancellationToken cancellationToken = default)
     {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(closing, cancellationToken);
         var typing = ShowTyping();
         await WaitAsync(pacing.Thinking(text));
         await SpeakAsync(typing, text);
@@ -96,8 +97,11 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
         }
         Append(row);
 
-        using var registration = closing.Register(() => answer.TrySetCanceled(closing));
-        var chosen = await answer.Task;
+        // A pergunta pode ser retirada (janela fechando, ou tempo de espera esgotado): os botões saem da tela.
+        using var registration = both.Token.Register(() => answer.TrySetCanceled(both.Token));
+        ChatButton<T> chosen;
+        try { chosen = await answer.Task; }
+        catch (OperationCanceledException) { Remove(row); throw; }
 
         Remove(row);
         AddBubble(fromComputer: false, out var reply);
@@ -152,8 +156,9 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
     /// A tela de avaliação do atendimento: cinco estrelas, um comentário e "Concluir atendimento". Tudo opcional.
     /// Depois do clique o cartão some e a escolha vira uma bolha do usuário, como nas outras perguntas.
     /// </summary>
-    public async Task<ServiceFeedback> AskFeedbackAsync()
+    public async Task<ServiceFeedback> AskFeedbackAsync(CancellationToken cancellationToken = default)
     {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(closing, cancellationToken);
         var typing = ShowTyping();
         await WaitAsync(pacing.Thinking(GuidedSpeech.FeedbackTitle));
         await SpeakAsync(typing, GuidedSpeech.FeedbackTitle);
@@ -230,8 +235,9 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
 
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         finish.Click += (_, _) => done.TrySetResult();
-        using var registration = closing.Register(() => done.TrySetCanceled(closing));
-        await done.Task;
+        using var registration = both.Token.Register(() => done.TrySetCanceled(both.Token));
+        try { await done.Task; }
+        catch (OperationCanceledException) { Remove(card); throw; }
 
         var feedback = ServiceFeedback.Create(rating == 0 ? null : rating, comment.Text);
         Remove(card);

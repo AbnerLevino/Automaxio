@@ -206,7 +206,7 @@ public class GuidedPresenterTests
         var json = ReportSerializer.Serialize(await kit.RunAsync());
         var back = ReportSerializer.Deserialize(json);
 
-        Assert.Equal("1.3", back.SchemaVersion);
+        Assert.Equal("1.4", back.SchemaVersion);
         Assert.Equal(5, back.Feedback!.Rating);
         Assert.Equal("Ótimo", back.Feedback.Comment);
     }

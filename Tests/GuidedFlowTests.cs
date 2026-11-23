@@ -419,7 +419,7 @@ public class GuidedFlowTests
         var report = await kit.RunAsync();
         var json = ReportSerializer.Serialize(report);
 
-        Assert.Equal("1.3", report.SchemaVersion);
+        Assert.Equal("1.4", report.SchemaVersion);
         Assert.Contains("\"closing\"", json);
         Assert.Contains("\"basis\": \"UserAnswer\"", json);
         Assert.Contains("Conclusão:", report.Summary);

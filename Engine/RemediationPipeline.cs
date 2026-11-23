@@ -12,6 +12,9 @@ public sealed class RemediationPipeline(IAuditLog audit, TimeProvider? clock = n
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
+    /// <summary>A partir de quanto tempo de espera pela confirmação a pré-condição é conferida de novo antes de executar.</summary>
+    public static readonly TimeSpan RecheckAfter = TimeSpan.FromMinutes(1);
+
     public async Task<ActionRecord> RunAsync(
         IRemediationAction action, ActionTarget target, IConfirmation confirmation, CancellationToken cancellationToken = default)
     {
@@ -34,12 +37,27 @@ public sealed class RemediationPipeline(IAuditLog audit, TimeProvider? clock = n
 
         // 2. Confirmação: sem um "sim" explícito, nada muda.
         var prompt = new ConfirmationPrompt(action.Id, action.DisplayName, action.DescribeForConfirmation(target), action.Level);
+        var asked = _clock.GetUtcNow();
         confirmed = await confirmation.ConfirmAsync(prompt, cancellationToken);
         if (!confirmed)
         {
             status = ActionStatus.NotConfirmed;
             summary = "Nada foi alterado: a ação não foi confirmada.";
             return Finish();
+        }
+
+        // 2b. A resposta demorou: o computador pode ter mudado enquanto a pergunta esperava. Confere de novo antes de agir.
+        if (_clock.GetUtcNow() - asked >= RecheckAfter)
+        {
+            var again = await Guard(() => action.CheckPreconditionAsync(target, cancellationToken),
+                e => PreconditionResult.Not($"Não foi possível conferir a condição de novo: {e.Message}"));
+            if (!again.Met)
+            {
+                preconditionDetail = again.Reason;
+                status = ActionStatus.PreconditionFailed;
+                summary = $"Nada foi alterado: enquanto a confirmação esperava, a situação mudou ({again.Reason ?? "a condição para agir não existe mais"}).";
+                return Finish();
+            }
         }
 
         // 3. Execução.

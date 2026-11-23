@@ -1,6 +1,6 @@
 # Formato do relatório
 
-JSON em camelCase, enums como texto, versão do esquema em `schemaVersion` (atual: **1.3**). A versão muda quando o formato muda de forma incompatível; a 1.1 acrescentou `actions` (correções tentadas, com status, confirmação e verificação posterior) e a 1.2 acrescentou `closing` (como o fluxo guiado terminou e em que se baseia: resposta do usuário ou leitura objetiva) e a 1.3 acrescentou `feedback` (nota de 1 a 5 e comentário do usuário ao encerrar), então relatórios anteriores continuam válidos.
+JSON em camelCase, enums como texto, versão do esquema em `schemaVersion` (atual: **1.4**). A versão muda quando o formato muda de forma incompatível; a 1.1 acrescentou `actions` (correções tentadas, com status, confirmação e verificação posterior) e a 1.2 acrescentou `closing` (como o fluxo guiado terminou e em que se baseia: resposta do usuário ou leitura objetiva) e a 1.3 acrescentou `feedback` (nota de 1 a 5 e comentário do usuário ao encerrar). A 1.4 acrescentou `reportId`, `origin`, `timeline` e o resultado `Abandoned`. Relatórios anteriores continuam válidos: o campo novo vem vazio.
 
 ## Campos
 
@@ -18,6 +18,20 @@ JSON em camelCase, enums como texto, versão do esquema em `schemaVersion` (atua
 | `limitations` | O que não foi verificado ou não pode ser afirmado |
 | `recommendations` | Próximos passos sugeridos (só texto; nada é executado) |
 | `errorMessage` | Detalhe técnico quando `executionStatus` ≠ `Completed` |
+| `actions` | Correções tentadas (1.1) |
+| `closing` | Como o fluxo guiado terminou: `result` (`Resolved`, `NotResolved`, `Inconclusive`, `Cancelled`, `Abandoned`) e `basis` (1.2) |
+| `feedback` | Nota e comentário do usuário (1.3) |
+| `reportId` | GUID do atendimento, criado na máquina; quem recebe usa para não contar o mesmo relatório duas vezes (1.4) |
+| `origin` | `clientCode`, `machineName`, `appVersion`, `isDemo`: preenchido pelo programa instalado, não pelo diagnóstico (1.4) |
+| `timeline` | O atendimento na ordem: `atUtc`, `kind`, `text` (legível) e `data` (pares chave/valor para programas). Inclui cada pergunta ao usuário seguida da resposta (1.4) |
+
+## `timeline`: tipos
+
+`Narration`, `TechnicalNote` (só para o suporte), `StepStarted`, `StepFinished` (`data.step`, `data.verdict`), `PrintersFound`, `PrinterStateChanged` (`data.printer`, `data.state`), `Question` (`data.type`: `confirm`, `choose`, `physical`, `resolved`), `Answer` (`data.answer`), `CauseFound` (`data.code`, `data.printer`, `data.action`), `NoCauseFound`, `Action` (`data.action`, `data.status`, `data.confirmed`), `Closing` (`data.result`, `data.basis`), `Feedback` (`data.rating`), `Interrupted`.
+
+## Atendimento abandonado
+
+Se uma pergunta da janela fica 15 minutos sem resposta, o atendimento é encerrado com `closing.result` = `Abandoned`, `executionStatus` = `Cancelled`, a linha do tempo até ali (terminando em `Interrupted`) e as evidências já coletadas. Nada mais é alterado no computador.
 
 ## `executionStatus`
 
