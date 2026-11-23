@@ -17,9 +17,11 @@ public static class Reports
         Guid? id = null,
         string? causeCode = "printer.paused",
         int? rating = null,
-        IReadOnlyList<TimelineEntry>? timeline = null)
+        IReadOnlyList<TimelineEntry>? timeline = null,
+        DateTimeOffset? started = null)
     {
         var entries = timeline ?? DefaultTimeline(printer, causeCode, result);
+        var start = started ?? Start;
         return new DiagnosticReport
         {
             ReportId = id ?? Guid.NewGuid(),
@@ -27,8 +29,8 @@ public static class Reports
             DiagnosticId = "printing.not-printing",
             ExecutionStatus = execution,
             OverallStatus = causeCode is null ? OverallStatus.NoProblemDetected : OverallStatus.ProblemConfirmed,
-            StartedAtUtc = Start,
-            CompletedAtUtc = Start.AddMinutes(2),
+            StartedAtUtc = start,
+            CompletedAtUtc = start.AddMinutes(2),
             Summary = "Resumo do atendimento.",
             Closing = result is { } r ? new FlowClosing(r, ClosingBasis.None, $"Fechamento: {r}.") : null,
             Feedback = rating is { } n ? new ServiceFeedback(n, null) : null,

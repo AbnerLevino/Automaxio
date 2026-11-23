@@ -6,7 +6,11 @@ using Microsoft.Extensions.Options;
 
 namespace AutomationPlatform.Server.Api.Tickets;
 
-/// <summary>Os filtros da lista. Datas são dias do calendário local (o que o técnico vê), de e até inclusivos.</summary>
+/// <summary>
+/// Os filtros da lista. Datas são dias do calendário local (o que o técnico vê), de e até inclusivos, e contam pela
+/// data do atendimento na máquina (<c>StartedAtUtc</c>), não pela chegada ao painel: um relatório que ficou dias na
+/// caixa de saída aparece no dia em que o problema aconteceu.
+/// </summary>
 public sealed record TicketFilter(
     SupportStatus? Status = null,
     AutomationResult? Result = null,
@@ -36,8 +40,8 @@ public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> optio
         if (!string.IsNullOrWhiteSpace(filter.Client)) query = query.Where(t => t.ClientCode == filter.Client.Trim());
         if (filter.Category is { } category) query = query.Where(t => t.PrinterCategory == category);
         if (filter.Demo is { } demo) query = query.Where(t => t.IsDemo == demo);
-        if (filter.From is { } from) { var start = LocalDayStartUtc(from); query = query.Where(t => t.ReceivedAtUtc >= start); }
-        if (filter.To is { } to) { var end = LocalDayStartUtc(to.AddDays(1)); query = query.Where(t => t.ReceivedAtUtc < end); }
+        if (filter.From is { } from) { var start = LocalDayStartUtc(from); query = query.Where(t => t.StartedAtUtc >= start); }
+        if (filter.To is { } to) { var end = LocalDayStartUtc(to.AddDays(1)); query = query.Where(t => t.StartedAtUtc < end); }
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var term = $"%{filter.Search.Trim()}%";
@@ -49,6 +53,7 @@ public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> optio
         }
 
         var total = await query.CountAsync(ct);
+        // A ordem continua pela chegada: o que acabou de entrar fica no topo, mesmo que o atendimento seja antigo.
         var tickets = await query.OrderByDescending(t => t.ReceivedAtUtc).ThenByDescending(t => t.Id)
             .Skip((page - 1) * size).Take(size).ToListAsync(ct);
 
@@ -71,6 +76,7 @@ public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> optio
         return new TicketDetail(items[0], ReportSerializer.Deserialize(ticket.ReportJson), events, items.Skip(1).ToList());
     }
 
+    /// <summary>Contadores e gráfico por dia, contados pela data do atendimento (como o filtro da lista).</summary>
     public async Task<TicketSummary> SummaryAsync(DateOnly? from, DateOnly? to, bool? demo, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.Local).DateTime);
@@ -81,8 +87,8 @@ public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> optio
         var start = LocalDayStartUtc(first);
         var end = LocalDayStartUtc(last.AddDays(1));
         var rows = await db.Tickets.AsNoTracking()
-            .Where(t => t.ReceivedAtUtc >= start && t.ReceivedAtUtc < end)
-            .Select(t => new { t.ReceivedAtUtc, t.IsDemo, t.AutomationResult, t.SupportStatus })
+            .Where(t => t.StartedAtUtc >= start && t.StartedAtUtc < end)
+            .Select(t => new { t.StartedAtUtc, t.IsDemo, t.AutomationResult, t.SupportStatus })
             .ToListAsync(ct);
 
         Counters Count(bool isDemo)
@@ -101,7 +107,7 @@ public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> optio
         var daily = new List<DailyPoint>();
         for (var day = first; day <= last; day = day.AddDays(1))
         {
-            var ofDay = chart.Where(r => LocalDay(r.ReceivedAtUtc) == day).ToList();
+            var ofDay = chart.Where(r => LocalDay(r.StartedAtUtc) == day).ToList();
             daily.Add(new DailyPoint(day,
                 ofDay.Count(r => r.AutomationResult == AutomationResult.Resolved),
                 ofDay.Count(r => Forwarded(r.AutomationResult))));

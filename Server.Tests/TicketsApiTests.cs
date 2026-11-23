@@ -205,6 +205,27 @@ public class TicketsApiTests
         Assert.Equal(1, today.Forwarded);
     }
 
+    [Fact]
+    public async Task Datas_contam_pelo_atendimento_e_a_ordem_continua_pela_chegada()
+    {
+        // O relógio do painel está em 23/11; o atendimento antigo ficou três dias na caixa de saída e chega por último.
+        using var painel = new PainelFactory();
+        await painel.SendOkAsync(Reports.Make(FlowResult.NotResolved, machine: "HOJE"));
+        painel.Clock.Now += TimeSpan.FromMinutes(5);
+        await painel.SendOkAsync(Reports.Make(FlowResult.NotResolved, machine: "ANTIGO",
+            started: new DateTimeOffset(2026, 11, 20, 14, 0, 0, TimeSpan.Zero)));
+
+        var all = await painel.GetAsync<TicketPage>("/api/chamados");
+        var day20 = await painel.GetAsync<TicketPage>("/api/chamados?de=2026-11-20&ate=2026-11-20");
+        var day23 = await painel.GetAsync<TicketPage>("/api/chamados?de=2026-11-23&ate=2026-11-23");
+        var summary = await painel.GetAsync<TicketSummary>("/api/chamados/resumo?de=2026-11-20&ate=2026-11-23");
+
+        Assert.Equal(["ANTIGO", "HOJE"], all.Items.Select(i => i.MachineName));
+        Assert.Equal("ANTIGO", Assert.Single(day20.Items).MachineName);
+        Assert.Equal("HOJE", Assert.Single(day23.Items).MachineName);
+        Assert.Equal([1, 0, 0, 1], summary.Daily.Select(d => d.Forwarded));
+    }
+
     // ---------- outros ----------
 
     [Fact]
