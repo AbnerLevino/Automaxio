@@ -2,14 +2,15 @@ using AutomationPlatform.Contracts;
 
 namespace AutomationPlatform.Diagnostics.Printing;
 
-/// <summary>O resultado das seis verificações, coletado de uma vez para ser cruzado.</summary>
+/// <summary>O resultado das sete verificações, coletado de uma vez para ser cruzado.</summary>
 public sealed record PrintingSnapshot(
     CheckResult<ServiceInfo> Spooler,
     CheckResult<IReadOnlyList<PrinterAssessment>> PrinterState,
     CheckResult<IReadOnlyList<PrinterQueueSummary>> Queue,
     CheckResult<IReadOnlyList<PrintDeviceInfo>> DeviceError,
     CheckResult<DefaultPrinterFacts> DefaultPrinter,
-    CheckResult<IReadOnlyList<PrinterPortInfo>> Port)
+    CheckResult<IReadOnlyList<PrinterPortInfo>> Port,
+    CheckResult<IReadOnlyList<PrinterDriverFacts>> Driver)
 {
     /// <summary>Todas as verificações, com o prefixo usado nos ids das evidências.</summary>
     internal IEnumerable<(string Key, string Label, CheckVerdict Verdict, string Summary,
@@ -21,21 +22,23 @@ public sealed record PrintingSnapshot(
         yield return (PrintingSteps.DeviceError.Key, PrintingSteps.DeviceError.Label, DeviceError.Verdict, DeviceError.Summary, DeviceError.Evidence, DeviceError.Sources, DeviceError.Limitations);
         yield return (PrintingSteps.DefaultPrinter.Key, PrintingSteps.DefaultPrinter.Label, DefaultPrinter.Verdict, DefaultPrinter.Summary, DefaultPrinter.Evidence, DefaultPrinter.Sources, DefaultPrinter.Limitations);
         yield return (PrintingSteps.Port.Key, PrintingSteps.Port.Label, Port.Verdict, Port.Summary, Port.Evidence, Port.Sources, Port.Limitations);
+        yield return (PrintingSteps.Driver.Key, PrintingSteps.Driver.Label, Driver.Verdict, Driver.Summary, Driver.Evidence, Driver.Sources, Driver.Limitations);
     }
 }
 
-/// <summary>Roda as seis verificações, uma de cada vez (a narração sai na ordem), e devolve o conjunto.</summary>
+/// <summary>Roda as sete verificações, uma de cada vez (a narração sai na ordem), e devolve o conjunto.</summary>
 public sealed class PrintingSnapshotCollector(
     ICheck<ServiceInfo> spooler,
     ICheck<IReadOnlyList<PrinterAssessment>> printerState,
     ICheck<IReadOnlyList<PrinterQueueSummary>> queue,
     ICheck<IReadOnlyList<PrintDeviceInfo>> deviceError,
     ICheck<DefaultPrinterFacts> defaultPrinter,
-    ICheck<IReadOnlyList<PrinterPortInfo>> port)
+    ICheck<IReadOnlyList<PrinterPortInfo>> port,
+    ICheck<IReadOnlyList<PrinterDriverFacts>> driver)
 {
     public static PrintingSnapshotCollector Create(IPrintSystemProvider system, IPrintDeviceProvider devices) =>
         new(new SpoolerCheck(system), new PrinterStateCheck(system), new QueueCheck(system),
-            new DeviceErrorCheck(devices), new DefaultPrinterCheck(system), new PortCheck(system));
+            new DeviceErrorCheck(devices), new DefaultPrinterCheck(system), new PortCheck(system), new DriverCheck(system));
 
     /// <param name="events">Quando informado, recebe uma etapa por verificação e as impressoras achadas, para a tela desenhar.</param>
     public async Task<PrintingSnapshot> CollectAsync(
@@ -48,7 +51,11 @@ public sealed class PrintingSnapshotCollector(
         var deviceResult = await Step(PrintingSteps.DeviceError, deviceError, progress, events, cancellationToken);
         var defaultResult = await Step(PrintingSteps.DefaultPrinter, defaultPrinter, progress, events, cancellationToken);
         var portResult = await Step(PrintingSteps.Port, port, progress, events, cancellationToken);
-        return new(spoolerResult, stateResult, queueResult, deviceResult, defaultResult, portResult);
+        var driverResult = await Step(PrintingSteps.Driver, driver, progress, events, cancellationToken);
+        if (driverResult.Facts is { } drivers)
+            events?.Report(new PrinterDriversFound(drivers.Where(d => !d.IsVirtual)
+                .Select(d => new PrinterDriverCard(d.PrinterName, d.DriverName, d.DriverVersion, d.Manufacturer)).ToList()));
+        return new(spoolerResult, stateResult, queueResult, deviceResult, defaultResult, portResult, driverResult);
     }
 
     private static async Task<CheckResult<T>> Step<T>(
@@ -78,4 +85,5 @@ internal static class PrintingSteps
     public static readonly (string Key, string Label) DeviceError = ("device", "Dispositivos de impressão");
     public static readonly (string Key, string Label) DefaultPrinter = ("default", "Impressora padrão");
     public static readonly (string Key, string Label) Port = ("port", "Portas");
+    public static readonly (string Key, string Label) Driver = ("driver", "Driver de impressão");
 }

@@ -1,0 +1,50 @@
+{
+  "//": [
+    "Catálogo das impressoras homologadas pelo suporte. O servidor reconhece o modelo de cada chamado por aqui.",
+    "reconhecer: trechos procurados no nome do DRIVER e no nome da FILA, sem diferença de maiúsculas, espaços ou hífens.",
+    "Quando mais de um trecho combina, vale o mais longo (assim '4200 TH FI' ganha de '4200 TH').",
+    "ATENÇÃO: os trechos foram escritos a partir dos nomes dos modelos e PRECISAM ser conferidos pelo suporte com os drivers reais.",
+    "versaoHomologada: a versão do driver que o suporte aprova. null = ainda não informada (o painel diz 'versão homologada desconhecida').",
+    "Ao mudar este arquivo, reinicie o servidor: os chamados antigos são reclassificados."
+  ],
+  "modelos": [
+    { "marca": "Bematech", "modelo": "4200 TH FI", "categoria": "Fiscal", "somenteSC": true, "reconhecer": ["4200 TH FI", "MP-4200 FI"], "versaoHomologada": null },
+    { "marca": "Bematech", "modelo": "4000 TH FI", "categoria": "Fiscal", "somenteSC": true, "reconhecer": ["4000 TH FI", "MP-4000 FI"], "versaoHomologada": null },
+    { "marca": "Bematech", "modelo": "2500 TH FI", "categoria": "Fiscal", "somenteSC": true, "reconhecer": ["2500 TH FI", "MP-2500 FI"], "versaoHomologada": null },
+    { "marca": "Bematech", "modelo": "2100 TH FI", "categoria": "Fiscal", "somenteSC": true, "reconhecer": ["2100 TH FI", "MP-2100 FI"], "versaoHomologada": null },
+    { "marca": "Daruma", "modelo": "FS700", "categoria": "Fiscal", "somenteSC": true, "reconhecer": ["FS700"], "versaoHomologada": null },
+    { "marca": "Daruma", "modelo": "FS800", "categoria": "Fiscal", "somenteSC": true, "reconhecer": ["FS800"], "versaoHomologada": null },
+    { "marca": "Epson", "modelo": "TM-T900F", "categoria": "Fiscal", "somenteSC": true, "reconhecer": ["TM-T900F"], "versaoHomologada": null },
+
+    { "marca": "Bematech", "modelo": "4200 TH", "categoria": "Termica", "reconhecer": ["4200 TH", "MP-4200"], "versaoHomologada": null },
+    { "marca": "Bematech", "modelo": "4000 TH", "categoria": "Termica", "reconhecer": ["4000 TH", "MP-4000"], "versaoHomologada": null },
+    { "marca": "Bematech", "modelo": "2800 TH", "categoria": "Termica", "reconhecer": ["2800 TH", "MP-2800"], "versaoHomologada": null },
+    { "marca": "Bematech", "modelo": "2500 TH", "categoria": "Termica", "reconhecer": ["2500 TH", "MP-2500"], "versaoHomologada": null },
+    { "marca": "Bematech", "modelo": "100S TH", "categoria": "Termica", "reconhecer": ["100S TH", "MP-100S"], "versaoHomologada": null },
+    { "marca": "Control iD", "modelo": "Print iD", "categoria": "Termica", "reconhecer": ["Print iD"], "versaoHomologada": null },
+    { "marca": "Control iD", "modelo": "Print iD Touch", "categoria": "Termica", "reconhecer": ["Print iD Touch"], "versaoHomologada": null },
+    { "marca": "Daruma", "modelo": "DR700", "categoria": "Termica", "reconhecer": ["DR700"], "versaoHomologada": null },
+    { "marca": "Daruma", "modelo": "DR800", "categoria": "Termica", "reconhecer": ["DR800"], "versaoHomologada": null },
+    { "marca": "Diebold", "modelo": "IM453HP", "categoria": "Termica", "reconhecer": ["IM453HP", "IM453"], "versaoHomologada": null },
+    { "marca": "Elgin", "modelo": "i7", "categoria": "Termica", "reconhecer": ["Elgin i7"], "versaoHomologada": null },
+    { "marca": "Elgin", "modelo": "i8", "categoria": "Termica", "reconhecer": ["Elgin i8"], "versaoHomologada": null },
+    { "marca": "Elgin", "modelo": "i9", "categoria": "Termica", "reconhecer": ["Elgin i9"], "versaoHomologada": null },
+    { "marca": "Epson", "modelo": "TM-T20", "categoria": "Termica", "reconhecer": ["TM-T20"], "versaoHomologada": null },
+    { "marca": "Epson", "modelo": "TM-T20X", "categoria": "Termica", "reconhecer": ["TM-T20X"], "versaoHomologada": null },
+    { "marca": "Jetway", "modelo": "JP800", "categoria": "Termica", "reconhecer": ["JP800"], "versaoHomologada": null },
+    { "marca": "Sweda", "modelo": "SL300S", "categoria": "Termica", "reconhecer": ["SL300S"], "versaoHomologada": null },
+    { "marca": "Tanca", "modelo": "TP550", "categoria": "Termica", "reconhecer": ["TP550"], "versaoHomologada": null },
+    { "marca": "Tanca", "modelo": "TP650", "categoria": "Termica", "reconhecer": ["TP650"], "versaoHomologada": null },
+
+    { "marca": "Argox", "modelo": "OS 214 plus", "categoria": "Etiqueta", "reconhecer": ["OS 214 plus", "OS-214"], "versaoHomologada": null },
+    { "marca": "Bematech", "modelo": "LB 1000", "categoria": "Etiqueta", "reconhecer": ["LB 1000"], "versaoHomologada": null },
+    { "marca": "Bixolon", "modelo": "SLP TX400", "categoria": "Etiqueta", "reconhecer": ["SLP TX400"], "versaoHomologada": null },
+    { "marca": "Elgin", "modelo": "L42 Pro", "categoria": "Etiqueta", "reconhecer": ["L42 Pro"], "versaoHomologada": null },
+    { "marca": "Metrologic", "modelo": "MI5300", "categoria": "Etiqueta", "reconhecer": ["MI5300"], "versaoHomologada": null },
+    { "marca": "Zebra", "modelo": "GC420T", "categoria": "Etiqueta", "reconhecer": ["GC420T", "GC420"], "versaoHomologada": null },
+    { "marca": "Zebra", "modelo": "TLP 2844", "categoria": "Etiqueta", "reconhecer": ["TLP 2844"], "versaoHomologada": null },
+    { "marca": "Zebra", "modelo": "ZD220", "categoria": "Etiqueta", "reconhecer": ["ZD220"], "versaoHomologada": null },
+    { "marca": "Zebra", "modelo": "ZD230", "categoria": "Etiqueta", "reconhecer": ["ZD230"], "versaoHomologada": null },
+    { "marca": "Zebra", "modelo": "ZD500R", "categoria": "Etiqueta", "reconhecer": ["ZD500R", "ZD500"], "versaoHomologada": null }
+  ]
+}

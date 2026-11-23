@@ -23,6 +23,8 @@ public enum TimelineKind
     StepFinished,
     PrintersFound,
     PrinterStateChanged,
+    /// <summary>O driver de uma impressora física (nome, versão, fabricante), um item por impressora.</summary>
+    DriverFound,
     /// <summary>Uma pergunta feita ao usuário.</summary>
     Question,
     /// <summary>O que o usuário respondeu à pergunta anterior.</summary>

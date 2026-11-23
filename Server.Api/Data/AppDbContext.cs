@@ -27,6 +27,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             t.Property(x => x.MachineName).HasMaxLength(256);
             t.Property(x => x.PrinterName).HasMaxLength(256);
             t.Property(x => x.AssignedTo).HasMaxLength(80);
+            t.Property(x => x.PrinterCategory).HasConversion<string>().HasMaxLength(16);
+            t.Property(x => x.DriverStatus).HasConversion<string>().HasMaxLength(32);
+            t.HasIndex(x => x.PrinterCategory);
             t.HasMany(x => x.Events).WithOne().HasForeignKey(e => e.TicketId).OnDelete(DeleteBehavior.Cascade);
         });
 

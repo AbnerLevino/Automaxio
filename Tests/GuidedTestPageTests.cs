@@ -93,7 +93,7 @@ public class GuidedTestPageTests
     }
 
     [Fact]
-    public async Task A_conferencia_depois_da_correcao_roda_as_seis_verificacoes_de_novo_e_o_usuario_ve()
+    public async Task A_conferencia_depois_da_correcao_roda_as_sete_verificacoes_de_novo_e_o_usuario_ve()
     {
         var kit = new Kit();
         kit.PauseX();
@@ -101,7 +101,7 @@ public class GuidedTestPageTests
 
         await kit.RunAsync();
 
-        Assert.Equal(12, kit.Events.Of<StepFinished>().Count());
+        Assert.Equal(14, kit.Events.Of<StepFinished>().Count());
         Assert.Contains(kit.Events.Of<Narration>(), n => n.Message.Contains("conferir de novo"));
     }
 

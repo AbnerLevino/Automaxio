@@ -24,7 +24,16 @@ public interface IPrintSystemProvider
 
     /// <summary>Portas TCP/IP configuradas (só a configuração; nada é testado na rede).</summary>
     Task<SourceResult<NetworkPortInfo>> GetNetworkPortsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Drivers de impressão instalados: nome, fabricante e versão do pacote. Só leitura.</summary>
+    Task<SourceResult<PrinterDriverInfo>> GetPrinterDriversAsync(CancellationToken cancellationToken);
 }
+
+/// <param name="Name">Nome do driver, como aparece na fila (Win32_Printer.DriverName).</param>
+/// <param name="Manufacturer">Fabricante informado pelo pacote; null = não informado.</param>
+/// <param name="Version">Versão do pacote do driver ("10.0.26100.1"); null = não informada.</param>
+/// <param name="Environment">Plataforma do driver ("Windows x64", "Windows NT x86"); null = não informada.</param>
+public sealed record PrinterDriverInfo(string Name, string? Manufacturer, string? Version, string? Environment);
 
 /// <param name="WindowsManagesDefault">true = o Windows troca o padrão sozinho; false = o usuário o fixou.</param>
 public sealed record DefaultPrinterModeInfo(bool WindowsManagesDefault);
@@ -79,8 +88,10 @@ public static class PrintJobNameParser
 /// <param name="ExtendedStatus">ExtendedPrinterStatus do WMI (3 = ociosa, 7 = offline, 8 = pausada, 9 = erro); null = não informado.</param>
 /// <param name="DetectedErrorState">DetectedErrorState do WMI (2 = sem erro, 3 = pouco papel ... 11 = bandeja cheia); null = não informado.</param>
 /// <param name="IsDefault">true = impressora padrão; null = não informado.</param>
+/// <param name="DriverName">Nome do driver da fila; null = não informado.</param>
 public sealed record PrinterStateInfo(
-    string Name, string? PortName, bool? WorkOffline, int? ExtendedStatus, int? DetectedErrorState, bool? IsDefault);
+    string Name, string? PortName, bool? WorkOffline, int? ExtendedStatus, int? DetectedErrorState, bool? IsDefault,
+    string? DriverName = null);
 
 /// <summary>Estado de um serviço do Windows.</summary>
 public enum ServiceState

@@ -65,13 +65,13 @@ public class GuidedPresenterTests
     }
 
     [Fact]
-    public async Task Quadro_cresce_etapa_por_etapa_ate_as_seis_verificacoes()
+    public async Task Quadro_cresce_etapa_por_etapa_ate_as_sete_verificacoes()
     {
         var kit = new Kit();
 
         await kit.RunAsync();
 
-        Assert.Equal(6, kit.Screen.BoardSizes.Max(b => b.Steps));
+        Assert.Equal(7, kit.Screen.BoardSizes.Max(b => b.Steps));
         Assert.Contains(kit.Screen.BoardSizes, b => b.Printers == 1);
     }
 

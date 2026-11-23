@@ -4,6 +4,43 @@
  */
 
 export interface paths {
+    "/api/catalogo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CatalogModelDto"][];
+                        "application/json": components["schemas"]["CatalogModelDto"][];
+                        "text/json": components["schemas"]["CatalogModelDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clientes": {
         parameters: {
             query?: never;
@@ -180,6 +217,7 @@ export interface paths {
                     situacao?: components["schemas"]["SupportStatus"];
                     resultado?: components["schemas"]["AutomationResult"];
                     cliente?: string;
+                    categoria?: components["schemas"]["PrinterCategory"];
                     de?: string;
                     ate?: string;
                     demo?: boolean;
@@ -591,6 +629,13 @@ export interface components {
         };
         /** @enum {unknown} */
         AutomationResult: "Resolved" | "NotResolved" | "Inconclusive" | "CancelledByUser" | "Abandoned" | "Failed";
+        CatalogModelDto: {
+            brand: string;
+            model: string;
+            category: components["schemas"]["PrinterCategory"];
+            onlySantaCatarina: boolean;
+            approvedVersion: null | string;
+        };
         ClientDto: {
             code: string;
             name: string;
@@ -655,6 +700,8 @@ export interface components {
             errorMessage?: null | string;
             timeline?: components["schemas"]["TimelineEntry"][];
         };
+        /** @enum {unknown} */
+        DriverStatus: "NotRead" | "NotCatalogued" | "ApprovedVersionUnknown" | "Matches" | "Older" | "Newer" | "Different";
         EnvironmentInfo: {
             version: string;
             listeningOnNetwork: boolean;
@@ -695,6 +742,8 @@ export interface components {
         };
         /** @enum {unknown} */
         OverallStatus: "ProblemConfirmed" | "ProblemProbable" | "NoProblemDetected" | "Inconclusive" | "NotEvaluated";
+        /** @enum {unknown} */
+        PrinterCategory: "Fiscal" | "Thermal" | "Label";
         ProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -755,6 +804,15 @@ export interface components {
             machineName: string;
             isDemo: boolean;
             printerName: null | string;
+            printerBrand: null | string;
+            printerModel: null | string;
+            printerCategory: null | components["schemas"]["PrinterCategory"];
+            onlySantaCatarina: boolean;
+            driverName: null | string;
+            driverVersion: null | string;
+            driverManufacturer: null | string;
+            approvedDriverVersion: null | string;
+            driverStatus: components["schemas"]["DriverStatus"];
             causeCode: null | string;
             causeTitle: null | string;
             automationResult: components["schemas"]["AutomationResult"];
@@ -794,7 +852,7 @@ export interface components {
             };
         };
         /** @enum {unknown} */
-        TimelineKind: "Narration" | "TechnicalNote" | "StepStarted" | "StepFinished" | "PrintersFound" | "PrinterStateChanged" | "Question" | "Answer" | "CauseFound" | "NoCauseFound" | "Action" | "Closing" | "Feedback" | "Interrupted";
+        TimelineKind: "Narration" | "TechnicalNote" | "StepStarted" | "StepFinished" | "PrintersFound" | "PrinterStateChanged" | "DriverFound" | "Question" | "Answer" | "CauseFound" | "NoCauseFound" | "Action" | "Closing" | "Feedback" | "Interrupted";
     };
     responses: never;
     parameters: never;

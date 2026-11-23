@@ -27,7 +27,7 @@ JSON em camelCase, enums como texto, versão do esquema em `schemaVersion` (atua
 
 ## `timeline`: tipos
 
-`Narration`, `TechnicalNote` (só para o suporte), `StepStarted`, `StepFinished` (`data.step`, `data.verdict`), `PrintersFound`, `PrinterStateChanged` (`data.printer`, `data.state`), `Question` (`data.type`: `confirm`, `choose`, `physical`, `resolved`), `Answer` (`data.answer`), `CauseFound` (`data.code`, `data.printer`, `data.action`), `NoCauseFound`, `Action` (`data.action`, `data.status`, `data.confirmed`), `Closing` (`data.result`, `data.basis`), `Feedback` (`data.rating`), `Interrupted`.
+`Narration`, `TechnicalNote` (só para o suporte), `StepStarted`, `StepFinished` (`data.step`, `data.verdict`), `PrintersFound`, `PrinterStateChanged` (`data.printer`, `data.state`), `DriverFound` (um por impressora física: `data.printer`, `data.driver`, `data.version`, `data.manufacturer`; a versão é a do pacote do driver, de `MSFT_PrinterDriver`), `Question` (`data.type`: `confirm`, `choose`, `physical`, `resolved`), `Answer` (`data.answer`), `CauseFound` (`data.code`, `data.printer`, `data.action`), `NoCauseFound`, `Action` (`data.action`, `data.status`, `data.confirmed`), `Closing` (`data.result`, `data.basis`), `Feedback` (`data.rating`), `Interrupted`.
 
 ## Atendimento abandonado
 

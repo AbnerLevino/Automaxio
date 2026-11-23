@@ -1,4 +1,5 @@
 using AutomationPlatform.Contracts;
+using AutomationPlatform.Server.Api.Catalog;
 using AutomationPlatform.Server.Api.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,7 +19,7 @@ public abstract record IngestResult
 /// Recebe o relatório de uma máquina: valida, confere a chave do cliente, extrai as colunas e grava.
 /// Receber duas vezes o mesmo <see cref="DiagnosticReport.ReportId"/> não cria um segundo chamado.
 /// </summary>
-public sealed class ReportIngestor(AppDbContext db, TimeProvider clock)
+public sealed class ReportIngestor(AppDbContext db, TimeProvider clock, PrinterCatalog catalog)
 {
     /// <summary>Major da versão do relatório que este servidor entende ("1.x").</summary>
     public const string SupportedMajor = "1";
@@ -50,6 +51,9 @@ public sealed class ReportIngestor(AppDbContext db, TimeProvider clock)
             AppVersion = origin.AppVersion,
             IsDemo = origin.IsDemo,
             PrinterName = facts.PrinterName,
+            DriverName = facts.DriverName,
+            DriverVersion = facts.DriverVersion,
+            DriverManufacturer = facts.DriverManufacturer,
             CauseCode = facts.CauseCode,
             CauseTitle = facts.CauseTitle,
             AutomationResult = facts.Result,
@@ -59,6 +63,7 @@ public sealed class ReportIngestor(AppDbContext db, TimeProvider clock)
             SchemaVersion = report.SchemaVersion,
             ReportJson = ReportSerializer.Serialize(report)
         };
+        CatalogClassifier.Apply(ticket, catalog);
         db.Tickets.Add(ticket);
 
         try

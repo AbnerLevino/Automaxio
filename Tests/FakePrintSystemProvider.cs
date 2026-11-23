@@ -11,6 +11,10 @@ internal sealed class FakePrintSystemProvider : IPrintSystemProvider
 
     public SourceResult<DefaultPrinterModeInfo> DefaultMode { get; set; } = SourceResult<DefaultPrinterModeInfo>.Ok([new DefaultPrinterModeInfo(false)]);
     public SourceResult<NetworkPortInfo> NetworkPorts { get; set; } = SourceResult<NetworkPortInfo>.Ok([]);
+    public SourceResult<PrinterDriverInfo> Drivers { get; set; } = SourceResult<PrinterDriverInfo>.Ok([]);
+
+    public Task<SourceResult<PrinterDriverInfo>> GetPrinterDriversAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(Drivers);
 
     public Task<SourceResult<DefaultPrinterModeInfo>> GetDefaultPrinterModeAsync(CancellationToken cancellationToken) =>
         Task.FromResult(DefaultMode);

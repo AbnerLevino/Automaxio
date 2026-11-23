@@ -22,7 +22,32 @@ public sealed class WmiPrintSystemProvider : IPrintSystemProvider
     private const string DefaultModeKey = @"Software\Microsoft\Windows NT\CurrentVersion\Windows";
 
     private const string PrinterStatesQuery =
-        "SELECT Name, PortName, WorkOffline, ExtendedPrinterStatus, DetectedErrorState, Default FROM Win32_Printer";
+        "SELECT Name, PortName, WorkOffline, ExtendedPrinterStatus, DetectedErrorState, Default, DriverName FROM Win32_Printer";
+
+    // Win32_PrinterDriver.Version é só o TIPO do driver (3 ou 4), não a versão. A versão do pacote está aqui,
+    // no mesmo lugar de onde o Get-PrinterDriver do Windows lê.
+    private const string DriversScope = @"root\StandardCimv2";
+    private const string DriversQuery = "SELECT Name, Manufacturer, DriverVersion, PrinterEnvironment FROM MSFT_PrinterDriver";
+
+    public Task<SourceResult<PrinterDriverInfo>> GetPrinterDriversAsync(CancellationToken cancellationToken) =>
+        Task.Run(() => WmiQuery.Run(DriversScope, DriversQuery, cancellationToken, o => new PrinterDriverInfo(
+            o["Name"]?.ToString() ?? "(sem nome)",
+            o["Manufacturer"]?.ToString(),
+            DriverVersionText(o["DriverVersion"]),
+            o["PrinterEnvironment"]?.ToString())),
+            cancellationToken);
+
+    /// <summary>
+    /// A versão vem num número de 64 bits com quatro partes de 16 bits (maior.menor.compilação.revisão),
+    /// o mesmo formato das versões de arquivo do Windows. 0 = não informada.
+    /// </summary>
+    public static string? DriverVersionText(object? raw)
+    {
+        if (raw is null) return null;
+        var packed = Convert.ToUInt64(raw);
+        if (packed == 0) return null;
+        return $"{(packed >> 48) & 0xFFFF}.{(packed >> 32) & 0xFFFF}.{(packed >> 16) & 0xFFFF}.{packed & 0xFFFF}";
+    }
 
     public Task<SourceResult<ServiceInfo>> GetSpoolerServiceAsync(CancellationToken cancellationToken) =>
         Task.Run(() => WmiQuery.Run(SpoolerQuery, cancellationToken, o => new ServiceInfo(
@@ -82,6 +107,7 @@ public sealed class WmiPrintSystemProvider : IPrintSystemProvider
             o["WorkOffline"] is null ? null : Convert.ToBoolean(o["WorkOffline"]),
             o["ExtendedPrinterStatus"] is null ? null : Convert.ToInt32(o["ExtendedPrinterStatus"]),
             o["DetectedErrorState"] is null ? null : Convert.ToInt32(o["DetectedErrorState"]),
-            o["Default"] is null ? null : Convert.ToBoolean(o["Default"]))),
+            o["Default"] is null ? null : Convert.ToBoolean(o["Default"]),
+            o["DriverName"]?.ToString())),
             cancellationToken);
 }

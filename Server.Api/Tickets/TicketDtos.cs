@@ -1,4 +1,5 @@
 using AutomationPlatform.Contracts;
+using AutomationPlatform.Server.Api.Catalog;
 
 namespace AutomationPlatform.Server.Api.Tickets;
 
@@ -14,6 +15,16 @@ public sealed record TicketListItem(
     string MachineName,
     bool IsDemo,
     string? PrinterName,
+    /// <summary>Modelo homologado reconhecido pelo catálogo; null = não identificado.</summary>
+    string? PrinterBrand,
+    string? PrinterModel,
+    PrinterCategory? PrinterCategory,
+    bool OnlySantaCatarina,
+    string? DriverName,
+    string? DriverVersion,
+    string? DriverManufacturer,
+    string? ApprovedDriverVersion,
+    DriverStatus DriverStatus,
     string? CauseCode,
     string? CauseTitle,
     AutomationResult AutomationResult,
@@ -45,6 +56,9 @@ public sealed record DailyPoint(DateOnly Date, int ResolvedAutomatically, int Fo
 public sealed record TicketSummary(DateOnly From, DateOnly To, Counters Real, Counters Demo, IReadOnlyList<DailyPoint> Daily);
 
 public sealed record ClientDto(string Code, string Name, bool Active);
+
+/// <summary>Um modelo do catálogo de homologadas, como o painel mostra.</summary>
+public sealed record CatalogModelDto(string Brand, string Model, PrinterCategory Category, bool OnlySantaCatarina, string? ApprovedVersion);
 
 public sealed record AssignRequest(string? Technician);
 public sealed record NoteRequest(string? Technician, string? Text);

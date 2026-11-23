@@ -17,6 +17,8 @@ export type EnvironmentInfo = S['EnvironmentInfo'];
 export type AutomationResult = S['AutomationResult'];
 export type SupportStatus = S['SupportStatus'];
 export type TimelineKind = S['TimelineKind'];
+export type PrinterCategory = S['PrinterCategory'];
+export type DriverStatus = S['DriverStatus'];
 
 export const api = createClient<paths>({
   baseUrl: typeof window === 'undefined' ? '' : window.location.origin,

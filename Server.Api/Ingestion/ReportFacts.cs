@@ -8,17 +8,31 @@ namespace AutomationPlatform.Server.Api.Ingestion;
 /// está no relatório, a coluna fica vazia (o painel mostra "não identificada"), nunca é inventada.
 /// </summary>
 public sealed record ReportFacts(
-    string? PrinterName, string? CauseCode, string? CauseTitle, AutomationResult Result, int? Rating, string Summary)
+    string? PrinterName, string? CauseCode, string? CauseTitle, AutomationResult Result, int? Rating, string Summary,
+    string? DriverName = null, string? DriverVersion = null, string? DriverManufacturer = null)
 {
     private const string Separator = " | ";
 
-    public static ReportFacts From(DiagnosticReport report) => new(
-        MainPrinter(report),
-        LastCause(report)?.GetValueOrDefault("code"),
-        LastCause(report)?.GetValueOrDefault("title") ?? (HasNoCause(report) ? "Nenhuma causa encontrada" : null),
-        ResultOf(report),
-        report.Feedback?.Rating,
-        report.Closing?.Message ?? report.Summary);
+    public static ReportFacts From(DiagnosticReport report)
+    {
+        var printer = MainPrinter(report);
+        var driver = printer is null ? null : DriverOf(report, printer);
+        return new(
+            printer,
+            LastCause(report)?.GetValueOrDefault("code"),
+            LastCause(report)?.GetValueOrDefault("title") ?? (HasNoCause(report) ? "Nenhuma causa encontrada" : null),
+            ResultOf(report),
+            report.Feedback?.Rating,
+            report.Closing?.Message ?? report.Summary,
+            driver?.GetValueOrDefault("driver"),
+            driver?.GetValueOrDefault("version"),
+            driver?.GetValueOrDefault("manufacturer"));
+    }
+
+    /// <summary>O driver que a automação leu para aquela impressora (a leitura mais recente, se houve conferência).</summary>
+    private static IReadOnlyDictionary<string, string>? DriverOf(DiagnosticReport report, string printer) =>
+        report.Timeline.LastOrDefault(e => e.Kind == TimelineKind.DriverFound
+            && string.Equals(e.Data?.GetValueOrDefault("printer"), printer, StringComparison.OrdinalIgnoreCase))?.Data;
 
     /// <summary>
     /// Traduz o relatório para o resultado do painel. Falha de execução vem primeiro; depois o fechamento do fluxo;

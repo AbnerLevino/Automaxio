@@ -1,4 +1,4 @@
-import type { AutomationResult, SupportStatus, TimelineKind } from './api/client';
+import type { AutomationResult, DriverStatus, PrinterCategory, SupportStatus, TimelineKind } from './api/client';
 
 interface Label {
   text: string;
@@ -41,6 +41,7 @@ export const timelineKind: Record<TimelineKind, { label: string; symbol: string 
   StepFinished: { label: 'Verificação', symbol: '✔' },
   PrintersFound: { label: 'Impressoras', symbol: '🖨' },
   PrinterStateChanged: { label: 'Estado da impressora', symbol: '◐' },
+  DriverFound: { label: 'Driver', symbol: '⚙' },
   Question: { label: 'Pergunta ao usuário', symbol: '?' },
   Answer: { label: 'Resposta do usuário', symbol: '↳' },
   CauseFound: { label: 'Causa encontrada', symbol: '!' },
@@ -73,6 +74,24 @@ export const supportEvent: Record<string, string> = {
   Note: 'anotou',
   Closed: 'encerrou',
   Reopened: 'reabriu',
+};
+
+/** As três famílias do catálogo de homologadas. */
+export const category: Record<PrinterCategory, Label> = {
+  Fiscal: { text: 'Fiscal', color: 'violet' },
+  Thermal: { text: 'Térmica', color: 'cyan' },
+  Label: { text: 'Etiqueta', color: 'lime' },
+};
+
+/** O driver instalado contra o homologado. Sem versão homologada no catálogo, nunca diz "atualizado". */
+export const driverStatus: Record<DriverStatus, Label> = {
+  NotRead: { text: 'Driver não lido', color: 'gray' },
+  NotCatalogued: { text: 'Modelo fora do catálogo', color: 'gray' },
+  ApprovedVersionUnknown: { text: 'Versão homologada desconhecida', color: 'gray' },
+  Matches: { text: 'Igual ao homologado', color: 'green' },
+  Older: { text: 'Anterior ao homologado', color: 'red' },
+  Newer: { text: 'Mais novo que o homologado', color: 'yellow' },
+  Different: { text: 'Diferente do homologado', color: 'orange' },
 };
 
 /** Chamado aberto no suporte: aceita assumir e encerrar. */

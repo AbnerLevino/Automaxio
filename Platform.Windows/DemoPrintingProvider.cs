@@ -13,6 +13,21 @@ public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDevicePro
     private const string Pdf = "Microsoft Print to PDF";
     private const string Net = "Epson de Rede (demo)";
 
+    // Drivers falsos: um que o catálogo de homologadas não conhece (HP) e um que conhece (Epson TM-T20X).
+    private const string UsbDriver = "HP Universal Printing PCL 6";
+    private const string PdfDriver = "Microsoft Print To PDF";
+    private const string NetDriver = "EPSON TM-T20X Receipt";
+
+    private static readonly IReadOnlyList<PrinterDriverInfo> Drivers =
+    [
+        new(UsbDriver, "HP", "61.270.1.25555", "Windows x64"),
+        new(PdfDriver, "Microsoft", "10.0.26100.1", "Windows x64"),
+        new(NetDriver, "EPSON", "6.0.2.0", "Windows x64")
+    ];
+
+    public Task<SourceResult<PrinterDriverInfo>> GetPrinterDriversAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(Answer(Drivers));
+
     /// <summary>Nomes aceitos por <see cref="Create"/>, com uma descrição curta de cada um.</summary>
     public static IReadOnlyDictionary<string, string> Scenarios { get; } = new Dictionary<string, string>
     {
@@ -81,17 +96,18 @@ public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDevicePro
         _installed = [new InstalledPrinterInfo(Usb, "USB001"), new InstalledPrinterInfo(Pdf, "PORTPROMPT:"), new InstalledPrinterInfo(Net, "IP_192.168.0.50")];
         _states =
         [
-            new PrinterStateInfo(Usb, "USB001", false, 3, 2, true),
-            new PrinterStateInfo(Pdf, "PORTPROMPT:", false, 3, 2, false),
-            new PrinterStateInfo(Net, "IP_192.168.0.50", false, 3, 2, false)
+            new PrinterStateInfo(Usb, "USB001", false, 3, 2, true, UsbDriver),
+            new PrinterStateInfo(Pdf, "PORTPROMPT:", false, 3, 2, false, PdfDriver),
+            new PrinterStateInfo(Net, "IP_192.168.0.50", false, 3, 2, false, NetDriver)
         ];
         _networkPorts = [new NetworkPortInfo("IP_192.168.0.50", "192.168.0.50", 9100)];
     }
 
     private void ChangeUsb(int extended = 3, bool workOffline = false, int error = 2, string? port = "USB001")
     {
-        var isDefault = _states.First(s => s.Name == Usb).IsDefault;
-        _states = _states.Select(s => s.Name == Usb ? new PrinterStateInfo(Usb, port, workOffline, extended, error, isDefault) : s).ToList();
+        _states = _states.Select(s => s.Name == Usb
+            ? s with { PortName = port, WorkOffline = workOffline, ExtendedStatus = extended, DetectedErrorState = error }
+            : s).ToList();
         _installed = _installed.Select(p => p.Name == Usb ? new InstalledPrinterInfo(Usb, port) : p).ToList();
     }
 

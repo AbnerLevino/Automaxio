@@ -1,3 +1,4 @@
+using AutomationPlatform.Server.Api.Catalog;
 using AutomationPlatform.Server.Api.Tickets;
 
 namespace AutomationPlatform.Server.Api.Data;
@@ -24,6 +25,20 @@ public sealed class Ticket
     public bool IsDemo { get; set; }
 
     public string? PrinterName { get; set; }
+
+    // O driver que a automação leu para a impressora do chamado (fato da máquina, nunca muda)...
+    public string? DriverName { get; set; }
+    public string? DriverVersion { get; set; }
+    public string? DriverManufacturer { get; set; }
+
+    // ...e o que o catálogo de homologadas concluiu (recalculado quando o catálogo muda).
+    public string? PrinterBrand { get; set; }
+    public string? PrinterModel { get; set; }
+    public PrinterCategory? PrinterCategory { get; set; }
+    public bool OnlySantaCatarina { get; set; }
+    public string? ApprovedDriverVersion { get; set; }
+    public DriverStatus DriverStatus { get; set; }
+
     public string? CauseCode { get; set; }
     public string? CauseTitle { get; set; }
 

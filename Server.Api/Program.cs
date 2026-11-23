@@ -2,6 +2,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AutomationPlatform.Server.Api;
+using AutomationPlatform.Server.Api.Catalog;
 using AutomationPlatform.Server.Api.Data;
 using AutomationPlatform.Server.Api.Ingestion;
 using AutomationPlatform.Server.Api.Realtime;
@@ -44,6 +45,8 @@ if (connection is null)
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(connection));
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(_ => PrinterCatalog.Load(
+    builder.Configuration["Painel:CatalogPath"] is { Length: > 0 } catalogPath ? catalogPath : PrinterCatalog.DefaultPath));
 builder.Services.AddScoped<ReportIngestor>();
 builder.Services.AddScoped<TicketQueries>();
 builder.Services.AddSingleton<ITicketNotifier, SignalRTicketNotifier>();
@@ -62,6 +65,8 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.MigrateAsync();
     await ClientKeys.SyncAsync(db, app.Configuration.GetSection("Clients").Get<List<ClientOptions>>() ?? []);
+    var reclassified = await CatalogClassifier.ReclassifyAllAsync(db, scope.ServiceProvider.GetRequiredService<PrinterCatalog>());
+    if (reclassified > 0) app.Logger.LogInformation("Catálogo aplicado de novo: {Count} chamado(s) reclassificado(s).", reclassified);
 }
 
 if (painel is { ListenOnNetwork: true, AllowHttpOnNetwork: true })

@@ -51,6 +51,13 @@ public sealed class GuidedTimeline(TimeProvider clock)
             case PrinterStateChanged c:
                 Add(TimelineKind.PrinterStateChanged, $"{c.Name}: {c.StateText}", D("printer", c.Name, "state", c.State.ToString()));
                 break;
+            case PrinterDriversFound found:
+                foreach (var d in found.Drivers)
+                    Add(TimelineKind.DriverFound,
+                        d.DriverName is null ? $"{d.PrinterName}: o Windows não informou o driver."
+                            : $"{d.PrinterName}: driver '{d.DriverName}'{(d.DriverVersion is null ? "" : $" versão {d.DriverVersion}")}.",
+                        D("printer", d.PrinterName, "driver", d.DriverName, "version", d.DriverVersion, "manufacturer", d.Manufacturer));
+                break;
             case CauseFound c:
                 Add(TimelineKind.CauseFound, $"{c.Title}: {c.Description}",
                     D("code", c.Code, "title", c.Title, "printer", c.PrinterName, "action", c.CandidateActionId));

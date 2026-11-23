@@ -5,11 +5,11 @@ import {
 import { useDebouncedValue } from '@mantine/hooks';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import type { AutomationResult, SupportStatus, TicketListItem } from '../api/client';
+import type { AutomationResult, PrinterCategory, SupportStatus, TicketListItem } from '../api/client';
 import { PAGE_SIZE, useClients, useSummary, useTickets, type TicketFilters } from '../api/hooks';
-import { Badges, DemoBadge, RepeatBadge, ResultBadge, SupportBadge } from '../components/StatusBadges';
+import { Badges, CategoryBadge, DemoBadge, RepeatBadge, ResultBadge, SupportBadge } from '../components/StatusBadges';
 import { relative, shortDay } from '../format';
-import { automationResult, tabs } from '../labels';
+import { automationResult, category, tabs } from '../labels';
 
 const DEFAULT_TAB = 'AwaitingSupport';
 
@@ -22,6 +22,7 @@ function useFilters(): [TicketFilters, string, (changes: Record<string, string |
     situacao: tab === 'todos' ? undefined : (tab as SupportStatus),
     resultado: (params.get('resultado') as AutomationResult | null) ?? undefined,
     cliente: params.get('cliente') ?? undefined,
+    categoria: (params.get('categoria') as PrinterCategory | null) ?? undefined,
     de: params.get('de') ?? undefined,
     ate: params.get('ate') ?? undefined,
     demo: demo === null ? undefined : demo === 'true',
@@ -140,6 +141,9 @@ function Filters({ filters, change }: { filters: TicketFilters; change: (c: Reco
       <Select label="Cliente" placeholder="Todos" clearable w={200} value={filters.cliente ?? null}
         data={(clients ?? []).map((c) => ({ value: c.code, label: c.name }))}
         onChange={(v) => change({ cliente: v ?? undefined })} />
+      <Select label="Categoria" placeholder="Todas" clearable w={150} value={filters.categoria ?? null}
+        data={Object.entries(category).map(([value, l]) => ({ value, label: l.text }))}
+        onChange={(v) => change({ categoria: v ?? undefined })} />
       <Select label="Resultado da automação" placeholder="Todos" clearable w={210} value={filters.resultado ?? null}
         data={Object.entries(automationResult).map(([value, l]) => ({ value, label: l.text }))}
         onChange={(v) => change({ resultado: v ?? undefined })} />
@@ -187,7 +191,9 @@ function TicketTable({ items }: { items: TicketListItem[] }) {
               </Table.Td>
               <Table.Td>
                 <Text size="sm">{t.printerName ?? <Text span c="dimmed" size="sm">não identificada</Text>}</Text>
+                {t.printerModel && <Text size="xs" c="dimmed">{t.printerBrand} {t.printerModel}</Text>}
                 <Badges>
+                  <CategoryBadge value={t.printerCategory} onlySC={t.onlySantaCatarina} />
                   {t.isDemo && <DemoBadge />}
                   <RepeatBadge count={t.repeatCount} />
                 </Badges>

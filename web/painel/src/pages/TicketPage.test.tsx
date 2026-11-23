@@ -21,6 +21,26 @@ describe('Chamado', () => {
     expect(screen.getByRole('link', { name: '#3' })).toHaveAttribute('href', '/chamados/3');
   });
 
+  it('mostra o modelo homologado e o driver instalado sem dizer "atualizado" quando a versão homologada não é conhecida', async () => {
+    renderAt('/chamados/7');
+
+    expect(await screen.findByText('Elgin i9 · homologada')).toBeInTheDocument();
+    expect(screen.getAllByText('ELGIN i9(USB)').length).toBeGreaterThan(0);
+    expect(screen.getByText('não informada no catálogo')).toBeInTheDocument();
+    expect(screen.getByText('Versão homologada desconhecida')).toBeInTheDocument();
+    expect(screen.queryByText(/atualizado/i)).not.toBeInTheDocument();
+  });
+
+  it('impressora fora do catálogo é dita com clareza', async () => {
+    server.use(http.get('*/api/chamados/:number', () => HttpResponse.json(detail({
+      printerBrand: null, printerModel: null, printerCategory: null, driverStatus: 'NotCatalogued',
+    }))));
+    renderAt('/chamados/7');
+
+    expect(await screen.findByText('Modelo não reconhecido no catálogo de homologadas')).toBeInTheDocument();
+    expect(screen.getByText('Modelo fora do catálogo')).toBeInTheDocument();
+  });
+
   it('esconde as notas técnicas da linha do tempo até o técnico pedir', async () => {
     renderAt('/chamados/7');
     const card = (await screen.findByRole('heading', { name: 'Linha do tempo' })).closest<HTMLElement>('.mantine-Card-root')!;
@@ -74,7 +94,10 @@ describe('Ficha do equipamento', () => {
     const rows = printersOf(report);
 
     expect(rows).toEqual([
-      { name: 'Elgin I9', physical: true, isDefault: true, state: 'pausada', stateKind: 'Problem', isCause: true },
+      {
+        name: 'Elgin I9', physical: true, isDefault: true, state: 'pausada', stateKind: 'Problem', isCause: true,
+        driver: { name: 'ELGIN i9(USB)', version: '1.7.0.0', manufacturer: 'Elgin' },
+      },
       { name: 'Microsoft Print to PDF', physical: false, isDefault: false, state: undefined, stateKind: undefined, isCause: false },
     ]);
   });

@@ -1,11 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, unwrap, type AutomationResult, type SupportStatus, type TicketDetail } from './client';
+import { api, unwrap, type AutomationResult, type PrinterCategory, type SupportStatus, type TicketDetail } from './client';
 
 /** Os filtros da lista, com os mesmos nomes da API (e da barra de endereço). */
 export interface TicketFilters {
   situacao?: SupportStatus;
   resultado?: AutomationResult;
   cliente?: string;
+  categoria?: PrinterCategory;
   de?: string;
   ate?: string;
   demo?: boolean;

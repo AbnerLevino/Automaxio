@@ -1,4 +1,5 @@
 using AutomationPlatform.Contracts;
+using AutomationPlatform.Server.Api.Catalog;
 using AutomationPlatform.Server.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -10,6 +11,7 @@ public sealed record TicketFilter(
     SupportStatus? Status = null,
     AutomationResult? Result = null,
     string? Client = null,
+    PrinterCategory? Category = null,
     DateOnly? From = null,
     DateOnly? To = null,
     bool? Demo = null,
@@ -32,6 +34,7 @@ public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> optio
         if (filter.Status is { } status) query = query.Where(t => t.SupportStatus == status);
         if (filter.Result is { } result) query = query.Where(t => t.AutomationResult == result);
         if (!string.IsNullOrWhiteSpace(filter.Client)) query = query.Where(t => t.ClientCode == filter.Client.Trim());
+        if (filter.Category is { } category) query = query.Where(t => t.PrinterCategory == category);
         if (filter.Demo is { } demo) query = query.Where(t => t.IsDemo == demo);
         if (filter.From is { } from) { var start = LocalDayStartUtc(from); query = query.Where(t => t.ReceivedAtUtc >= start); }
         if (filter.To is { } to) { var end = LocalDayStartUtc(to.AddDays(1)); query = query.Where(t => t.ReceivedAtUtc < end); }
@@ -41,7 +44,8 @@ public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> optio
             var number = int.TryParse(filter.Search.Trim().TrimStart('#'), out var n) ? n : -1;
             query = query.Where(t => t.Id == number
                 || EF.Functions.Like(t.MachineName, term) || EF.Functions.Like(t.PrinterName!, term)
-                || EF.Functions.Like(t.ClientCode, term) || EF.Functions.Like(t.CauseTitle!, term));
+                || EF.Functions.Like(t.ClientCode, term) || EF.Functions.Like(t.CauseTitle!, term)
+                || EF.Functions.Like(t.PrinterModel!, term) || EF.Functions.Like(t.DriverName!, term));
         }
 
         var total = await query.CountAsync(ct);
@@ -136,7 +140,10 @@ public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> optio
 
             return new TicketListItem(
                 t.Id, Utc(t.ReceivedAtUtc), Utc(t.StartedAtUtc), t.ClientCode, names.GetValueOrDefault(t.ClientCode, t.ClientCode),
-                t.MachineName, t.IsDemo, t.PrinterName, t.CauseCode, t.CauseTitle, t.AutomationResult, t.SupportStatus,
+                t.MachineName, t.IsDemo, t.PrinterName,
+                t.PrinterBrand, t.PrinterModel, t.PrinterCategory, t.OnlySantaCatarina,
+                t.DriverName, t.DriverVersion, t.DriverManufacturer, t.ApprovedDriverVersion, t.DriverStatus,
+                t.CauseCode, t.CauseTitle, t.AutomationResult, t.SupportStatus,
                 t.AssignedTo, t.Rating, t.Summary, repeats);
         }).ToList();
     }

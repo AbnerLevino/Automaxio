@@ -1,3 +1,4 @@
+using AutomationPlatform.Server.Api.Catalog;
 using AutomationPlatform.Server.Api.Data;
 using AutomationPlatform.Server.Api.Realtime;
 using AutomationPlatform.Server.Api.Tickets;
@@ -21,6 +22,7 @@ public sealed class TicketsController(
         [FromQuery(Name = "situacao")] SupportStatus? status,
         [FromQuery(Name = "resultado")] AutomationResult? result,
         [FromQuery(Name = "cliente")] string? client,
+        [FromQuery(Name = "categoria")] PrinterCategory? category,
         [FromQuery(Name = "de")] DateOnly? from,
         [FromQuery(Name = "ate")] DateOnly? to,
         [FromQuery(Name = "demo")] bool? demo,
@@ -28,7 +30,7 @@ public sealed class TicketsController(
         [FromQuery(Name = "pagina")] int page = 1,
         [FromQuery(Name = "tamanho")] int pageSize = 25,
         CancellationToken ct = default) =>
-        queries.ListAsync(new TicketFilter(status, result, client, from, to, demo, search, page, pageSize), ct);
+        queries.ListAsync(new TicketFilter(status, result, client, category, from, to, demo, search, page, pageSize), ct);
 
     /// <summary>Contadores (real e demonstração separados) e o gráfico por dia. Sem datas: os últimos 14 dias.</summary>
     [HttpGet("resumo")]

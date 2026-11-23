@@ -31,7 +31,7 @@ public class FullPrintingDiagnosticTests
 
         Assert.Equal(ExecutionStatus.Completed, report.ExecutionStatus);
         Assert.Equal(OverallStatus.NoProblemDetected, report.OverallStatus);
-        Assert.Contains("6 verificação(ões) sem problema", report.Summary);
+        Assert.Contains("7 verificação(ões) sem problema", report.Summary);
         Assert.Contains("não prova", report.Summary);
         Assert.Empty(report.Findings);
         // Painel saudável não manda "falar com o suporte".

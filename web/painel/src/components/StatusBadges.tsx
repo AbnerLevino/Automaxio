@@ -1,6 +1,23 @@
 import { Badge, Group } from '@mantine/core';
-import type { AutomationResult, SupportStatus } from '../api/client';
-import { automationResult, supportStatus } from '../labels';
+import type { AutomationResult, DriverStatus, PrinterCategory, SupportStatus } from '../api/client';
+import { automationResult, category, driverStatus, supportStatus } from '../labels';
+
+export function CategoryBadge({ value, onlySC }: { value?: PrinterCategory | null; onlySC?: boolean }) {
+  if (!value) return null;
+  return (
+    <Badge color={category[value].color} variant="light" size="xs">
+      {category[value].text}{onlySC ? ' · SC' : ''}
+    </Badge>
+  );
+}
+
+export function DriverBadge({ value }: { value: DriverStatus }) {
+  return (
+    <Badge color={driverStatus[value].color} variant="light" size="sm">
+      {driverStatus[value].text}
+    </Badge>
+  );
+}
 
 export function ResultBadge({ value }: { value: AutomationResult }) {
   const l = automationResult[value];

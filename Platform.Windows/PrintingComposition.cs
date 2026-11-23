@@ -56,6 +56,7 @@ public static class PrintingComposition
         registry.Register(new CheckDiagnostic<ServiceInfo>(new SpoolerCheck(systemProvider)));
         registry.Register(new CheckDiagnostic<IReadOnlyList<PrinterQueueSummary>>(new QueueCheck(systemProvider)));
         registry.Register(new CheckDiagnostic<IReadOnlyList<PrinterAssessment>>(new PrinterStateCheck(systemProvider)));
+        registry.Register(new CheckDiagnostic<IReadOnlyList<PrinterDriverFacts>>(new DriverCheck(systemProvider)));
         return registry;
     }
 }

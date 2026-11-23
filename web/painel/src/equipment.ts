@@ -9,6 +9,8 @@ export interface PrinterRow {
   state?: string;
   stateKind?: string;
   isCause: boolean;
+  /** O driver que a automação leu (só para as físicas). */
+  driver?: { name?: string; version?: string; manufacturer?: string };
 }
 
 const SEPARATOR = ' | ';
@@ -25,9 +27,13 @@ export function printersOf(report: DiagnosticReport): PrinterRow[] {
   const causePrinter = [...timeline].reverse().find((e) => e.kind === 'CauseFound')?.data?.printer;
 
   const states = new Map<string, { text: string; kind?: string }>();
+  const drivers = new Map<string, PrinterRow['driver']>();
   for (const e of timeline) {
     if (e.kind === 'PrinterStateChanged' && e.data?.printer) {
       states.set(e.data.printer, { text: e.text.slice(e.data.printer.length + 2), kind: e.data.state });
+    }
+    if (e.kind === 'DriverFound' && e.data?.printer) {
+      drivers.set(e.data.printer, { name: e.data.driver, version: e.data.version, manufacturer: e.data.manufacturer });
     }
   }
 
@@ -42,5 +48,6 @@ export function printersOf(report: DiagnosticReport): PrinterRow[] {
     state: states.get(name)?.text,
     stateKind: states.get(name)?.kind,
     isCause: causePrinter === name,
+    ...(drivers.has(name) ? { driver: drivers.get(name) } : {}),
   }));
 }

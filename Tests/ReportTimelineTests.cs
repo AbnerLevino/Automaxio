@@ -42,7 +42,8 @@ public class ReportTimelineTests
         Assert.True(kinds.IndexOf(TimelineKind.CauseFound) < kinds.IndexOf(TimelineKind.Question));
         Assert.True(kinds.IndexOf(TimelineKind.Question) < kinds.IndexOf(TimelineKind.Action));
         Assert.Equal(TimelineKind.Closing, kinds[^1]);
-        Assert.Equal(12, report.Timeline.Count(e => e.Kind is TimelineKind.StepStarted or TimelineKind.StepFinished) / 2);
+        // Duas rodadas das sete verificações (a primeira e a conferência depois da correção), cada uma com início e fim.
+        Assert.Equal(2 * 7 * 2, report.Timeline.Count(e => e.Kind is TimelineKind.StepStarted or TimelineKind.StepFinished));
         Assert.Contains(report.Timeline, e => e.Kind == TimelineKind.TechnicalNote);
         Assert.True(report.Timeline.Zip(report.Timeline.Skip(1)).All(p => p.First.AtUtc <= p.Second.AtUtc));
     }

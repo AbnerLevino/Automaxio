@@ -30,6 +30,13 @@ public enum PrinterCardState
     Problem
 }
 
+/// <summary>O driver de cada impressora física, como o Windows informa (só leitura; quem compara com o homologado é o painel).</summary>
+public sealed record PrinterDriversFound(IReadOnlyList<PrinterDriverCard> Drivers) : GuidedEvent;
+
+/// <param name="DriverName">Nome do driver da fila; null = o Windows não informou.</param>
+/// <param name="DriverVersion">Versão do pacote do driver ("10.0.26100.1"); null = não foi possível ler.</param>
+public sealed record PrinterDriverCard(string PrinterName, string? DriverName, string? DriverVersion, string? Manufacturer);
+
 /// <summary>Uma impressora ganhou um novo estado depois do cruzamento das verificações.</summary>
 public sealed record PrinterStateChanged(string Name, PrinterCardState State, string StateText) : GuidedEvent;
 

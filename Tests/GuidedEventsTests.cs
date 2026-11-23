@@ -13,13 +13,13 @@ public class GuidedEventsTests
     }
 
     [Fact]
-    public async Task Cada_uma_das_seis_verificacoes_emite_inicio_e_fim_na_ordem()
+    public async Task Cada_uma_das_sete_verificacoes_emite_inicio_e_fim_na_ordem()
     {
         var log = await CollectAsync(new GuidedWorld());
 
         var steps = log.Events.Where(e => e is StepStarted or StepFinished).ToList();
-        Assert.Equal(12, steps.Count);
-        var keys = new[] { "spooler", "state", "queue", "device", "default", "port" };
+        Assert.Equal(14, steps.Count);
+        var keys = new[] { "spooler", "state", "queue", "device", "default", "port", "driver" };
         for (var i = 0; i < keys.Length; i++)
         {
             Assert.Equal(keys[i], Assert.IsType<StepStarted>(steps[i * 2]).Key);

@@ -81,6 +81,9 @@ namespace AutomationPlatform.Server.Api.Data.Migrations
                     b.Property<string>("AppVersion")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ApprovedDriverVersion")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("AssignedTo")
                         .HasMaxLength(80)
                         .HasColumnType("TEXT");
@@ -104,12 +107,39 @@ namespace AutomationPlatform.Server.Api.Data.Migrations
                     b.Property<DateTime>("CompletedAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("DriverManufacturer")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DriverName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DriverStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DriverVersion")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("IsDemo")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("MachineName")
                         .IsRequired()
                         .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("OnlySantaCatarina")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PrinterBrand")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PrinterCategory")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PrinterModel")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("PrinterName")
@@ -149,6 +179,8 @@ namespace AutomationPlatform.Server.Api.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PrinterCategory");
 
                     b.HasIndex("ReceivedAtUtc");
 

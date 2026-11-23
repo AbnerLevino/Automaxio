@@ -212,8 +212,8 @@ public class GuidedFlowTests
         Assert.Contains("papel atolado", kit.User.PhysicalRequests[0], StringComparison.OrdinalIgnoreCase);
         Assert.Equal(FlowResult.Resolved, report.Closing!.Result);
         Assert.Equal(ClosingBasis.UserAnswer, report.Closing.Basis);
-        // Reverificou de verdade: as seis etapas rodaram duas vezes.
-        Assert.Equal(12, kit.Events.Of<StepFinished>().Count());
+        // Reverificou de verdade: as sete etapas rodaram duas vezes.
+        Assert.Equal(14, kit.Events.Of<StepFinished>().Count());
     }
 
     [Fact]
@@ -402,7 +402,7 @@ public class GuidedFlowTests
 
         var order = kit.Events.Events.Select(e => e.GetType().Name).Where(n => n is not nameof(Narration) and not nameof(TechnicalNote) and not nameof(StepStarted) and not nameof(StepFinished)).ToList();
         Assert.Equal(
-            [nameof(PrintersFound), nameof(PrinterStateChanged), nameof(CauseFound), nameof(PrinterStateChanged), nameof(PrintersFound), nameof(PrinterStateChanged), nameof(ActionFinished), nameof(FlowClosed)],
+            [nameof(PrintersFound), nameof(PrinterDriversFound), nameof(PrinterStateChanged), nameof(CauseFound), nameof(PrinterStateChanged), nameof(PrintersFound), nameof(PrinterDriversFound), nameof(PrinterStateChanged), nameof(ActionFinished), nameof(FlowClosed)],
             order);
     }
 
@@ -464,5 +464,6 @@ public class GuidedFlowTests
         public Task<SourceResult<PrinterStateInfo>> GetPrinterStatesAsync(CancellationToken ct) => Hang<PrinterStateInfo>(ct);
         public Task<SourceResult<DefaultPrinterModeInfo>> GetDefaultPrinterModeAsync(CancellationToken ct) => Hang<DefaultPrinterModeInfo>(ct);
         public Task<SourceResult<NetworkPortInfo>> GetNetworkPortsAsync(CancellationToken ct) => Hang<NetworkPortInfo>(ct);
+        public Task<SourceResult<PrinterDriverInfo>> GetPrinterDriversAsync(CancellationToken ct) => Hang<PrinterDriverInfo>(ct);
     }
 }

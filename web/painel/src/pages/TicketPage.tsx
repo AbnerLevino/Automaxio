@@ -4,9 +4,9 @@ import {
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import type { ActionRecord, DiagnosticReport, SupportEvent, TicketDetail, TimelineEntry } from '../api/client';
+import type { ActionRecord, DiagnosticReport, SupportEvent, TicketDetail, TicketListItem, TimelineEntry } from '../api/client';
 import { useTicket, useTicketAction, type TicketAction } from '../api/hooks';
-import { Badges, DemoBadge, RepeatBadge, ResultBadge, SupportBadge } from '../components/StatusBadges';
+import { Badges, CategoryBadge, DemoBadge, DriverBadge, RepeatBadge, ResultBadge, SupportBadge } from '../components/StatusBadges';
 import { printersOf } from '../equipment';
 import { dateTime, duration, relative, time } from '../format';
 import { actionStatus, isOpen, supportEvent, timelineKind, verdict } from '../labels';
@@ -41,7 +41,7 @@ export function TicketPage() {
       <SimpleGrid cols={{ base: 1, lg: 2 }}>
         <TimelineCard report={report} />
         <Stack gap="md">
-          <EquipmentCard report={report} />
+          <EquipmentCard report={report} ticket={ticket} />
           <ActionsCard actions={report.actions ?? []} />
           <HistoryCard detail={data} />
         </Stack>
@@ -119,11 +119,12 @@ function EntryTitle({ entry }: { entry: TimelineEntry }) {
   );
 }
 
-function EquipmentCard({ report }: { report: DiagnosticReport }) {
+function EquipmentCard({ report, ticket }: { report: DiagnosticReport; ticket: TicketListItem }) {
   const printers = printersOf(report);
   return (
     <Card withBorder radius="md">
       <Title order={4} mb="sm">Ficha do equipamento</Title>
+      <MainPrinter ticket={ticket} />
       {printers.length === 0 ? (
         <Text c="dimmed" size="sm">A automação não chegou a listar as impressoras.</Text>
       ) : (
@@ -141,7 +142,12 @@ function EquipmentCard({ report }: { report: DiagnosticReport }) {
                     {p.isCause && <Badge size="xs" color="red" variant="light">causa</Badge>}
                   </Group>
                 </Table.Td>
-                <Table.Td><Text size="sm">{p.physical ? 'Física' : 'Virtual'}</Text></Table.Td>
+                <Table.Td>
+                  <Text size="sm">{p.physical ? 'Física' : 'Virtual'}</Text>
+                  {p.driver?.name && (
+                    <Text size="xs" c="dimmed">{p.driver.name}{p.driver.version ? ` · ${p.driver.version}` : ''}</Text>
+                  )}
+                </Table.Td>
                 <Table.Td>
                   <Text size="sm" c={p.stateKind === 'Problem' ? 'red' : p.stateKind === 'Ok' ? 'green' : 'dimmed'}>
                     {p.state ?? 'não registrado'}
@@ -153,6 +159,40 @@ function EquipmentCard({ report }: { report: DiagnosticReport }) {
         </Table>
       )}
     </Card>
+  );
+}
+
+/** A impressora do chamado contra o catálogo de homologadas: modelo, categoria e o driver instalado × homologado. */
+function MainPrinter({ ticket }: { ticket: TicketListItem }) {
+  if (!ticket.printerName) return null;
+  return (
+    <Card withBorder radius="sm" mb="sm" bg="var(--mantine-color-default-hover)">
+      <Group justify="space-between" align="start">
+        <div>
+          <Text size="xs" c="dimmed">Impressora do chamado</Text>
+          <Text fw={600}>{ticket.printerName}</Text>
+          <Text size="sm">
+            {ticket.printerModel ? `${ticket.printerBrand} ${ticket.printerModel} · homologada` : 'Modelo não reconhecido no catálogo de homologadas'}
+          </Text>
+        </div>
+        <CategoryBadge value={ticket.printerCategory} onlySC={ticket.onlySantaCatarina} />
+      </Group>
+      <SimpleGrid cols={3} mt="xs" spacing="xs">
+        <Field label="Driver instalado" value={ticket.driverName} />
+        <Field label="Versão" value={ticket.driverVersion} />
+        <Field label="Homologada" value={ticket.approvedDriverVersion ?? (ticket.printerModel ? 'não informada no catálogo' : undefined)} />
+      </SimpleGrid>
+      <Group mt="xs"><DriverBadge value={ticket.driverStatus} /></Group>
+    </Card>
+  );
+}
+
+function Field({ label, value }: { label: string; value?: string | null }) {
+  return (
+    <div>
+      <Text size="xs" c="dimmed">{label}</Text>
+      <Text size="sm">{value ?? '—'}</Text>
+    </div>
   );
 }
 
