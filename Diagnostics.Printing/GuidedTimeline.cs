@@ -43,14 +43,17 @@ public sealed class GuidedTimeline(TimeProvider clock)
                 Add(TimelineKind.PrintersFound, p.Printers.Count == 0
                     ? "Nenhuma impressora encontrada."
                     : "Impressoras encontradas: " + string.Join(", ", p.Printers.Select(Describe)) + ".",
-                    D("count", p.Printers.Count.ToString()));
+                    D("count", p.Printers.Count.ToString(),
+                      "physical", Join(p.Printers.Where(x => !x.IsVirtual)),
+                      "virtual", Join(p.Printers.Where(x => x.IsVirtual)),
+                      "default", p.Printers.FirstOrDefault(x => x.IsDefault == true)?.Name));
                 break;
             case PrinterStateChanged c:
                 Add(TimelineKind.PrinterStateChanged, $"{c.Name}: {c.StateText}", D("printer", c.Name, "state", c.State.ToString()));
                 break;
             case CauseFound c:
                 Add(TimelineKind.CauseFound, $"{c.Title}: {c.Description}",
-                    D("code", c.Code, "printer", c.PrinterName, "action", c.CandidateActionId));
+                    D("code", c.Code, "title", c.Title, "printer", c.PrinterName, "action", c.CandidateActionId));
                 break;
             case NoCauseFound n: Add(TimelineKind.NoCauseFound, n.Message); break;
             case ActionFinished a:
@@ -62,6 +65,15 @@ public sealed class GuidedTimeline(TimeProvider clock)
                 Add(TimelineKind.Closing, f.Closing.Message, D("result", f.Closing.Result.ToString(), "basis", f.Closing.Basis.ToString()));
                 break;
         }
+    }
+
+    /// <summary>Separador de listas dentro de <see cref="TimelineEntry.Data"/>. Nomes de fila do Windows não contêm "|".</summary>
+    public const string ListSeparator = " | ";
+
+    private static string? Join(IEnumerable<PrinterCard> printers)
+    {
+        var names = printers.Select(p => p.Name).ToList();
+        return names.Count == 0 ? null : string.Join(ListSeparator, names);
     }
 
     private static string Describe(PrinterCard p)

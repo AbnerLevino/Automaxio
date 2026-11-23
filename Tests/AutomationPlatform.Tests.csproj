@@ -24,6 +24,7 @@
     <ProjectReference Include="..\Diagnostics.Printing\AutomationPlatform.Diagnostics.Printing.csproj" />
     <ProjectReference Include="..\Host.Cli\AutomationPlatform.Host.Cli.csproj" />
     <ProjectReference Include="..\Host.Desktop\AutomationPlatform.Host.Desktop.csproj" />
+    <ProjectReference Include="..\Server.Api\AutomationPlatform.Server.Api.csproj" />
   </ItemGroup>
 
 </Project>

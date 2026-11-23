@@ -480,3 +480,8 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Automaxion: banco local do painel e painel compilado (gerado por `npm run build` em web/painel)
+Server.Api/App_Data/
+Server.Api/wwwroot/
+web/painel/dist/
