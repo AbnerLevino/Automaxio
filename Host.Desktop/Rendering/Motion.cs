@@ -61,6 +61,53 @@ public static class Motion
         content.BeginAnimation(UIElement.OpacityProperty, dim);
     }
 
+    /// <summary>
+    /// Faz uma mancha da aura passear sem parar: percorre os pontos do caminho (deslocamentos em pixels a partir de
+    /// onde ela está) e volta ao início, em curva suave, enquanto "respira" (cresce e encolhe). Como o laço termina
+    /// onde começou, não há salto na volta. Sem animações no Windows, fica parada.
+    /// </summary>
+    public static void Wander(FrameworkElement element, IReadOnlyList<Point> path, TimeSpan loop, double breathe)
+    {
+        if (!Enabled) return;
+
+        var scale = new ScaleTransform();
+        var move = new TranslateTransform();
+        element.RenderTransformOrigin = new Point(0.5, 0.5);
+        element.RenderTransform = new TransformGroup { Children = { scale, move } };
+
+        // Curva de Bézier de acelerar e frear em cada trecho: o movimento flui de um ponto ao outro, sem tranco.
+        var smooth = new KeySpline(0.45, 0, 0.55, 1);
+        var x = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever };
+        var y = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever };
+        var stops = path.Append(path[0]).ToList();
+        for (var i = 0; i < stops.Count; i++)
+        {
+            var at = KeyTime.FromTimeSpan(loop * i / (stops.Count - 1));
+            x.KeyFrames.Add(new SplineDoubleKeyFrame(stops[i].X, at, smooth));
+            y.KeyFrames.Add(new SplineDoubleKeyFrame(stops[i].Y, at, smooth));
+        }
+        move.BeginAnimation(TranslateTransform.XProperty, x);
+        move.BeginAnimation(TranslateTransform.YProperty, y);
+
+        // A respiração tem outro ritmo que o passeio: assim a combinação nunca parece repetida.
+        var grow = new DoubleAnimation(1, breathe, loop / 3)
+            { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+    }
+
+    /// <summary>Pulsa devagar, sem parar: marca o que está acontecendo agora (a etapa em andamento).</summary>
+    public static void Pulse(UIElement element)
+    {
+        if (!Enabled) return;
+        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(700))
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+        });
+    }
+
     /// <summary>Os três pontinhos de "digitando…": pulam e acendem em onda, sem parar.</summary>
     public static FrameworkElement TypingDots(Brush color)
     {

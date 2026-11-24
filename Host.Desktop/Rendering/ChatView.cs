@@ -311,8 +311,8 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
     // O canto do lado de quem fala fica mais fechado, como a "ponta" de um balão de conversa.
     private static Border BubbleShell(bool fromComputer) => new()
     {
-        Background = fromComputer ? Theme.Surface : Theme.Primary,
-        BorderBrush = Theme.Border,
+        Background = fromComputer ? Theme.Glass : Theme.Primary,
+        BorderBrush = Theme.GlassBorder,
         BorderThickness = new Thickness(fromComputer ? 1 : 0),
         CornerRadius = fromComputer ? new CornerRadius(4, 14, 14, 14) : new CornerRadius(14, 4, 14, 14),
         Padding = new Thickness(14, 9, 14, 9),

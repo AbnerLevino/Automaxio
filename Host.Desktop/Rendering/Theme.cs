@@ -13,8 +13,11 @@ public static class Theme
     public static Brush Primary => Get("Brush.Primary");
     public static Brush PrimarySoft => Get("Brush.PrimarySoft");
     public static Brush PrimaryBorder => Get("Brush.PrimaryBorder");
+    public static Brush PrimaryText => Get("Brush.PrimaryText");
     public static Brush Surface => Get("Brush.Surface");
     public static Brush SurfaceAlt => Get("Brush.SurfaceAlt");
+    public static Brush Glass => Get("Brush.Glass");
+    public static Brush GlassBorder => Get("Brush.GlassBorder");
     public static Brush Border => Get("Brush.Border");
     public static Brush Text => Get("Brush.Text");
     public static Brush TextMuted => Get("Brush.TextMuted");
