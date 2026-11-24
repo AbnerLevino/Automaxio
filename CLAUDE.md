@@ -43,6 +43,10 @@ Envio da janela: `Host.Desktop/automaxion.config.example.json` (copiar para `aut
 ## Estado (2026-11-23)
 Fases **P1 a P6 e a fase 7 feitas** (datas pelo atendimento, `Tools.DemoSeeder`, conferência visual, README) e enviadas ao GitHub.
 
+Janela redesenhada em 2026-11-24 (tema em `Host.Desktop/Theme.xaml`, modo escuro com aurora; telas boas-vindas → "Com o que eu posso ajudar?" → conversa; design em `docs/superpowers/specs/2026-11-24-boas-vindas-e-escolha-design.md`). As opções da tela de escolha ficam em `HelpOptions` no `MainWindow.xaml.cs`.
+
+**Próximo passo decidido pelo autor: instalar drivers.** Já existe o cartão "Instalar drivers" com selo "Em breve" (sem ação, `Start = null`); o fluxo ainda precisa ser pensado do zero (começar pelo brainstorming).
+
 Atenção: `Server.Api/wwwroot` está no `.gitignore`. Depois de mudar o painel, rodar `npm run build`, senão o servidor serve um painel velho (foi o que derrubou a página do chamado na P6).
 
 Pendência aberta: numa sonda de UI, a pergunta "qual impressora?" se respondeu sozinha duas vezes (Epson, ~2 s). Não reproduziu em 4 tentativas seguidas e a versão anterior não teve o problema; suspeita de clique físico do autor. Perguntar a ele.

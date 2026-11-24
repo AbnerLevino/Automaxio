@@ -30,18 +30,22 @@ public partial class MainWindow : Window
     private bool _inService;
     private bool _exitAllowed;
 
-    /// <summary>Uma opção da tela "Com o que eu posso ajudar?": um cartão, e o que acontece ao escolhê-lo.</summary>
-    private sealed record HelpOption(string AutomationId, string Glyph, string Title, string Description, Func<Task> Start);
-
     /// <summary>
-    /// As ajudas que a janela oferece, na ordem dos cartões. Uma ajuda nova (ex.: instalar driver) entra aqui, sem
-    /// mexer no desenho. Só entra o que já existe: a tela não promete o que a automação ainda não faz.
+    /// Uma opção da tela "Com o que eu posso ajudar?": um cartão, e o que acontece ao escolhê-lo.
+    /// Sem <c>Start</c> = ainda não existe: o cartão aparece com o selo "Em breve" e o clique não faz nada.
     /// </summary>
+    private sealed record HelpOption(string AutomationId, string Glyph, string Title, string Description, Func<Task>? Start);
+
+    /// <summary>As ajudas que a janela oferece, na ordem dos cartões. Uma ajuda nova entra aqui, sem mexer no desenho.</summary>
     private IReadOnlyList<HelpOption> HelpOptions =>
     [
         new("btn-not-printing", "", "Impressora não imprime",
             "Descubro por que a impressão não sai e corrijo o que eu puder, com a sua confirmação.",
-            () => StartAsync("Impressora não imprime"))
+            () => StartAsync("Impressora não imprime")),
+        // Próximo passo do projeto. Até o fluxo existir, o cartão só ocupa o lugar dele, sem levar a nada.
+        new("btn-install-drivers", "", "Instalar drivers",
+            "Instalo o driver certo para a sua impressora.",
+            null)
     ];
 
     private enum Screen { Welcome, Choice, Chat }
@@ -121,7 +125,16 @@ public partial class MainWindow : Window
             Foreground = Theme.TextMuted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0)
         };
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = option.Title, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Theme.Text });
+        var title = new StackPanel { Orientation = Orientation.Horizontal };
+        title.Children.Add(new TextBlock { Text = option.Title, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Theme.Text });
+        if (option.Start is null)
+            title.Children.Add(new Border
+            {
+                Background = Theme.WarningSoft, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 1, 8, 2),
+                Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock { Text = "Em breve", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Theme.Warning }
+            });
+        text.Children.Add(title);
         text.Children.Add(new TextBlock
         {
             Text = option.Description, FontSize = 13, Foreground = Theme.TextMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0)
@@ -137,7 +150,8 @@ public partial class MainWindow : Window
         var card = new Button { Style = Theme.CardButton, Content = row, Margin = new Thickness(0, 0, 0, 10) };
         System.Windows.Automation.AutomationProperties.SetAutomationId(card, option.AutomationId);
         System.Windows.Automation.AutomationProperties.SetName(card, option.Title);
-        card.Click += (_, _) => _ = option.Start();
+        if (option.Start is { } start) card.Click += (_, _) => _ = start();
+        else card.Cursor = System.Windows.Input.Cursors.Arrow;   // ainda não leva a nada: nem a mãozinha de clique
         return card;
     }
 
