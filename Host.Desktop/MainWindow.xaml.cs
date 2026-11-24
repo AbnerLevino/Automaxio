@@ -10,9 +10,10 @@ using AutomationPlatform.Host.Desktop.Rendering;
 namespace AutomationPlatform.Host.Desktop;
 
 /// <summary>
-/// Janela do assistente: o usuário não digita, só escolhe botões. Ao abrir, ela NÃO inicia nada: só mostra a
-/// saudação e a opção. Quem conduz o fluxo é o <see cref="GuidedPresenter"/>; quem desenha é o
-/// <see cref="WpfGuidedScreen"/>. Sem regra de negócio aqui.
+/// Janela do assistente: o usuário não digita, só escolhe botões. Ao abrir, ela NÃO inicia nada: mostra as
+/// boas-vindas; "Iniciar verificação" leva à escolha da ajuda, e só o cartão escolhido começa o atendimento.
+/// Quem conduz o fluxo é o <see cref="GuidedPresenter"/>; quem desenha é o <see cref="WpfGuidedScreen"/>.
+/// Sem regra de negócio aqui.
 /// <para>Com um atendimento aberto, o X esconde a janela (ícone na área de notificação) em vez de encerrar: fechar
 /// sem querer não perde o atendimento. Ele só acaba pela resposta do usuário ou por inatividade.</para>
 /// </summary>
@@ -28,6 +29,22 @@ public partial class MainWindow : Window
     private readonly Dictionary<Guid, TextBlock> _deliveryNotes = [];
     private bool _inService;
     private bool _exitAllowed;
+
+    /// <summary>Uma opção da tela "Com o que eu posso ajudar?": um cartão, e o que acontece ao escolhê-lo.</summary>
+    private sealed record HelpOption(string AutomationId, string Glyph, string Title, string Description, Func<Task> Start);
+
+    /// <summary>
+    /// As ajudas que a janela oferece, na ordem dos cartões. Uma ajuda nova (ex.: instalar driver) entra aqui, sem
+    /// mexer no desenho. Só entra o que já existe: a tela não promete o que a automação ainda não faz.
+    /// </summary>
+    private IReadOnlyList<HelpOption> HelpOptions =>
+    [
+        new("btn-not-printing", "", "Impressora não imprime",
+            "Descubro por que a impressão não sai e corrijo o que eu puder, com a sua confirmação.",
+            () => StartAsync("Impressora não imprime"))
+    ];
+
+    private enum Screen { Welcome, Choice, Chat }
 
     public MainWindow()
     {
@@ -46,6 +63,7 @@ public partial class MainWindow : Window
         {
             Title += " (DEMONSTRAÇÃO)";
             DemoBadge.Visibility = Visibility.Visible;
+            WelcomeDemoBadge.Visibility = Visibility.Visible;
             _view.AddBubble(fromComputer: true, out var warning);
             warning.Text = $"⚠ MODO DEMONSTRAÇÃO: os dados abaixo são FALSOS (cenário \"{demo}\"). Nada do seu computador é lido.";
             warning.FontWeight = FontWeights.SemiBold;
@@ -60,8 +78,67 @@ public partial class MainWindow : Window
             _ = outbox.Sender.RunPeriodicallyAsync(AppComposition.RetryEvery, _closing.Token);
         }
 
+        foreach (var option in HelpOptions) ChoiceList.Children.Add(OptionCard(option));
+
         Closing += OnClosing;
         Closed += (_, _) => _tray.Dispose();
+    }
+
+    /// <summary>Troca a tela visível. A conversa (e o que já foi dito nela) continua guardada quando sai de vista.</summary>
+    private void ShowScreen(Screen screen)
+    {
+        WelcomePanel.Visibility = screen == Screen.Welcome ? Visibility.Visible : Visibility.Collapsed;
+        Header.Visibility = screen == Screen.Welcome ? Visibility.Collapsed : Visibility.Visible;
+        ChoicePanel.Visibility = screen == Screen.Choice ? Visibility.Visible : Visibility.Collapsed;
+        Scroll.Visibility = Footer.Visibility = screen == Screen.Chat ? Visibility.Visible : Visibility.Collapsed;
+        if (screen != Screen.Chat) BoardHost.Visibility = Visibility.Collapsed;
+
+        Motion.Enter(screen switch { Screen.Welcome => WelcomePanel, Screen.Choice => ChoicePanel, _ => Scroll });
+    }
+
+    private void OnStartClick(object sender, RoutedEventArgs e) => ShowScreen(Screen.Choice);
+
+    private void OnOtherHelpClick(object sender, RoutedEventArgs e) => ShowScreen(Screen.Choice);
+
+    /// <summary>O cartão de uma ajuda: ícone num círculo, título, uma linha explicando e a seta. Clicável inteiro.</summary>
+    private Button OptionCard(HelpOption option)
+    {
+        var icon = new Border
+        {
+            Width = 44, Height = 44,
+            CornerRadius = new CornerRadius(22),
+            Background = Theme.Primary,
+            Margin = new Thickness(0, 0, 14, 0),
+            Child = new TextBlock
+            {
+                Text = option.Glyph, FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"), FontSize = 20,
+                Foreground = Theme.OnPrimary, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        var arrow = new TextBlock
+        {
+            Text = "", FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"), FontSize = 14,
+            Foreground = Theme.TextMuted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0)
+        };
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock { Text = option.Title, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Theme.Text });
+        text.Children.Add(new TextBlock
+        {
+            Text = option.Description, FontSize = 13, Foreground = Theme.TextMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0)
+        });
+
+        var row = new DockPanel();
+        DockPanel.SetDock(icon, Dock.Left);
+        DockPanel.SetDock(arrow, Dock.Right);
+        row.Children.Add(icon);
+        row.Children.Add(arrow);
+        row.Children.Add(text);
+
+        var card = new Button { Style = Theme.CardButton, Content = row, Margin = new Thickness(0, 0, 0, 10) };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(card, option.AutomationId);
+        System.Windows.Automation.AutomationProperties.SetName(card, option.Title);
+        card.Click += (_, _) => _ = option.Start();
+        return card;
     }
 
     /// <summary>Traz a janela de volta (clique no ícone, ou o programa aberto de novo pelo atalho).</summary>
@@ -89,14 +166,18 @@ public partial class MainWindow : Window
         _closing.Cancel();
     }
 
-    private void OnNotPrintingClick(object sender, RoutedEventArgs e) => _ = StartAsync();
-
-    private async Task StartAsync()
+    private async Task StartAsync(string chosen)
     {
-        NotPrintingButton.IsEnabled = false;
+        // Um atendimento por vez: a escolha só fica disponível de novo quando o anterior termina.
+        if (_inService) return;
         _inService = true;
+        OtherHelpButton.IsEnabled = false;
+
+        // O quadro do atendimento anterior não pode aparecer no novo: ele volta quando o fluxo mandar o primeiro quadro.
+        BoardHost.Child = null;
+        ShowScreen(Screen.Chat);
         _view.AddBubble(fromComputer: false, out var choice);
-        choice.Text = "Impressora não imprime";
+        choice.Text = chosen;
 
         try
         {
@@ -113,7 +194,7 @@ public partial class MainWindow : Window
         finally
         {
             _inService = false;
-            NotPrintingButton.IsEnabled = true;
+            OtherHelpButton.IsEnabled = true;
         }
 
         // Terminou (por inatividade) com a janela escondida: tenta entregar e encerra, sem deixar processo invisível.

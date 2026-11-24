@@ -33,6 +33,7 @@ public static class Theme
 
     public static Style PrimaryButton => (Style)Application.Current.FindResource("Button.Primary");
     public static Style SecondaryButton => (Style)Application.Current.FindResource("Button.Secondary");
+    public static Style CardButton => (Style)Application.Current.FindResource("Button.Card");
     public static Style StarButton => (Style)Application.Current.FindResource("Button.Star");
     public static Style CommentBox => (Style)Application.Current.FindResource("TextBox.Comment");
 

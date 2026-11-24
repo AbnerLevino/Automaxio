@@ -4,6 +4,12 @@
         Title="Automaxion" Width="560" Height="720" MinWidth="420" MinHeight="520"
         Background="{StaticResource Brush.Background}" Foreground="{StaticResource Brush.Text}"
         FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <!--
+        Três telas na mesma janela, uma depois da outra (quem troca é o MainWindow.xaml.cs):
+        1. Boas-vindas (WelcomePanel): só a apresentação, sem cabeçalho nem rodapé.
+        2. Escolha da ajuda (ChoicePanel): "Com o que eu posso ajudar?", um cartão por opção.
+        3. Conversa (Scroll + BoardHost + rodapé): o atendimento.
+    -->
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -12,8 +18,29 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Cabeçalho: ícone, nome e a promessa do assistente. O selo de demonstração só aparece no modo demonstração. -->
-        <Border Grid.Row="0" Background="{StaticResource Brush.BrandDark}" Padding="18,14" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,0,1">
+        <!-- A aurora: manchas grandes de azul, roxo e rosa que passeiam atrás de todas as telas e se misturam
+             quando se cruzam (o movimento é montado no MainWindow.xaml.cs). Fica atrás de tudo e não recebe clique;
+             o cabeçalho e o rodapé têm fundo próprio e a cobrem.
+             Cada mancha mora num Canvas de tamanho zero preso a um canto: o Canvas não recorta o que tem dentro, então a
+             mancha pode sair do espaço dela e passear sem aparecer a "quina" do recorte que o Grid faria. -->
+        <Grid Grid.Row="0" Grid.RowSpan="4" ClipToBounds="True" IsHitTestVisible="False">
+            <Canvas Width="0" Height="0" HorizontalAlignment="Left" VerticalAlignment="Top">
+                <Ellipse x:Name="AuraBlue" Width="560" Height="500" Canvas.Left="-200" Canvas.Top="-60" Fill="{StaticResource Brush.AuraBlue}" />
+            </Canvas>
+            <Canvas Width="0" Height="0" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                <Ellipse x:Name="AuraPurple" Width="580" Height="520" Canvas.Left="-380" Canvas.Top="-440" Fill="{StaticResource Brush.AuraPurple}" />
+            </Canvas>
+            <Canvas Width="0" Height="0" HorizontalAlignment="Right" VerticalAlignment="Top">
+                <Ellipse x:Name="AuraPink" Width="460" Height="420" Canvas.Left="-320" Canvas.Top="-20" Fill="{StaticResource Brush.AuraPink}" />
+            </Canvas>
+            <Canvas Width="0" Height="0" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Ellipse x:Name="AuraMix" Width="420" Height="380" Canvas.Left="-250" Canvas.Top="-130" Fill="{StaticResource Brush.AuraMix}" />
+            </Canvas>
+        </Grid>
+
+        <!-- Cabeçalho (telas 2 e 3): ícone, nome e a promessa do assistente. O selo só aparece no modo demonstração. -->
+        <Border Grid.Row="0" x:Name="Header" Visibility="Collapsed" Background="{StaticResource Brush.BrandDark}" Padding="18,14"
+                BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,0,1">
             <DockPanel>
                 <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" Background="{StaticResource Brush.Primary}"
                         VerticalAlignment="Center" Margin="0,0,12,0">
@@ -32,28 +59,41 @@
             </DockPanel>
         </Border>
 
-        <!-- A aurora: manchas grandes de azul, roxo e rosa que passeiam atrás da conversa e do quadro e se misturam
-             quando se cruzam (o movimento é montado no MainWindow.xaml.cs). Fica atrás de tudo e não recebe clique.
-             Cada mancha mora num Canvas de tamanho zero preso a um canto: o Canvas não recorta o que tem dentro, então a
-             mancha pode sair do espaço dela e passear sem aparecer a "quina" do recorte que o Grid faria. -->
-        <Grid Grid.Row="1" Grid.RowSpan="2" ClipToBounds="True" IsHitTestVisible="False">
-            <Canvas Width="0" Height="0" HorizontalAlignment="Left" VerticalAlignment="Top">
-                <Ellipse x:Name="AuraBlue" Width="560" Height="500" Canvas.Left="-200" Canvas.Top="-160" Fill="{StaticResource Brush.AuraBlue}" />
-            </Canvas>
-            <Canvas Width="0" Height="0" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-                <Ellipse x:Name="AuraPurple" Width="580" Height="520" Canvas.Left="-380" Canvas.Top="-380" Fill="{StaticResource Brush.AuraPurple}" />
-            </Canvas>
-            <Canvas Width="0" Height="0" HorizontalAlignment="Right" VerticalAlignment="Top">
-                <Ellipse x:Name="AuraPink" Width="460" Height="420" Canvas.Left="-320" Canvas.Top="-120" Fill="{StaticResource Brush.AuraPink}" />
-            </Canvas>
-            <Canvas Width="0" Height="0" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <Ellipse x:Name="AuraMix" Width="420" Height="380" Canvas.Left="-250" Canvas.Top="-130" Fill="{StaticResource Brush.AuraMix}" />
-            </Canvas>
+        <!-- 1. Boas-vindas: a janela inteira é a apresentação. -->
+        <Grid Grid.Row="0" Grid.RowSpan="4" x:Name="WelcomePanel">
+            <Border x:Name="WelcomeDemoBadge" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,16,0"
+                    Background="{StaticResource Brush.WarningSoft}" CornerRadius="10" Padding="10,3">
+                <TextBlock Text="Demonstração" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}" />
+            </Border>
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Margin="24">
+                <Border Width="96" Height="96" CornerRadius="48" Background="{StaticResource Brush.Primary}" HorizontalAlignment="Center"
+                        BorderBrush="{StaticResource Brush.GlassBorder}" BorderThickness="1">
+                    <TextBlock Text="&#xE749;" FontFamily="Segoe MDL2 Assets" FontSize="44" Foreground="White"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="Automaxion" FontSize="32" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" Margin="0,20,0,0" />
+                <TextBlock Text="Assistente de impressão. Eu verifico o que está acontecendo e só altero algo com a sua confirmação."
+                           FontSize="15" Foreground="{StaticResource Brush.TextMuted}" TextWrapping="Wrap" TextAlignment="Center"
+                           LineHeight="22" Margin="0,10,0,0" />
+                <Button x:Name="StartButton" AutomationProperties.AutomationId="btn-start" Style="{StaticResource Button.Primary}"
+                        Content="Iniciar verificação" FontSize="15" Padding="36,12" HorizontalAlignment="Center" Margin="0,32,0,0"
+                        Click="OnStartClick" />
+            </StackPanel>
         </Grid>
 
-        <!-- O registro fica colado na base da área: a mensagem nova nasce embaixo e empurra as anteriores para cima.
-             Sem barra de rolagem visível (a clara do Windows destoa do tema escuro); a roda do mouse continua rolando. -->
-        <ScrollViewer Grid.Row="1" x:Name="Scroll" VerticalScrollBarVisibility="Hidden" Padding="18,14">
+        <!-- 2. Escolha da ajuda: os cartões são montados no código, a partir da lista de opções. -->
+        <ScrollViewer Grid.Row="1" Grid.RowSpan="3" x:Name="ChoicePanel" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden" Padding="18,22">
+            <StackPanel MaxWidth="{StaticResource ContentMaxWidth}">
+                <TextBlock Text="Com o que eu posso ajudar?" FontSize="20" FontWeight="SemiBold" Foreground="White" />
+                <TextBlock Text="Escolha uma opção. Eu começo a verificar na hora."
+                           FontSize="13" Foreground="{StaticResource Brush.TextMuted}" Margin="0,4,0,16" />
+                <StackPanel x:Name="ChoiceList" AutomationProperties.AutomationId="choice-list" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- 3. Conversa. O registro fica colado na base da área: a mensagem nova nasce embaixo e empurra as anteriores
+             para cima. Sem barra de rolagem visível (a clara do Windows destoa do tema escuro); a roda do mouse rola. -->
+        <ScrollViewer Grid.Row="1" x:Name="Scroll" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden" Padding="18,14">
             <Grid MinHeight="{Binding ViewportHeight, ElementName=Scroll}">
                 <StackPanel x:Name="ChatPanel" VerticalAlignment="Bottom" MaxWidth="{StaticResource ContentMaxWidth}"
                             AutomationProperties.AutomationId="chat-log" />
@@ -65,12 +105,13 @@
                 BorderBrush="{StaticResource Brush.GlassBorder}" BorderThickness="1" CornerRadius="14" Margin="18,0,18,14"
                 MaxWidth="{StaticResource ContentMaxWidth}" MaxHeight="300" />
 
-        <Border Grid.Row="3" Background="{StaticResource Brush.Surface}" Padding="18,12" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,1,0,0">
-            <Button x:Name="NotPrintingButton" AutomationProperties.AutomationId="btn-not-printing" Style="{StaticResource Button.Primary}"
-                    Padding="16,11" MaxWidth="{StaticResource ContentMaxWidth}" Click="OnNotPrintingClick">
+        <Border Grid.Row="3" x:Name="Footer" Visibility="Collapsed" Background="{StaticResource Brush.Surface}" Padding="18,12"
+                BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,1,0,0">
+            <Button x:Name="OtherHelpButton" AutomationProperties.AutomationId="btn-other-help" Style="{StaticResource Button.Secondary}"
+                    Padding="16,10" MaxWidth="{StaticResource ContentMaxWidth}" Click="OnOtherHelpClick">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE749;" FontFamily="Segoe MDL2 Assets" FontSize="15" VerticalAlignment="Center" Margin="0,1,10,0" />
-                    <TextBlock Text="Impressora não imprime" VerticalAlignment="Center" />
+                    <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,1,10,0" />
+                    <TextBlock Text="Escolher outra ajuda" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
         </Border>

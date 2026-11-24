@@ -27,9 +27,9 @@ public sealed class BoardView
         FontSize = 12, Foreground = Theme.TextMuted, VerticalAlignment = VerticalAlignment.Center,
         TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(12, 0, 0, 0)
     };
-    private readonly WrapPanel _printers = new() { Margin = new Thickness(0, 8, 0, 0) };
-    private readonly Grid _bar = new() { Height = 5, Margin = new Thickness(0, 4, 0, 0) };
-    private readonly UniformGrid _steps = new() { Columns = 2, Margin = new Thickness(0, 6, 0, 0) };
+    private readonly WrapPanel _printers = new() { Margin = new Thickness(0, 10, 0, 2) };
+    private readonly Grid _bar = new() { Height = 5, Margin = new Thickness(0, 6, 0, 2) };
+    private readonly UniformGrid _steps = new() { Columns = 2, Margin = new Thickness(0, 8, 0, 0) };
 
     public BoardView()
     {
@@ -122,7 +122,7 @@ public sealed class BoardView
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(10, 3, 12, 4),
-            Margin = new Thickness(0, 0, 6, 6),
+            Margin = new Thickness(0, 0, 10, 8),
             Child = line
         };
     }
