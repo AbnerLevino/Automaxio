@@ -1,0 +1,163 @@
+<!--
+    Tema da janela: as cores, os cantos e os estilos ficam todos aqui, num lugar só.
+    O XAML usa {StaticResource ...}; o código C# usa a classe Theme (Rendering/Theme.cs), que lê as mesmas chaves.
+    Azul de mediano a escuro: o escuro no cabeçalho, o mediano nos botões e nas falas do usuário.
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- Marca -->
+    <SolidColorBrush x:Key="Brush.BrandDark" Color="#0F2A4A" />
+    <SolidColorBrush x:Key="Brush.BrandDarkText" Color="#B8C9E0" />
+    <SolidColorBrush x:Key="Brush.Primary" Color="#1F4E8C" />
+    <SolidColorBrush x:Key="Brush.PrimaryHover" Color="#183F72" />
+    <SolidColorBrush x:Key="Brush.PrimaryPressed" Color="#12315A" />
+    <SolidColorBrush x:Key="Brush.PrimarySoft" Color="#E8EFF8" />
+    <SolidColorBrush x:Key="Brush.PrimarySoftHover" Color="#D6E3F3" />
+    <SolidColorBrush x:Key="Brush.PrimaryBorder" Color="#B4C8E3" />
+
+    <!-- Superfícies e texto -->
+    <SolidColorBrush x:Key="Brush.Background" Color="#EEF2F7" />
+    <SolidColorBrush x:Key="Brush.Surface" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Brush.SurfaceAlt" Color="#F6F8FB" />
+    <SolidColorBrush x:Key="Brush.Border" Color="#DCE3EC" />
+    <SolidColorBrush x:Key="Brush.Text" Color="#0F172A" />
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="#475569" />
+    <SolidColorBrush x:Key="Brush.TextSubtle" Color="#94A3B8" />
+    <SolidColorBrush x:Key="Brush.OnPrimary" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Brush.Disabled" Color="#CBD5E1" />
+
+    <!-- Estados (o mesmo significado em toda a janela) -->
+    <SolidColorBrush x:Key="Brush.Good" Color="#15803D" />
+    <SolidColorBrush x:Key="Brush.Problem" Color="#B91C1C" />
+    <SolidColorBrush x:Key="Brush.Warning" Color="#B45309" />
+    <SolidColorBrush x:Key="Brush.WarningSoft" Color="#FEF3C7" />
+    <SolidColorBrush x:Key="Brush.Neutral" Color="#64748B" />
+    <SolidColorBrush x:Key="Brush.Star" Color="#F59E0B" />
+
+    <!-- Largura máxima da conversa, do quadro e do botão: com a janela maximizada, o conteúdo fica centralizado
+         em vez de esticar de ponta a ponta (a resposta do usuário ficaria longe demais da pergunta). -->
+    <sys:Double x:Key="ContentMaxWidth">760</sys:Double>
+
+    <!-- Botão principal: azul cheio, cantos arredondados, escurece ao passar o mouse e ao clicar. -->
+    <Style x:Key="Button.Primary" TargetType="Button">
+        <Setter Property="Foreground" Value="{StaticResource Brush.OnPrimary}" />
+        <Setter Property="Background" Value="{StaticResource Brush.Primary}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Brush.Primary}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="16,9" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Shell" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Shell" Property="Background" Value="{StaticResource Brush.PrimaryHover}" />
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource Brush.PrimaryHover}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Shell" Property="Background" Value="{StaticResource Brush.PrimaryPressed}" />
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource Brush.PrimaryPressed}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource Brush.BrandDark}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Shell" Property="Background" Value="{StaticResource Brush.Disabled}" />
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource Brush.Disabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Botão secundário: contorno azul sobre fundo claro. Mesma forma do principal. -->
+    <Style x:Key="Button.Secondary" TargetType="Button" BasedOn="{StaticResource Button.Primary}">
+        <Setter Property="Foreground" Value="{StaticResource Brush.Primary}" />
+        <Setter Property="Background" Value="{StaticResource Brush.Surface}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Brush.PrimaryBorder}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Shell" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Shell" Property="Background" Value="{StaticResource Brush.PrimarySoft}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Shell" Property="Background" Value="{StaticResource Brush.PrimarySoftHover}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource Brush.Primary}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{StaticResource Brush.TextSubtle}" />
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource Brush.Disabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Estrela da avaliação: só o símbolo, sem caixa de botão. -->
+    <Style x:Key="Button.Star" TargetType="Button">
+        <Setter Property="Foreground" Value="{StaticResource Brush.Star}" />
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="Padding" Value="2,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Shell" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Shell" Property="Background" Value="{StaticResource Brush.WarningSoft}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Caixa de comentário: cantos arredondados e borda azul quando está digitando. -->
+    <Style x:Key="TextBox.Comment" TargetType="TextBox">
+        <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+        <Setter Property="Background" Value="{StaticResource Brush.Surface}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border x:Name="Shell" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource Brush.Primary}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>
