@@ -37,26 +37,26 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
     {
         DimPrevious();
         var bubble = BubbleShell(fromComputer: true);
-        bubble.Child = Motion.TypingDots(Brush("#9CA3AF"));
-        Append(bubble);
+        bubble.Child = Motion.TypingDots(Theme.TextSubtle);
+        AppendBubble(bubble, fromComputer: true);
         return bubble;
     }
 
     /// <summary>Uma fala do computador (ou do usuário) já com o texto pronto, sem animação de digitação.</summary>
     public Border AddBubble(bool fromComputer, out TextBlock text)
     {
-        text = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brush(fromComputer ? "#111827" : "#FFFFFF") };
+        text = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = fromComputer ? Theme.Text : Theme.OnPrimary };
         DimPrevious();
         var bubble = BubbleShell(fromComputer);
         bubble.Child = text;
-        Append(bubble);
+        AppendBubble(bubble, fromComputer);
         return bubble;
     }
 
     /// <summary>Troca os pontinhos pela fala, que surge palavra por palavra.</summary>
     public async Task SpeakAsync(Border typingBubble, string text)
     {
-        var block = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brush("#111827") };
+        var block = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Theme.Text };
         typingBubble.Child = block;
         await StreamAsync(block, text);
     }
@@ -78,15 +78,14 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
         await SpeakAsync(typing, text);
 
         var answer = new TaskCompletionSource<ChatButton<T>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var row = new WrapPanel { Margin = new Thickness(0, 0, 0, 10), HorizontalAlignment = HorizontalAlignment.Left };
+        var row = new WrapPanel { Margin = new Thickness(Indent, 2, 0, 10), HorizontalAlignment = HorizontalAlignment.Left };
         foreach (var option in options)
         {
             var button = new Button
             {
                 Content = option.Label,
-                Padding = new Thickness(14, 8, 14, 8),
-                Margin = new Thickness(0, 0, 8, 6),
-                FontWeight = option.Primary ? FontWeights.SemiBold : FontWeights.Normal
+                Style = option.Primary ? Theme.PrimaryButton : Theme.SecondaryButton,
+                Margin = new Thickness(0, 0, 8, 6)
             };
             button.Click += (_, _) =>
             {
@@ -115,28 +114,28 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
         DimPrevious();
         var color = message.Tone switch
         {
-            ChatTone.Good => "#16A34A",
-            ChatTone.Problem => "#DC2626",
-            ChatTone.Error => "#B45309",
-            _ => "#6B7280"
+            ChatTone.Good => Theme.Good,
+            ChatTone.Problem => Theme.Problem,
+            ChatTone.Error => Theme.Warning,
+            _ => Theme.Neutral
         };
 
         var body = new StackPanel();
         var card = new Border
         {
-            Background = Brush("#FFFFFF"),
-            BorderBrush = Brush(color),
+            Background = Theme.Surface,
+            BorderBrush = color,
             BorderThickness = new Thickness(4, 0, 0, 0),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(14, 10, 14, 12),
-            Margin = new Thickness(0, 4, 0, 12),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(16, 12, 16, 14),
+            Margin = new Thickness(Indent, 4, 0, 12),
             MaxWidth = 480,
             HorizontalAlignment = HorizontalAlignment.Left,
             Child = body
         };
         Append(card);
 
-        var headline = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = 16, Foreground = Brush(color), TextWrapping = TextWrapping.Wrap };
+        var headline = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = 16, Foreground = color, TextWrapping = TextWrapping.Wrap };
         body.Children.Add(headline);
         await StreamAsync(headline, message.Text);
 
@@ -145,7 +144,7 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
         rest.AddRange(message.Lines ?? []);
         foreach (var line in rest)
         {
-            var block = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Foreground = Brush("#111827") };
+            var block = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Foreground = Theme.Text };
             body.Children.Add(block);
             await StreamAsync(block, line);
         }
@@ -172,12 +171,7 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
             var star = new Button
             {
                 Content = "☆",
-                FontSize = 28,
-                Padding = new Thickness(2, 0, 2, 0),
-                Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                Foreground = Brush("#F59E0B"),
-                Cursor = System.Windows.Input.Cursors.Hand,
+                Style = Theme.StarButton,
                 ToolTip = value == 1 ? "1 estrela" : $"{value} estrelas"
             };
             System.Windows.Automation.AutomationProperties.SetName(star, value == 1 ? "1 estrela" : $"{value} estrelas");
@@ -192,12 +186,12 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
 
         var comment = new TextBox
         {
+            Style = Theme.CommentBox,
             MinHeight = 64,
             MaxLength = ServiceFeedback.MaxCommentLength,
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Padding = new Thickness(6),
             Margin = new Thickness(0, 4, 0, 0)
         };
         System.Windows.Automation.AutomationProperties.SetAutomationId(comment, "feedback-comment");
@@ -205,28 +199,27 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
         var finish = new Button
         {
             Content = GuidedSpeech.Finish,
-            Padding = new Thickness(14, 8, 14, 8),
+            Style = Theme.PrimaryButton,
             Margin = new Thickness(0, 12, 0, 0),
-            FontWeight = FontWeights.SemiBold,
             HorizontalAlignment = HorizontalAlignment.Left
         };
         System.Windows.Automation.AutomationProperties.SetAutomationId(finish, "btn-finish");
 
         var body = new StackPanel();
         body.Children.Add(starRow);
-        body.Children.Add(new TextBlock { Text = GuidedSpeech.FeedbackComment, Margin = new Thickness(0, 10, 0, 0), Foreground = Brush("#374151") });
+        body.Children.Add(new TextBlock { Text = GuidedSpeech.FeedbackComment, Margin = new Thickness(0, 10, 0, 0), Foreground = Theme.TextMuted });
         body.Children.Add(comment);
-        body.Children.Add(new TextBlock { Text = GuidedSpeech.FeedbackInfo, FontSize = 12, Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap, Foreground = Brush("#6B7280") });
+        body.Children.Add(new TextBlock { Text = GuidedSpeech.FeedbackInfo, FontSize = 12, Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap, Foreground = Theme.TextMuted });
         body.Children.Add(finish);
 
         var card = new Border
         {
-            Background = Brush("#FFFFFF"),
-            BorderBrush = Brush("#E5E7EB"),
+            Background = Theme.Surface,
+            BorderBrush = Theme.Border,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(14, 10, 14, 12),
-            Margin = new Thickness(0, 4, 0, 12),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(16, 12, 16, 14),
+            Margin = new Thickness(Indent, 4, 0, 12),
             MaxWidth = 480,
             HorizontalAlignment = HorizontalAlignment.Left,
             Child = body
@@ -253,8 +246,19 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
     private void DimPrevious()
     {
         foreach (var child in chat.Children)
-            if (child is Border border) Motion.Dim(border.Child);
+        {
+            // A fala do computador vem dentro de uma linha com o avatar; a bolha fica guardada no Tag da linha.
+            var border = child as Border ?? (child as FrameworkElement)?.Tag as Border;
+            if (border is not null) Motion.Dim(border.Child);
+        }
     }
+
+    /// <summary>Recuo das respostas e cartões, para alinharem com as bolhas do computador (largura do avatar + espaço).</summary>
+    private const double Indent = AvatarSize + 8;
+    private const double AvatarSize = 30;
+
+    // Ícone de impressora da fonte de símbolos do Windows (Segoe MDL2 Assets).
+    private const string PrinterGlyph = "\uE749";
 
     /// <summary>
     /// Quantas mensagens ficam visíveis ao mesmo tempo: as três anteriores e a atual. Quando chega a quinta, a mais
@@ -270,17 +274,50 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
         SmoothScroll.ToEnd(scroll);
     }
 
-    private static Border BubbleShell(bool fromComputer) => new()
+    /// <summary>A fala do computador entra na conversa ao lado do avatar; a do usuário entra sozinha, à direita.</summary>
+    private void AppendBubble(Border bubble, bool fromComputer)
     {
-        Background = Brush(fromComputer ? "#FFFFFF" : "#2563EB"),
-        BorderBrush = Brush("#E5E7EB"),
-        BorderThickness = new Thickness(fromComputer ? 1 : 0),
-        CornerRadius = new CornerRadius(12),
-        Padding = new Thickness(12, 8, 12, 8),
-        Margin = new Thickness(0, 0, 0, 8),
-        MaxWidth = 440,
-        HorizontalAlignment = fromComputer ? HorizontalAlignment.Left : HorizontalAlignment.Right
+        if (!fromComputer)
+        {
+            Append(bubble);
+            return;
+        }
+
+        var line = new DockPanel { Margin = new Thickness(0, 0, 0, 8), HorizontalAlignment = HorizontalAlignment.Left, Tag = bubble };
+        line.Children.Add(Avatar());
+        line.Children.Add(bubble);
+        Append(line);
+    }
+
+    private static Border Avatar() => new()
+    {
+        Width = AvatarSize,
+        Height = AvatarSize,
+        CornerRadius = new CornerRadius(AvatarSize / 2),
+        Background = Theme.Primary,
+        Margin = new Thickness(0, 0, 8, 0),
+        VerticalAlignment = VerticalAlignment.Top,
+        Child = new TextBlock
+        {
+            Text = PrinterGlyph,
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontSize = 14,
+            Foreground = Theme.OnPrimary,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        }
     };
 
-    public static SolidColorBrush Brush(string hex) => (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
+    // O canto do lado de quem fala fica mais fechado, como a "ponta" de um balão de conversa.
+    private static Border BubbleShell(bool fromComputer) => new()
+    {
+        Background = fromComputer ? Theme.Surface : Theme.Primary,
+        BorderBrush = Theme.Border,
+        BorderThickness = new Thickness(fromComputer ? 1 : 0),
+        CornerRadius = fromComputer ? new CornerRadius(4, 14, 14, 14) : new CornerRadius(14, 4, 14, 14),
+        Padding = new Thickness(14, 9, 14, 9),
+        Margin = new Thickness(0, 0, 0, fromComputer ? 0 : 8),
+        MaxWidth = 420,
+        HorizontalAlignment = fromComputer ? HorizontalAlignment.Left : HorizontalAlignment.Right
+    };
 }

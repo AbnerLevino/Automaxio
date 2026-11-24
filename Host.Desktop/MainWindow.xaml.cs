@@ -38,6 +38,7 @@ public partial class MainWindow : Window
         if (AppComposition.DemoName is { } demo)
         {
             Title += " (DEMONSTRAÇÃO)";
+            DemoBadge.Visibility = Visibility.Visible;
             _view.AddBubble(fromComputer: true, out var warning);
             warning.Text = $"⚠ MODO DEMONSTRAÇÃO: os dados abaixo são FALSOS (cenário \"{demo}\"). Nada do seu computador é lido.";
             warning.FontWeight = FontWeights.SemiBold;
@@ -125,7 +126,7 @@ public partial class MainWindow : Window
         if (AppComposition.Outbox is null || report.ReportId is not { } id) return;
         _view.AddBubble(fromComputer: true, out var note);
         note.Text = _delivered.Contains(id) ? Sent : Sending;
-        note.Foreground = ChatView.Brush("#6B7280");
+        note.Foreground = Theme.TextMuted;
         _deliveryNotes[id] = note;
     }
 

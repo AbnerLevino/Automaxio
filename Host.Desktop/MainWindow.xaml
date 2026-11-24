@@ -2,7 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Automaxion" Width="560" Height="720" MinWidth="420" MinHeight="520"
-        Background="#F3F4F6" FontFamily="Segoe UI" FontSize="14">
+        Background="{StaticResource Brush.Background}" Foreground="{StaticResource Brush.Text}"
+        FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -11,28 +12,46 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="#1F2937" Padding="16,12">
-            <StackPanel>
-                <TextBlock Text="Automaxion" Foreground="White" FontSize="18" FontWeight="SemiBold" />
-                <TextBlock Text="Assistente de impressão. Eu mostro o que estou verificando e só altero algo se você confirmar."
-                           Foreground="#D1D5DB" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap" />
-            </StackPanel>
+        <!-- Cabeçalho: ícone, nome e a promessa do assistente. O selo de demonstração só aparece no modo demonstração. -->
+        <Border Grid.Row="0" Background="{StaticResource Brush.BrandDark}" Padding="18,14">
+            <DockPanel>
+                <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" Background="{StaticResource Brush.Primary}"
+                        VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="&#xE749;" FontFamily="Segoe MDL2 Assets" FontSize="19" Foreground="White"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <Border DockPanel.Dock="Right" x:Name="DemoBadge" Visibility="Collapsed" VerticalAlignment="Center"
+                        Background="{StaticResource Brush.WarningSoft}" CornerRadius="10" Padding="10,3" Margin="12,0,0,0">
+                    <TextBlock Text="Demonstração" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}" />
+                </Border>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Automaxion" Foreground="White" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="Assistente de impressão · só altero algo com a sua confirmação"
+                               Foreground="{StaticResource Brush.BrandDarkText}" FontSize="12" Margin="0,1,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </DockPanel>
         </Border>
 
         <!-- O registro fica colado na base da área: a mensagem nova nasce embaixo e empurra as anteriores para cima. -->
-        <ScrollViewer Grid.Row="1" x:Name="Scroll" VerticalScrollBarVisibility="Auto" Padding="16,12">
+        <ScrollViewer Grid.Row="1" x:Name="Scroll" VerticalScrollBarVisibility="Auto" Padding="18,14">
             <Grid MinHeight="{Binding ViewportHeight, ElementName=Scroll}">
-                <StackPanel x:Name="ChatPanel" VerticalAlignment="Bottom" AutomationProperties.AutomationId="chat-log" />
+                <StackPanel x:Name="ChatPanel" VerticalAlignment="Bottom" MaxWidth="{StaticResource ContentMaxWidth}"
+                            AutomationProperties.AutomationId="chat-log" />
             </Grid>
         </ScrollViewer>
 
         <!-- O quadro de impressoras e etapas fica FIXO aqui embaixo e só muda de conteúdo. Aparece quando o fluxo começa. -->
-        <Border Grid.Row="2" x:Name="BoardHost" Visibility="Collapsed" Background="White" Padding="16,10"
-                BorderBrush="#E5E7EB" BorderThickness="0,1,0,0" MaxHeight="300" />
+        <Border Grid.Row="2" x:Name="BoardHost" Visibility="Collapsed" Background="{StaticResource Brush.Surface}" Padding="18,12"
+                BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,1,0,0" MaxHeight="300" />
 
-        <Border Grid.Row="3" Background="White" Padding="16,12" BorderBrush="#E5E7EB" BorderThickness="0,1,0,0">
-            <Button x:Name="NotPrintingButton" AutomationProperties.AutomationId="btn-not-printing"
-                    Content="Impressora não imprime" Padding="14,8" HorizontalAlignment="Left" Click="OnNotPrintingClick" />
+        <Border Grid.Row="3" Background="{StaticResource Brush.Surface}" Padding="18,12" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,1,0,0">
+            <Button x:Name="NotPrintingButton" AutomationProperties.AutomationId="btn-not-printing" Style="{StaticResource Button.Primary}"
+                    Padding="16,11" MaxWidth="{StaticResource ContentMaxWidth}" Click="OnNotPrintingClick">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE749;" FontFamily="Segoe MDL2 Assets" FontSize="15" VerticalAlignment="Center" Margin="0,1,10,0" />
+                    <TextBlock Text="Impressora não imprime" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
         </Border>
     </Grid>
 </Window>
