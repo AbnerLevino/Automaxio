@@ -61,39 +61,40 @@ public static class Motion
         content.BeginAnimation(UIElement.OpacityProperty, dim);
     }
 
+    private static readonly Random Chance = new();
+
     /// <summary>
-    /// Faz uma mancha da aura passear sem parar: percorre os pontos do caminho (deslocamentos em pixels a partir de
-    /// onde ela está) e volta ao início, em curva suave, enquanto "respira" (cresce e encolhe). Como o laço termina
-    /// onde começou, não há salto na volta. Sem animações no Windows, fica parada.
+    /// Faz uma mancha da aurora vagar ao acaso, sem parar: sorteia um ponto novo (até <paramref name="range"/> pixels
+    /// de onde ela nasceu), um tamanho e um tempo de viagem, vai até lá freando suave e, ao chegar, sorteia o próximo.
+    /// Cada trecho começa de onde o anterior parou, então não há salto; e como nada se repete, o desenho nunca volta igual.
+    /// Sem animações no Windows, fica parada.
     /// </summary>
-    public static void Wander(FrameworkElement element, IReadOnlyList<Point> path, TimeSpan loop, double breathe)
+    public static void Roam(FrameworkElement element, Size range, (double Min, double Max) scale, (double Min, double Max) seconds)
     {
         if (!Enabled) return;
 
-        var scale = new ScaleTransform();
+        var grow = new ScaleTransform();
         var move = new TranslateTransform();
         element.RenderTransformOrigin = new Point(0.5, 0.5);
-        element.RenderTransform = new TransformGroup { Children = { scale, move } };
+        element.RenderTransform = new TransformGroup { Children = { grow, move } };
+        Next();
 
-        // Curva de Bézier de acelerar e frear em cada trecho: o movimento flui de um ponto ao outro, sem tranco.
-        var smooth = new KeySpline(0.45, 0, 0.55, 1);
-        var x = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever };
-        var y = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever };
-        var stops = path.Append(path[0]).ToList();
-        for (var i = 0; i < stops.Count; i++)
+        void Next()
         {
-            var at = KeyTime.FromTimeSpan(loop * i / (stops.Count - 1));
-            x.KeyFrames.Add(new SplineDoubleKeyFrame(stops[i].X, at, smooth));
-            y.KeyFrames.Add(new SplineDoubleKeyFrame(stops[i].Y, at, smooth));
-        }
-        move.BeginAnimation(TranslateTransform.XProperty, x);
-        move.BeginAnimation(TranslateTransform.YProperty, y);
+            var length = TimeSpan.FromSeconds(Between(seconds.Min, seconds.Max));
+            var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
+            var size = Between(scale.Min, scale.Max);
 
-        // A respiração tem outro ritmo que o passeio: assim a combinação nunca parece repetida.
-        var grow = new DoubleAnimation(1, breathe, loop / 3)
-            { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+            // Sem "From": cada animação parte do valor em que a anterior está agora.
+            var x = new DoubleAnimation(Between(-range.Width, range.Width), length) { EasingFunction = ease };
+            x.Completed += (_, _) => Next();
+            move.BeginAnimation(TranslateTransform.XProperty, x);
+            move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(Between(-range.Height, range.Height), length) { EasingFunction = ease });
+            grow.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(size, length) { EasingFunction = ease });
+            grow.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(size * Between(0.85, 1.15), length) { EasingFunction = ease });
+        }
+
+        static double Between(double min, double max) => min + Chance.NextDouble() * (max - min);
     }
 
     /// <summary>Pulsa devagar, sem parar: marca o que está acontecendo agora (a etapa em andamento).</summary>

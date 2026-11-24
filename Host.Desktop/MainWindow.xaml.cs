@@ -57,11 +57,12 @@ public partial class MainWindow : Window
         _tray = new TrayIcon(BringBack);
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this);
 
-        // Cada mancha passeia num laço próprio, com duração diferente: elas se cruzam e as cores se misturam.
-        Motion.Wander(AuraBlue, [new(0, 0), new(220, 120), new(120, 320), new(-60, 160)], TimeSpan.FromSeconds(12), 1.25);
-        Motion.Wander(AuraPurple, [new(0, 0), new(-240, -100), new(-120, -300), new(60, -160)], TimeSpan.FromSeconds(14), 1.2);
-        Motion.Wander(AuraPink, [new(0, 0), new(-200, 160), new(40, 280), new(180, 80)], TimeSpan.FromSeconds(10), 1.3);
-        Motion.Wander(AuraMix, [new(0, 0), new(160, -140), new(-140, -60), new(-80, 140)], TimeSpan.FromSeconds(9), 1.2);
+        // Cada mancha vaga ao acaso pela janela, mudando de tamanho e de ritmo a cada trecho: elas se cruzam em
+        // lugares diferentes toda vez e as cores se misturam sem repetir o desenho.
+        Motion.Roam(AuraBlue, new Size(320, 380), (0.85, 1.45), (3.5, 7));
+        Motion.Roam(AuraPurple, new Size(340, 380), (0.85, 1.4), (4, 8));
+        Motion.Roam(AuraPink, new Size(320, 400), (0.8, 1.5), (3, 6.5));
+        Motion.Roam(AuraMix, new Size(280, 320), (0.8, 1.4), (3, 6));
 
         if (AppComposition.DemoName is { } demo)
         {
