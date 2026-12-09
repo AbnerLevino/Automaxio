@@ -45,6 +45,17 @@ Fases **P1 a P6 e a fase 7 feitas** (datas pelo atendimento, `Tools.DemoSeeder`,
 
 Janela redesenhada em 2026-11-24 (tema em `Host.Desktop/Theme.xaml`, modo escuro com aurora; telas boas-vindas → "Com o que eu posso ajudar?" → conversa; design em `docs/superpowers/specs/2026-11-24-boas-vindas-e-escolha-design.md`). As opções da tela de escolha ficam em `HelpOptions` no `MainWindow.xaml.cs`.
 
+## Distribuição em exe único (brainstorm aberto, 2026-12-09)
+O gestor (Caio) quer a janela como **um arquivo só, sem instalar**, colocado nos PCs dos clientes pelo time de equipamentos do suporte; na prática o projeto pode virar **processo oficial da Data System**. O canal de acesso (AnyDesk etc.) é só a porta de entrada: o desenho **não pode depender dele**. Nada foi implementado; falta aprovar o desenho.
+
+Medido: `dotnet publish Host.Desktop -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true` gera **1 exe de ~72 MB** (sem compressão/nativos embutidos: 165 MB e 5 DLLs soltas). WPF não aceita trimming nem AOT, então esse é o piso. Falta confirmar que esse exe abre a janela. O single-file **engole o `Host.Elevated.exe`** (o `Program.cs` dele tem 2 linhas; a lógica está em `Platform.Windows`), então a ideia é um modo `--elevado` do mesmo exe, que se relança com `runas`.
+
+Duas travas separadas:
+1. **Confiança na elevação:** `ExecutableTrust` recusa pedir o UAC se o executor estiver em pasta que usuário comum altera (de propósito; `docs/SECURITY.md`, linhas 46 e 61 deixam distribuição e assinatura "não desenhadas"). Caminhos: **A** assinatura digital com thumbprint fixo (destino real; precisa de certificado, que não existe na máquina do trabalho) ou **B** aprovação consciente do risco, só para piloto (hoje já existe `AUTOMAXION_DEV_ELEVATED=1`). Instalar-se sozinho em `Program Files` foi descartado (é instalação disfarçada).
+2. **Quem aprova o UAC no cliente:** o app só reage depois (recusa vira `ElevationDenied`); detectar o cenário antes (administrador, usuário comum com credencial, usuário comum sem credencial) seria novo, via tipo de token. Sem credencial só cabem as ações N1.
+
+Em aberto: a Data System tem/consegue certificado de assinatura? qual cenário é o mais comum nos clientes? como a chave por cliente chega a um exe genérico (hoje vem do `automaxion.config.json` ao lado)? e, sendo oficial, o `Server.Api` não pode ficar no notebook pessoal (`SECURITY.md`, linha 21; ver plano do SQL Server).
+
 **Próximo passo decidido pelo autor: instalar drivers.** Já existe o cartão "Instalar drivers" com selo "Em breve" (sem ação, `Start = null`); o fluxo ainda precisa ser pensado do zero (começar pelo brainstorming).
 
 Atenção: `Server.Api/wwwroot` está no `.gitignore`. Depois de mudar o painel, rodar `npm run build`, senão o servidor serve um painel velho (foi o que derrubou a página do chamado na P6).
