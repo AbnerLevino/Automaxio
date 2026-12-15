@@ -1,10 +1,25 @@
 using AutomationPlatform.Contracts;
+using AutomationPlatform.Server.Api.Catalog;
 using AutomationPlatform.Server.Api.Tickets;
 
 namespace AutomationPlatform.Server.Api.Analysis;
 
-/// <summary>Um atendimento para analisar: o número, o que a automação concluiu e o relatório inteiro.</summary>
-public sealed record JourneyInput(int Number, AutomationResult Result, DiagnosticReport Report);
+/// <summary>O que o chamado já guarda em colunas (causa, equipamento, driver, reincidência), para as análises que não olham a linha do tempo.</summary>
+public sealed record AttendanceFacts(
+    string? CauseCode, string? CauseTitle, PrinterCategory? Category, string? Brand, string? Model,
+    DriverStatus DriverStatus, int RepeatCount);
+
+/// <summary>Um atendimento para analisar: o número, o que a automação concluiu, o relatório inteiro e, se houver, os fatos do chamado.</summary>
+public sealed record JourneyInput(int Number, AutomationResult Result, DiagnosticReport Report, AttendanceFacts? Facts = null);
+
+/// <summary>Onde o atendimento parou: num passo (verificação) ou numa pergunta, pela chave de cada um.</summary>
+public readonly record struct StopPoint(bool IsStep, string Key);
+
+/// <summary>Uma resposta dada pelo usuário, com a chave da pergunta (para filtrar atendimentos por resposta).</summary>
+public sealed record GivenAnswer(string QuestionKey, string Answer);
+
+/// <summary>O percurso de um atendimento em poucos números, para a lista.</summary>
+public sealed record JourneySummary(int Steps, int Questions, double? Seconds);
 
 /// <summary>
 /// Quanto tempo algo levou. <see cref="MedianSeconds"/> fica nulo com menos de <see cref="JourneyAnalyzer.MinSample"/> amostras:
@@ -47,12 +62,13 @@ public static class JourneyAnalyzer
 
         foreach (var input in inputs)
         {
-            // Narração e nota técnica não dizem em que ponto da jornada a pessoa estava.
-            var entries = input.Report.Timeline
-                .Where(e => e.Kind is not (TimelineKind.Narration or TimelineKind.TechnicalNote)).ToList();
             if (input.Report.Timeline.Count == 0) { withoutTimeline++; continue; }
 
-            Walk(input, entries, steps, questions);
+            if (Walk(input, Significant(input.Report), steps, questions) is { } stop)
+            {
+                if (stop.IsStep) steps[stop.Key].StoppedHere++;
+                else questions[stop.Key].StoppedHere++;
+            }
         }
 
         return new JourneyAnalysis(
@@ -62,7 +78,36 @@ public static class JourneyAnalyzer
             questions.Values.OrderByDescending(q => q.Asked).ThenBy(q => q.Key, StringComparer.Ordinal).Select(q => q.ToStat()).ToList());
     }
 
-    private static void Walk(
+    /// <summary>Onde este atendimento parou (só cancelado ou abandonado), sem somar nada: serve ao filtro "parou em".</summary>
+    public static StopPoint? StoppedAt(JourneyInput input) => Walk(input, Significant(input.Report), [], []);
+
+    /// <summary>As respostas que o usuário deu, na ordem, cada uma com a chave da pergunta.</summary>
+    public static IReadOnlyList<GivenAnswer> AnswersOf(DiagnosticReport report)
+    {
+        var given = new List<GivenAnswer>();
+        string? open = null;
+        foreach (var entry in Significant(report))
+        {
+            if (entry.Kind == TimelineKind.Question) open = QuestionKey(entry);
+            else if (entry.Kind == TimelineKind.Answer && open is not null) { given.Add(new GivenAnswer(open, entry.Text)); open = null; }
+        }
+        return given;
+    }
+
+    /// <summary>Quantos passos e perguntas o atendimento teve e quanto durou.</summary>
+    public static JourneySummary Summarize(DiagnosticReport report)
+    {
+        var entries = Significant(report);
+        var steps = entries.Where(e => e.Kind == TimelineKind.StepStarted).Select(e => Value(e, "step")).Where(k => k is not null).Distinct().Count();
+        var questions = entries.Count(e => e.Kind == TimelineKind.Question);
+        return new JourneySummary(steps, questions, Math.Max(0, (report.CompletedAtUtc - report.StartedAtUtc).TotalSeconds));
+    }
+
+    // Narração e nota técnica não dizem em que ponto da jornada a pessoa estava.
+    private static List<TimelineEntry> Significant(DiagnosticReport report) =>
+        report.Timeline.Where(e => e.Kind is not (TimelineKind.Narration or TimelineKind.TechnicalNote)).ToList();
+
+    private static StopPoint? Walk(
         JourneyInput input, List<TimelineEntry> entries,
         Dictionary<string, StepAccumulator> steps, Dictionary<string, QuestionAccumulator> questions)
     {
@@ -120,11 +165,9 @@ public static class JourneyAnalyzer
             if (entries.Skip(index + 1).Any(e => e.Kind != TimelineKind.Interrupted))
                 steps[key].Continued++;
 
-        if (input.Result is AutomationResult.Abandoned or AutomationResult.CancelledByUser && location is { } stopped)
-        {
-            if (stopped.IsStep) steps[stopped.Key].StoppedHere++;
-            else questions[stopped.Key].StoppedHere++;
-        }
+        return input.Result is AutomationResult.Abandoned or AutomationResult.CancelledByUser && location is { } stopped
+            ? new StopPoint(stopped.IsStep, stopped.Key)
+            : null;
     }
 
     private static string? Value(TimelineEntry entry, string key) =>
