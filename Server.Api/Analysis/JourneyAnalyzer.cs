@@ -160,14 +160,17 @@ public static class JourneyAnalyzer
             }
         }
 
-        // "Seguiu" = terminou o passo e ainda houve algo depois que não foi a interrupção.
+        var stop = input.Result is AutomationResult.Abandoned or AutomationResult.CancelledByUser && location is { } stopped
+            ? new StopPoint(stopped.IsStep, stopped.Key)
+            : (StopPoint?)null;
+
+        // "Seguiu" = terminou o passo e ainda houve algo depois que não foi a interrupção. Quem parou neste passo não seguiu
+        // dele, mesmo que o fluxo ainda tenha registrado algo (a causa, o driver) antes de a pessoa sumir.
         foreach (var (key, index) in lastFinishedIndex)
-            if (entries.Skip(index + 1).Any(e => e.Kind != TimelineKind.Interrupted))
+            if (!(stop is { IsStep: true } here && here.Key == key) && entries.Skip(index + 1).Any(e => e.Kind != TimelineKind.Interrupted))
                 steps[key].Continued++;
 
-        return input.Result is AutomationResult.Abandoned or AutomationResult.CancelledByUser && location is { } stopped
-            ? new StopPoint(stopped.IsStep, stopped.Key)
-            : null;
+        return stop;
     }
 
     private static string? Value(TimelineEntry entry, string key) =>

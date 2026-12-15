@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using AutomationPlatform.Contracts;
@@ -29,14 +28,6 @@ var dryRun = args.Contains("--simular");
     ("FARMACIA-SUL", "dev-chave-farmacia-sul", ["BALCAO-01", "BALCAO-02", "GERENCIA"]),
     ("LOJA-CENTRO", "dev-chave-loja-centro", ["PDV-01", "PDV-02", "ESTOQUE"])
 ];
-string[] technicians = ["Abner", "Carla", "Diego"];
-string[] closingNotes =
-[
-    "Acessei a máquina remotamente e reinstalei o driver. Cliente confirmou a impressão.",
-    "Orientei por telefone; era o cabo USB solto atrás do caixa.",
-    "Troquei a porta da fila para a correta. Testado com o cliente.",
-    "Visita técnica: impressora com defeito no sensor de papel, enviada para conserto."
-];
 
 var random = new Random(seed);
 var http = new HttpClient { BaseAddress = server, Timeout = TimeSpan.FromSeconds(15) };
@@ -66,9 +57,6 @@ for (var back = days - 1; back >= 0; back--)
         var profile = DemoProfiles.Pick(random);
         var reportId = NextGuid(random);
         var clockSeed = random.Next();
-        var supportRoll = random.NextDouble();
-        var technician = technicians[random.Next(technicians.Length)];
-        var note = closingNotes[random.Next(closingNotes.Length)];
 
         var started = new DateTimeOffset(localTime, TimeZoneInfo.Local.GetUtcOffset(localTime)).ToUniversalTime();
         var report = await RunAsync(profile, new SteppingClock(started, clockSeed)) with
@@ -89,17 +77,6 @@ for (var back = days - 1; back >= 0; back--)
         sent++;
         Console.Write($" #{number}");
 
-        // Parte do que foi para o suporte já foi pega por um técnico (e parte, encerrada). Só nos dias anteriores a hoje.
-        if (Forwarded(report) && back > 0 && supportRoll < 0.6)
-        {
-            await PostAsync($"api/chamados/{number}/assumir", new { technician });
-            if (supportRoll < 0.4)
-            {
-                await PostAsync($"api/chamados/{number}/encerrar", new { technician, note });
-                Console.Write($"  encerrado por {technician}");
-            }
-            else Console.Write($"  com {technician}");
-        }
         Console.WriteLine();
     }
 }
@@ -158,10 +135,6 @@ static DiagnosticReport WithFeedback(DiagnosticReport report, DemoProfile profil
     };
 }
 
-static bool Forwarded(DiagnosticReport report) =>
-    report.ExecutionStatus != ExecutionStatus.Completed
-    || report.Closing?.Result is FlowResult.NotResolved or FlowResult.Inconclusive or FlowResult.Abandoned;
-
 static Guid NextGuid(Random random)
 {
     var bytes = new byte[16];
@@ -190,12 +163,6 @@ async Task<(int Number, bool Duplicate, string? Error)> SendAsync(DiagnosticRepo
     }
 }
 
-async Task PostAsync(string url, object body)
-{
-    using var response = await http.PostAsJsonAsync(url, body);
-    if (!response.IsSuccessStatusCode)
-        Console.Write($"  [{url}: {(int)response.StatusCode}]");
-}
 
 /// <summary>Ninguém olha a tela: os eventos do fluxo vão para a linha do tempo do relatório e param aí.</summary>
 internal sealed class Silent : IProgress<GuidedEvent>

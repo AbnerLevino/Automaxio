@@ -33,7 +33,7 @@ public static class ResolutionAnalyzer
 
         var causes = withCause.GroupBy(i => i.Facts!.CauseCode!)
             .Select(g => new CauseStat(
-                g.Key, g.Select(i => i.Facts!.CauseTitle).FirstOrDefault(t => t is not null) ?? g.Key, g.Count(),
+                g.Key, CauseNames.For(g.Key) ?? g.Select(i => i.Facts!.CauseTitle).FirstOrDefault(t => t is not null) ?? g.Key, g.Count(),
                 g.Count(i => IsResolved(i)), g.Count(i => Destinations.Of(i.Result) == Destination.ForwardedToSupport)))
             .OrderByDescending(c => c.Forwarded).ThenByDescending(c => c.Attendances).ThenBy(c => c.Code, StringComparer.Ordinal)
             .ToList();

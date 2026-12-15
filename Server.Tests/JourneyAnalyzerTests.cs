@@ -163,4 +163,22 @@ public class JourneyAnalyzerTests
 
         Assert.Equal(1, analysis.Steps.Single().StoppedHere);
     }
+
+    [Fact]
+    public void Quem_parou_num_passo_nao_conta_como_quem_seguiu_dele_mesmo_com_eventos_depois()
+    {
+        // Terminou o passo, o fluxo ainda registrou a causa, e a pessoa sumiu: parou ali, não seguiu.
+        var analysis = JourneyAnalyzer.Analyze([
+            Input(1, AutomationResult.Abandoned,
+                Started(0, "driver", "Driver de impressão"), Finished(2, "driver", "ok"),
+                At(3, TimelineKind.NoCauseFound, "Nenhuma causa."), Interrupted(900)),
+            Input(2, AutomationResult.Resolved,
+                Started(0, "driver", "Driver de impressão"), Finished(2, "driver", "ok"),
+                At(3, TimelineKind.Closing, "Fim"))]);
+
+        var driver = analysis.Steps.Single();
+        Assert.Equal(2, driver.Arrived);
+        Assert.Equal(1, driver.StoppedHere);
+        Assert.Equal(1, driver.Continued);
+    }
 }

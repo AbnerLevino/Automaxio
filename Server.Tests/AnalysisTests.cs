@@ -189,4 +189,24 @@ public class AnalysisTests
 
         Assert.Equal(AttentionRules.MaxSentences, AttentionFor([.. inputs]).Count);
     }
+
+    [Fact]
+    public void Causa_conhecida_ganha_um_nome_que_nao_depende_da_impressora()
+    {
+        var resolution = ResolutionAnalyzer.Analyze([
+            In(1, AutomationResult.NotResolved, Facts("PRINTER_PAUSED", "A fila 'Elgin I9' está pausada")),
+            In(2, AutomationResult.NotResolved, Facts("PRINTER_PAUSED", "A fila 'Epson TM' está pausada"))]);
+
+        var cause = Assert.Single(resolution.Causes);
+        Assert.Equal("Impressora pausada", cause.Title);
+        Assert.Equal(2, cause.Attendances);
+    }
+
+    [Fact]
+    public void Causa_de_codigo_desconhecido_mantem_o_titulo_que_o_relatorio_trouxe()
+    {
+        var resolution = ResolutionAnalyzer.Analyze([In(1, AutomationResult.NotResolved, Facts("CODIGO_NOVO", "Algo novo aconteceu"))]);
+
+        Assert.Equal("Algo novo aconteceu", Assert.Single(resolution.Causes).Title);
+    }
 }

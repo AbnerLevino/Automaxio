@@ -56,6 +56,8 @@ public static class DemoProfiles
         new("sem-acesso", "sem-acesso", Weight: 1),
         new("abandono", "pausada", AbandonAt: Question.Confirm, Weight: 2),
         new("abandono-no-fim", "spooler-parado", Confirms: [true, false], AbandonAt: Question.Resolved, Weight: 1),
+        new("abandono-na-escolha", "pausada", AbandonAt: Question.Choose, Weight: 1),
+        new("abandono-no-pedido-fisico", "papel-atolado", AbandonAt: Question.Physical, Weight: 1),
         new("cancelado", "tudo-ok", CancelChoice: true, Weight: 1)
     ];
 
