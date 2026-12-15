@@ -1,4 +1,5 @@
 using AutomationPlatform.Contracts;
+using AutomationPlatform.Server.Api.Analysis;
 using AutomationPlatform.Server.Api.Catalog;
 
 namespace AutomationPlatform.Server.Api.Tickets;
@@ -33,7 +34,11 @@ public sealed record TicketListItem(
     int? Rating,
     string Summary,
     /// <summary>Quantos OUTROS chamados a mesma impressora da mesma máquina teve na janela de repetição.</summary>
-    int RepeatCount);
+    int RepeatCount,
+    /// <summary>Para onde o atendimento foi, derivado só do resultado da automação.</summary>
+    Destination Destination,
+    /// <summary>Quantos passos e perguntas o atendimento teve e quanto durou.</summary>
+    JourneySummary Journey);
 
 public sealed record TicketPage(IReadOnlyList<TicketListItem> Items, int Total, int Page, int PageSize);
 

@@ -29,4 +29,8 @@ public static class Destinations
         AutomationResult.Failed => Destination.Failed,
         _ => throw new ArgumentOutOfRangeException(nameof(result), result, "Resultado desconhecido.")
     };
+
+    /// <summary>Os resultados que levam a este destino (o inverso de <see cref="Of"/>), para filtrar a lista pelo banco.</summary>
+    public static AutomationResult[] Results(Destination destination) =>
+        Enum.GetValues<AutomationResult>().Where(r => Of(r) == destination).ToArray();
 }

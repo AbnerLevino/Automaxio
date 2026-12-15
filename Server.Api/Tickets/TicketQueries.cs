@@ -1,4 +1,5 @@
 using AutomationPlatform.Contracts;
+using AutomationPlatform.Server.Api.Analysis;
 using AutomationPlatform.Server.Api.Catalog;
 using AutomationPlatform.Server.Api.Data;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +22,14 @@ public sealed record TicketFilter(
     bool? Demo = null,
     string? Search = null,
     int Page = 1,
-    int PageSize = 25);
+    int PageSize = 25,
+    Destination? Destination = null,
+    string? Cause = null,
+    /// <summary>A chave do passo ou da pergunta onde o atendimento parou (cancelado ou abandonado).</summary>
+    string? StoppedAt = null,
+    /// <summary>A chave de uma pergunta que o usuário respondeu e, junto, a resposta (opcional).</summary>
+    string? Question = null,
+    string? Answer = null);
 
 /// <summary>As leituras do painel: lista, chamado, resumo. Só lê; quem altera é o <see cref="TicketWorkflow"/>.</summary>
 public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> options, TimeProvider clock)
@@ -39,9 +47,13 @@ public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> optio
         if (filter.Result is { } result) query = query.Where(t => t.AutomationResult == result);
         if (!string.IsNullOrWhiteSpace(filter.Client)) query = query.Where(t => t.ClientCode == filter.Client.Trim());
         if (filter.Category is { } category) query = query.Where(t => t.PrinterCategory == category);
-        if (filter.Demo is { } demo) query = query.Where(t => t.IsDemo == demo);
-        if (filter.From is { } from) { var start = LocalDayStartUtc(from); query = query.Where(t => t.StartedAtUtc >= start); }
-        if (filter.To is { } to) { var end = LocalDayStartUtc(to.AddDays(1)); query = query.Where(t => t.StartedAtUtc < end); }
+        if (filter.Destination is { } destination)
+        {
+            var results = Destinations.Results(destination);
+            query = query.Where(t => results.Contains(t.AutomationResult));
+        }
+        if (!string.IsNullOrWhiteSpace(filter.Cause)) query = query.Where(t => t.CauseCode == filter.Cause);
+        query = InPeriod(query, filter.From, filter.To, filter.Demo);
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var term = $"%{filter.Search.Trim()}%";
@@ -52,12 +64,54 @@ public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> optio
                 || EF.Functions.Like(t.PrinterModel!, term) || EF.Functions.Like(t.DriverName!, term));
         }
 
-        var total = await query.CountAsync(ct);
         // A ordem continua pela chegada: o que acabou de entrar fica no topo, mesmo que o atendimento seja antigo.
-        var tickets = await query.OrderByDescending(t => t.ReceivedAtUtc).ThenByDescending(t => t.Id)
-            .Skip((page - 1) * size).Take(size).ToListAsync(ct);
+        var ordered = query.OrderByDescending(t => t.ReceivedAtUtc).ThenByDescending(t => t.Id);
+
+        // "Parou em" e "respondeu" moram dentro da linha do tempo, não em colunas: o banco filtra o resto e o resto se confere
+        // aqui, no relatório de cada um (a mesma abordagem da análise, que lê os relatórios guardados).
+        if (filter.StoppedAt is not null || filter.Question is not null)
+        {
+            var matching = (await ordered.ToListAsync(ct)).Where(t => InsideJourney(t, filter)).ToList();
+            var slice = matching.Skip((page - 1) * size).Take(size).ToList();
+            return new TicketPage(await ToItemsAsync(slice, ct), matching.Count, page, size);
+        }
+
+        var total = await query.CountAsync(ct);
+        var tickets = await ordered.Skip((page - 1) * size).Take(size).ToListAsync(ct);
 
         return new TicketPage(await ToItemsAsync(tickets, ct), total, page, size);
+    }
+
+    private static bool InsideJourney(Ticket ticket, TicketFilter filter)
+    {
+        var report = ReportSerializer.Deserialize(ticket.ReportJson);
+        if (filter.StoppedAt is not null
+            && JourneyAnalyzer.StoppedAt(new JourneyInput(ticket.Id, ticket.AutomationResult, report))?.Key != filter.StoppedAt)
+            return false;
+        return filter.Question is null || JourneyAnalyzer.AnswersOf(report).Any(a =>
+            a.QuestionKey == filter.Question && (filter.Answer is null || a.Answer == filter.Answer));
+    }
+
+    /// <summary>
+    /// Os atendimentos do período, prontos para a análise: o relatório já lido e os fatos que o chamado guarda em colunas.
+    /// Sem datas, todos. As datas são dias do calendário local, como no resto do painel.
+    /// </summary>
+    public async Task<IReadOnlyList<JourneyInput>> InputsAsync(DateOnly? from, DateOnly? to, bool? demo, CancellationToken ct)
+    {
+        var rows = await InPeriod(db.Tickets.AsNoTracking(), from, to, demo).OrderBy(t => t.StartedAtUtc).ThenBy(t => t.Id).ToListAsync(ct);
+        var items = await ToItemsAsync(rows, ct);
+        return rows.Zip(items, (t, item) => new JourneyInput(
+            t.Id, t.AutomationResult, ReportSerializer.Deserialize(t.ReportJson),
+            new AttendanceFacts(item.CauseCode, item.CauseTitle, item.PrinterCategory, item.PrinterBrand, item.PrinterModel,
+                item.DriverStatus, item.RepeatCount))).ToList();
+    }
+
+    private static IQueryable<Ticket> InPeriod(IQueryable<Ticket> query, DateOnly? from, DateOnly? to, bool? demo)
+    {
+        if (demo is { } isDemo) query = query.Where(t => t.IsDemo == isDemo);
+        if (from is { } first) { var start = LocalDayStartUtc(first); query = query.Where(t => t.StartedAtUtc >= start); }
+        if (to is { } last) { var end = LocalDayStartUtc(last.AddDays(1)); query = query.Where(t => t.StartedAtUtc < end); }
+        return query;
     }
 
     public async Task<TicketDetail?> GetAsync(int number, CancellationToken ct)
@@ -150,7 +204,8 @@ public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> optio
                 t.PrinterBrand, t.PrinterModel, t.PrinterCategory, t.OnlySantaCatarina,
                 t.DriverName, t.DriverVersion, t.DriverManufacturer, t.ApprovedDriverVersion, t.DriverStatus,
                 t.CauseCode, t.CauseTitle, t.AutomationResult, t.SupportStatus,
-                t.AssignedTo, t.Rating, t.Summary, repeats);
+                t.AssignedTo, t.Rating, t.Summary, repeats,
+                Destinations.Of(t.AutomationResult), JourneyAnalyzer.Summarize(ReportSerializer.Deserialize(t.ReportJson)));
         }).ToList();
     }
 
