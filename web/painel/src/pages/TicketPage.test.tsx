@@ -1,28 +1,48 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { detail, server } from '../test/server';
+import { detail, report, server } from '../test/server';
 import { renderAt } from '../test/render';
 import { printersOf } from '../equipment';
-import { report } from '../test/server';
 
-describe('Chamado', () => {
+describe('Atendimento', () => {
   it('mostra o resumo, a pergunta com a resposta do usuário, a ficha, as ações e o histórico', async () => {
-    renderAt('/chamados/7');
+    renderAt('/atendimentos/7');
 
-    expect(await screen.findByText('Chamado #7')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Atendimento #7' })).toBeInTheDocument();
     expect(screen.getByText('Você preferiu não corrigir agora. O problema continua.')).toBeInTheDocument();
     expect(screen.getByText('Posso retomar a impressora Elgin I9?')).toBeInTheDocument();
     expect(screen.getByText('Resposta do usuário')).toBeInTheDocument();
     expect(screen.getByText('causa')).toBeInTheDocument();
     expect(screen.getByText('Retomar a impressora')).toBeInTheDocument();
     expect(screen.getByText('sem confirmação do usuário')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '#3' })).toHaveAttribute('href', '/chamados/3');
+    expect(screen.getByRole('link', { name: '#3' })).toHaveAttribute('href', '/atendimentos/3');
+  });
+
+  it('mostra para onde o atendimento foi, sem nada do trabalho do suporte', async () => {
+    renderAt('/atendimentos/7');
+
+    expect(await screen.findByText('A automação não resolveu e passou o atendimento adiante.')).toBeInTheDocument();
+    expect(screen.queryByText('Trabalho do suporte')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Assumir|Encerrar|Reabrir|Anotar/ })).not.toBeInTheDocument();
+  });
+
+  it('mostra a nota e o comentário que o usuário deixou', async () => {
+    renderAt('/atendimentos/7');
+
+    expect(await screen.findByText(/Foi rápido, mas não resolveu\./)).toBeInTheDocument();
+    expect(screen.getByText(/★ 4/)).toBeInTheDocument();
+  });
+
+  it('mostra o tempo entre os eventos e quanto o usuário levou para responder', async () => {
+    renderAt('/atendimentos/7');
+
+    expect(await screen.findByText('respondeu em 14s')).toBeInTheDocument();
   });
 
   it('mostra o modelo homologado e o driver instalado sem dizer "atualizado" quando a versão homologada não é conhecida', async () => {
-    renderAt('/chamados/7');
+    renderAt('/atendimentos/7');
 
     expect(await screen.findByText('Elgin i9 · homologada')).toBeInTheDocument();
     expect(screen.getAllByText('ELGIN i9(USB)').length).toBeGreaterThan(0);
@@ -35,14 +55,14 @@ describe('Chamado', () => {
     server.use(http.get('*/api/chamados/:number', () => HttpResponse.json(detail({
       printerBrand: null, printerModel: null, printerCategory: null, driverStatus: 'NotCatalogued',
     }))));
-    renderAt('/chamados/7');
+    renderAt('/atendimentos/7');
 
     expect(await screen.findByText('Modelo não reconhecido no catálogo de homologadas')).toBeInTheDocument();
     expect(screen.getByText('Modelo fora do catálogo')).toBeInTheDocument();
   });
 
-  it('esconde as notas técnicas da linha do tempo até o técnico pedir', async () => {
-    renderAt('/chamados/7');
+  it('esconde as notas técnicas da linha do tempo até a pessoa pedir', async () => {
+    renderAt('/atendimentos/7');
     const card = (await screen.findByRole('heading', { name: 'Linha do tempo' })).closest<HTMLElement>('.mantine-Card-root')!;
     expect(within(card).queryByText('Consultando Win32_Printer.')).not.toBeInTheDocument();
 
@@ -57,47 +77,26 @@ describe('Chamado', () => {
     server.use(http.get('*/api/chamados/:number', () => HttpResponse.json({
       ...base, report: { ...base.report, timeline: [...(base.report.timeline ?? []), novo] },
     })));
-    renderAt('/chamados/7');
+    renderAt('/atendimentos/7');
 
     expect(await screen.findByText('Evento de uma versão mais nova.')).toBeInTheDocument();
     expect(screen.getByText('AlgoNovo')).toBeInTheDocument();
   });
 
-  it('sem o nome do técnico, pede o nome em vez de mostrar as ações', async () => {
-    renderAt('/chamados/7');
+  it('"Voltar" devolve a lista com os filtros em que a pessoa estava, e "anterior/próximo" andam por ela', async () => {
+    renderAt('/atendimentos/7', undefined, { list: '?causa=printer.paused&destino=Abandoned', numbers: [9, 7, 5] });
 
-    expect(await screen.findByText(/Informe seu nome no topo/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Encerrar' })).not.toBeInTheDocument();
+    const back = await screen.findByRole('link', { name: /Voltar para os atendimentos/ });
+    expect(back).toHaveAttribute('href', '/atendimentos?causa=printer.paused&destino=Abandoned');
+    expect(screen.getByRole('link', { name: /anterior \(#9\)/ })).toHaveAttribute('href', '/atendimentos/9');
+    expect(screen.getByRole('link', { name: /próximo \(#5\)/ })).toHaveAttribute('href', '/atendimentos/5');
   });
 
-  it('encerrar exige anotação e envia o nome do técnico e o que foi feito', async () => {
-    localStorage.setItem('automaxion.tecnico', 'Abner');
-    let sent: unknown;
-    server.use(http.post('*/api/chamados/:number/encerrar', async ({ request }) => {
-      sent = await request.json();
-      return HttpResponse.json(detail({ supportStatus: 'ClosedBySupport' }));
-    }));
-    renderAt('/chamados/7');
+  it('aberto por link direto, sem lista de origem, não mostra anterior/próximo', async () => {
+    renderAt('/atendimentos/7');
 
-    const close = await screen.findByRole('button', { name: 'Encerrar' });
-    expect(close).toBeDisabled();
-
-    await userEvent.type(screen.getByLabelText('Anotação'), 'Atualizei o driver da Elgin I9.');
-    await userEvent.click(close);
-
-    await waitFor(() => expect(sent).toEqual({ technician: 'Abner', note: 'Atualizei o driver da Elgin I9.' }));
-    expect(await screen.findByRole('button', { name: 'Reabrir' })).toBeInTheDocument();
-  });
-
-  it('mostra a explicação do servidor quando a ação é recusada', async () => {
-    localStorage.setItem('automaxion.tecnico', 'Abner');
-    server.use(http.post('*/api/chamados/:number/assumir', () =>
-      HttpResponse.json({ title: 'Ação não permitida agora', detail: 'O chamado está fechado. Reabra antes de assumir.' }, { status: 409 })));
-    renderAt('/chamados/7');
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Assumir' }));
-
-    expect(await screen.findByText('O chamado está fechado. Reabra antes de assumir.')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /Voltar para os atendimentos/ })).toHaveAttribute('href', '/atendimentos');
+    expect(screen.queryByRole('link', { name: /anterior/ })).not.toBeInTheDocument();
   });
 });
 

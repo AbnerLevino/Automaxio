@@ -1,26 +1,42 @@
-import { Alert, Anchor, AppShell, Button, Container, Group, Text, TextInput, Title } from '@mantine/core';
-import { useState } from 'react';
-import { Link, Outlet } from 'react-router';
+import { Alert, Anchor, AppShell, Container, Group, Text, Title } from '@mantine/core';
+import type { ReactNode } from 'react';
+import { Link, Outlet, useLocation } from 'react-router';
 import { useEnvironment } from '../api/hooks';
 import { useRealtime } from '../api/realtime';
-import { useTechnician } from '../technician';
+import { usePeriod } from '../period';
+import { Aurora } from './Aurora';
+import { PeriodBar } from './PeriodBar';
+
+/** As quatro seções. Cada uma responde a uma pergunta sobre a automação (ver o desenho em docs/superpowers/specs). */
+const sections = [
+  { to: '/', label: 'Visão geral', end: true },
+  { to: '/jornada', label: 'Jornada' },
+  { to: '/resolucao', label: 'Resolução' },
+  { to: '/atendimentos', label: 'Atendimentos' },
+];
 
 export function Layout() {
   useRealtime();
   const { data: environment } = useEnvironment();
 
   return (
-    <AppShell header={{ height: 60 }} padding="md">
+    <AppShell header={{ height: 64 }} padding="md">
+      <Aurora />
       <AppShell.Header>
         <Container size="xl" h="100%">
-          <Group h="100%" justify="space-between">
-            <Anchor component={Link} to="/chamados" underline="never" c="inherit">
-              <Group gap={8}>
-                <Title order={3}>Automaxion</Title>
-                <Text c="dimmed">Painel do Suporte</Text>
+          <Group h="100%" justify="space-between" wrap="nowrap">
+            <Group gap="xl" wrap="nowrap">
+              <Anchor component={Link} to="/" underline="never" c="inherit">
+                <Group gap={8} wrap="nowrap">
+                  <Title order={3}>Automaxion</Title>
+                  <Text c="dimmed" visibleFrom="lg">Análise da automação</Text>
+                </Group>
+              </Anchor>
+              <Group gap="lg" component="nav" aria-label="Seções" wrap="nowrap">
+                {sections.map((s) => <SectionLink key={s.to} {...s}>{s.label}</SectionLink>)}
               </Group>
-            </Anchor>
-            <TechnicianField />
+            </Group>
+            <PeriodBar />
           </Group>
         </Container>
       </AppShell.Header>
@@ -39,45 +55,16 @@ export function Layout() {
   );
 }
 
-/** O nome do técnico (sem login ainda): fica guardado neste navegador e vai em cada ação. */
-function TechnicianField() {
-  const [name, save] = useTechnician();
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState('');
+/** Um link de seção: leva junto o período e o real/demonstração escolhidos, e marca a seção em que se está. */
+function SectionLink({ to, end, children }: { to: string; end?: boolean; children: ReactNode }) {
+  const { withPeriod } = usePeriod();
+  const { pathname } = useLocation();
+  const active = end ? pathname === to : pathname.startsWith(to);
 
-  if (name && !editing) {
-    return (
-      <Group gap="xs">
-        <Text size="sm">
-          Técnico: <b>{name}</b>
-        </Text>
-        <Button variant="subtle" size="compact-sm" onClick={() => { setDraft(name); setEditing(true); }}>
-          trocar
-        </Button>
-      </Group>
-    );
-  }
-
-  const confirm = () => {
-    if (draft.trim()) {
-      save(draft);
-      setEditing(false);
-    }
-  };
   return (
-    <Group gap="xs">
-      <TextInput
-        size="xs"
-        placeholder="Seu nome, para registrar suas ações"
-        value={draft}
-        onChange={(e) => setDraft(e.currentTarget.value)}
-        onKeyDown={(e) => e.key === 'Enter' && confirm()}
-        aria-label="Nome do técnico"
-        w={260}
-      />
-      <Button size="xs" onClick={confirm} disabled={!draft.trim()}>
-        Salvar
-      </Button>
-    </Group>
+    <Anchor component={Link} to={withPeriod(to)} underline="never" fw={active ? 700 : 500} c={active ? undefined : 'dimmed'}
+      aria-current={active ? 'page' : undefined}>
+      {children}
+    </Anchor>
   );
 }

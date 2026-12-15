@@ -1,15 +1,25 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, unwrap, type AutomationResult, type PrinterCategory, type SupportStatus, type TicketDetail } from './client';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { api, unwrap, type AutomationResult, type Destination, type PrinterCategory } from './client';
 
-/** Os filtros da lista, com os mesmos nomes da API (e da barra de endereço). */
-export interface TicketFilters {
-  situacao?: SupportStatus;
-  resultado?: AutomationResult;
-  cliente?: string;
-  categoria?: PrinterCategory;
+/** O recorte que vale para todas as telas de análise: período (dias do calendário local) e real/demonstração. */
+export interface PeriodFilter {
   de?: string;
   ate?: string;
   demo?: boolean;
+}
+
+/** Os filtros da lista de atendimentos, com os mesmos nomes da API (e da barra de endereço). */
+export interface TicketFilters extends PeriodFilter {
+  destino?: Destination;
+  resultado?: AutomationResult;
+  cliente?: string;
+  categoria?: PrinterCategory;
+  causa?: string;
+  /** A chave do passo ou da pergunta onde o atendimento parou. */
+  parouEm?: string;
+  /** A chave de uma pergunta respondida e, junto, a resposta. */
+  pergunta?: string;
+  resposta?: string;
   busca?: string;
   pagina: number;
 }
@@ -19,7 +29,7 @@ export const PAGE_SIZE = 20;
 export const keys = {
   tickets: ['chamados'] as const,
   ticket: (n: number) => ['chamado', n] as const,
-  summary: ['resumo'] as const,
+  analysis: ['analise'] as const,
 };
 
 export function useTickets(filters: TicketFilters) {
@@ -31,10 +41,27 @@ export function useTickets(filters: TicketFilters) {
   });
 }
 
-export function useSummary(demo?: boolean) {
+export function useOverview(period: PeriodFilter) {
   return useQuery({
-    queryKey: [...keys.summary, demo],
-    queryFn: async () => unwrap(await api.GET('/api/chamados/resumo', { params: { query: { demo } } })),
+    queryKey: [...keys.analysis, 'visao-geral', period],
+    queryFn: async () => unwrap(await api.GET('/api/analise/visao-geral', { params: { query: period } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useJourney(period: PeriodFilter) {
+  return useQuery({
+    queryKey: [...keys.analysis, 'jornada', period],
+    queryFn: async () => unwrap(await api.GET('/api/analise/jornada', { params: { query: period } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useResolution(period: PeriodFilter) {
+  return useQuery({
+    queryKey: [...keys.analysis, 'resolucao', period],
+    queryFn: async () => unwrap(await api.GET('/api/analise/resolucao', { params: { query: period } })),
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -58,36 +85,5 @@ export function useEnvironment() {
     queryKey: ['ambiente'],
     queryFn: async () => unwrap(await api.GET('/api/ambiente')),
     staleTime: Infinity,
-  });
-}
-
-export type TicketAction =
-  | { kind: 'assumir'; technician: string }
-  | { kind: 'anotar'; technician: string; text: string }
-  | { kind: 'encerrar'; technician: string; note: string }
-  | { kind: 'reabrir'; technician: string };
-
-/** As ações do suporte. A resposta já é o chamado atualizado: a tela troca na hora, sem buscar de novo. */
-export function useTicketAction(number: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (action: TicketAction): Promise<TicketDetail> => {
-      const path = { params: { path: { number } } };
-      switch (action.kind) {
-        case 'assumir':
-          return unwrap(await api.POST('/api/chamados/{number}/assumir', { ...path, body: { technician: action.technician } }));
-        case 'anotar':
-          return unwrap(await api.POST('/api/chamados/{number}/anotacoes', { ...path, body: { technician: action.technician, text: action.text } }));
-        case 'encerrar':
-          return unwrap(await api.POST('/api/chamados/{number}/encerrar', { ...path, body: { technician: action.technician, note: action.note } }));
-        case 'reabrir':
-          return unwrap(await api.POST('/api/chamados/{number}/reabrir', { ...path, body: { technician: action.technician } }));
-      }
-    },
-    onSuccess: (detail) => {
-      queryClient.setQueryData(keys.ticket(number), detail);
-      void queryClient.invalidateQueries({ queryKey: keys.tickets });
-      void queryClient.invalidateQueries({ queryKey: keys.summary });
-    },
   });
 }

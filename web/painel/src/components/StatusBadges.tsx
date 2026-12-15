@@ -1,6 +1,6 @@
 import { Badge, Group } from '@mantine/core';
-import type { AutomationResult, DriverStatus, PrinterCategory, SupportStatus } from '../api/client';
-import { automationResult, category, driverStatus, supportStatus } from '../labels';
+import type { AutomationResult, Destination, DriverStatus, PrinterCategory } from '../api/client';
+import { automationResult, category, destination, driverStatus } from '../labels';
 
 export function CategoryBadge({ value, onlySC }: { value?: PrinterCategory | null; onlySC?: boolean }) {
   if (!value) return null;
@@ -28,12 +28,12 @@ export function ResultBadge({ value }: { value: AutomationResult }) {
   );
 }
 
-export function SupportBadge({ value, assignedTo }: { value: SupportStatus; assignedTo?: string | null }) {
-  const l = supportStatus[value];
+/** Para onde o atendimento foi. */
+export function DestinationBadge({ value }: { value: Destination }) {
+  const l = destination[value];
   return (
     <Badge color={l.color} variant="dot">
       {l.text}
-      {value === 'InProgress' && assignedTo ? ` · ${assignedTo}` : ''}
     </Badge>
   );
 }
@@ -49,8 +49,17 @@ export function DemoBadge() {
 export function RepeatBadge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <Badge color="orange" variant="outline" size="xs" title="Outros chamados da mesma impressora nesta máquina nos últimos dias">
+    <Badge color="orange" variant="outline" size="xs" title="Outros atendimentos da mesma impressora nesta máquina nos últimos dias">
       🔁 {count} anterior{count > 1 ? 'es' : ''}
+    </Badge>
+  );
+}
+
+/** O que a automação ainda não coleta: aparece no lugar exato onde o dado vai entrar, em vez de um zero que pareceria real. */
+export function NotCollected() {
+  return (
+    <Badge color="gray" variant="outline" size="xs" title="A janela do cliente ainda não registra este sinal">
+      ainda não coletado
     </Badge>
   );
 }

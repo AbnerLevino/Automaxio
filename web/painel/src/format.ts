@@ -16,3 +16,10 @@ export function duration(fromIso: string, toIso: string): string {
   const s = seconds % 60;
   return m > 0 ? `${m}min ${s}s` : `${s}s`;
 }
+
+/** "45s" ou "2min 05s", para tempos de passos e de respostas. */
+export function seconds(value: number): string {
+  const total = Math.round(value);
+  if (total < 60) return `${total}s`;
+  return `${Math.floor(total / 60)}min ${String(total % 60).padStart(2, '0')}s`;
+}

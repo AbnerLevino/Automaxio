@@ -1,28 +1,43 @@
 import {
-  Accordion, Alert, Anchor, Badge, Button, Card, Code, Group, List, Loader, SimpleGrid, Stack, Switch, Table, Text, Textarea, Timeline, Title,
+  Accordion, Alert, Anchor, Badge, Card, Code, Group, List, Loader, SimpleGrid, Stack, Switch, Table, Text, Timeline, Title,
 } from '@mantine/core';
-import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
-import type { ActionRecord, DiagnosticReport, SupportEvent, TicketDetail, TicketListItem, TimelineEntry } from '../api/client';
-import { useTicket, useTicketAction, type TicketAction } from '../api/hooks';
-import { Badges, CategoryBadge, DemoBadge, DriverBadge, RepeatBadge, ResultBadge, SupportBadge } from '../components/StatusBadges';
+import { Link, useLocation, useParams } from 'react-router';
+import type { ActionRecord, DiagnosticReport, TicketDetail, TicketListItem, TimelineEntry } from '../api/client';
+import { useTicket } from '../api/hooks';
+import { CategoryBadge, DemoBadge, DestinationBadge, DriverBadge, RepeatBadge } from '../components/StatusBadges';
 import { printersOf } from '../equipment';
-import { dateTime, duration, relative, time } from '../format';
-import { actionStatus, isOpen, supportEvent, timelineKind, verdict } from '../labels';
-import { useTechnician } from '../technician';
+import { dateTime, duration, relative, seconds, time } from '../format';
+import { actionStatus, timelineKind, verdict } from '../labels';
+import { usePeriod } from '../period';
+import type { ListState } from './TicketsPage';
 
 export function TicketPage() {
   const number = Number(useParams().numero);
   const { data, isPending, isError, error } = useTicket(number);
+  const { withPeriod } = usePeriod();
+  const from = (useLocation().state as ListState | null) ?? null;
 
   if (isPending) return <Group justify="center" p="xl"><Loader /></Group>;
-  if (isError) return <Alert color="red" title={`Chamado #${number}`}>{error.message}</Alert>;
+  if (isError) return <Alert color="red" title={`Atendimento #${number}`}>{error.message}</Alert>;
 
   const { ticket, report } = data;
+  // Voltar leva à lista exatamente como estava (com os filtros); "anterior" e "próximo" andam dentro dessa página da lista.
+  const back = from ? `/atendimentos${from.list}` : withPeriod('/atendimentos');
+  const index = from?.numbers.indexOf(number) ?? -1;
+  const previous = index > 0 ? from!.numbers[index - 1] : undefined;
+  const next = index >= 0 && index < from!.numbers.length - 1 ? from!.numbers[index + 1] : undefined;
+  const go = (n: number) => ({ pathname: `/atendimentos/${n}`, state: from });
+
   return (
     <Stack gap="md">
-      <Anchor component={Link} to="/chamados" size="sm">← Voltar para a lista</Anchor>
+      <Group justify="space-between">
+        <Anchor component={Link} to={back} size="sm">← Voltar para os atendimentos</Anchor>
+        <Group gap="md">
+          {previous !== undefined && <Anchor component={Link} to={go(previous)} size="sm">‹ anterior (#{previous})</Anchor>}
+          {next !== undefined && <Anchor component={Link} to={go(next)} size="sm">próximo (#{next}) ›</Anchor>}
+        </Group>
+      </Group>
 
       <Header detail={data} />
 
@@ -36,6 +51,12 @@ export function TicketPage() {
               : report.closing.basis === 'ObjectiveVerification' ? 'leitura do computador' : 'nada a conferir'}
           </Text>
         )}
+        {report.feedback && (report.feedback.rating != null || report.feedback.comment) && (
+          <Text size="sm" mt="sm">
+            <b>Avaliação do usuário:</b> {report.feedback.rating != null ? `★ ${report.feedback.rating}` : 'sem nota'}
+            {report.feedback.comment ? ` — “${report.feedback.comment}”` : ''}
+          </Text>
+        )}
       </Card>
 
       <SimpleGrid cols={{ base: 1, lg: 2 }}>
@@ -47,7 +68,6 @@ export function TicketPage() {
         </Stack>
       </SimpleGrid>
 
-      <SupportCard detail={data} />
       <TechnicalCard report={report} />
     </Stack>
   );
@@ -60,7 +80,7 @@ function Header({ detail }: { detail: TicketDetail }) {
       <Group justify="space-between" align="start">
         <div>
           <Group gap="sm">
-            <Title order={2}>Chamado #{ticket.number}</Title>
+            <Title order={2}>Atendimento #{ticket.number}</Title>
             {ticket.isDemo && <DemoBadge />}
             <RepeatBadge count={ticket.repeatCount} />
           </Group>
@@ -69,14 +89,24 @@ function Header({ detail }: { detail: TicketDetail }) {
           </Text>
           {report.origin && <Text size="xs" c="dimmed">Automaxion {report.origin.appVersion}</Text>}
         </div>
-        <Badges>
-          <ResultBadge value={ticket.automationResult} />
-          <SupportBadge value={ticket.supportStatus} assignedTo={ticket.assignedTo} />
-        </Badges>
+        <Stack gap={4} align="end">
+          <Text size="xs" c="dimmed">Destino</Text>
+          <DestinationBadge value={ticket.destination} />
+          <Text size="xs" c="dimmed">{destinationNote[ticket.destination]}</Text>
+        </Stack>
       </Group>
     </Card>
   );
 }
+
+/** O que o destino quer dizer, em uma linha. Este painel registra o que a automação fez; quem atende depois é outro painel. */
+const destinationNote: Record<TicketListItem['destination'], string> = {
+  ResolvedByAutomation: 'A automação resolveu; ninguém precisou agir.',
+  ForwardedToSupport: 'A automação não resolveu e passou o atendimento adiante.',
+  CancelledByUser: 'A pessoa parou o atendimento.',
+  Abandoned: 'O atendimento ficou sem resposta e foi encerrado.',
+  Failed: 'A execução falhou.',
+};
 
 function TimelineCard({ report }: { report: DiagnosticReport }) {
   const [technical, setTechnical] = useState(false);
@@ -94,7 +124,7 @@ function TimelineCard({ report }: { report: DiagnosticReport }) {
         <Text c="dimmed" size="sm">Este relatório não tem linha do tempo (versão anterior à 1.4).</Text>
       ) : (
         <Timeline bulletSize={22} lineWidth={2}>
-          {entries.map((e, i) => <Timeline.Item key={i} bullet={<Bullet entry={e} />} title={<EntryTitle entry={e} />}>
+          {entries.map((e, i) => <Timeline.Item key={i} bullet={<Bullet entry={e} />} title={<EntryTitle entry={e} before={before(report, e)} />}>
             <Text size="sm" c={e.kind === 'TechnicalNote' ? 'dimmed' : undefined}>{e.text}</Text>
           </Timeline.Item>)}
         </Timeline>
@@ -113,13 +143,30 @@ function Bullet({ entry }: { entry: TimelineEntry }) {
   return <Text size="xs" fw={700}>{symbol}</Text>;
 }
 
-function EntryTitle({ entry }: { entry: TimelineEntry }) {
+/** O evento que veio logo antes na linha do tempo completa (mesmo o que a tela esconde), para medir o tempo entre os dois. */
+function before(report: DiagnosticReport, entry: TimelineEntry): TimelineEntry | undefined {
+  const all = report.timeline ?? [];
+  const index = all.indexOf(entry);
+  return index > 0 ? all[index - 1] : undefined;
+}
+
+/** "+3s" desde o evento anterior; na resposta do usuário, "respondeu em 14s". Menos de 1 segundo não aparece. */
+function elapsed(entry: TimelineEntry, previous?: TimelineEntry): string | null {
+  if (!previous) return null;
+  const gap = (new Date(entry.atUtc).getTime() - new Date(previous.atUtc).getTime()) / 1000;
+  if (gap < 1) return null;
+  return entry.kind === 'Answer' && previous.kind === 'Question' ? `respondeu em ${seconds(gap)}` : `+${seconds(gap)}`;
+}
+
+function EntryTitle({ entry, before: previous }: { entry: TimelineEntry; before?: TimelineEntry }) {
   const color = entry.kind === 'StepFinished' ? verdict[entry.data?.verdict ?? '']?.color
     : entry.kind === 'CauseFound' ? 'red' : entry.kind === 'Answer' ? 'blue' : undefined;
+  const gap = elapsed(entry, previous);
   return (
     <Group gap={6}>
       <Text size="xs" c="dimmed">{time(entry.atUtc)}</Text>
       <Text size="sm" fw={600} c={color}>{kindOf(entry).label}</Text>
+      {gap && <Text size="xs" c="dimmed">{gap}</Text>}
     </Group>
   );
 }
@@ -236,94 +283,20 @@ function HistoryCard({ detail }: { detail: TicketDetail }) {
     <Card withBorder radius="md">
       <Title order={4} mb="sm">Histórico desta máquina</Title>
       {detail.history.length === 0 ? (
-        <Text c="dimmed" size="sm">Nenhum outro chamado desta máquina.</Text>
+        <Text c="dimmed" size="sm">Nenhum outro atendimento desta máquina.</Text>
       ) : (
         <Stack gap={6}>
           {detail.history.map((h) => (
             <Group key={h.number} gap="xs">
-              <Anchor component={Link} to={`/chamados/${h.number}`} size="sm" fw={600}>#{h.number}</Anchor>
-              <Text size="sm" c="dimmed">{relative(h.receivedAtUtc)}</Text>
+              <Anchor component={Link} to={`/atendimentos/${h.number}`} size="sm" fw={600}>#{h.number}</Anchor>
+              <Text size="sm" c="dimmed">{relative(h.startedAtUtc)}</Text>
               <Text size="sm">{h.printerName ?? '—'} · {h.causeTitle ?? 'sem causa'}</Text>
-              <ResultBadge value={h.automationResult} />
+              <DestinationBadge value={h.destination} />
             </Group>
           ))}
         </Stack>
       )}
     </Card>
-  );
-}
-
-/** O trabalho do suporte: assumir, anotar, encerrar (com o que foi feito) e reabrir. */
-function SupportCard({ detail }: { detail: TicketDetail }) {
-  const { ticket, events } = detail;
-  const [technician] = useTechnician();
-  const [note, setNote] = useState('');
-  const action = useTicketAction(ticket.number);
-  const open = isOpen(ticket.supportStatus);
-
-  const run = (a: TicketAction, done: string) =>
-    action.mutate(a, {
-      onSuccess: () => {
-        setNote('');
-        notifications.show({ message: done, color: 'green' });
-      },
-      onError: (e) => notifications.show({ title: 'Não foi possível', message: e.message, color: 'red' }),
-    });
-
-  return (
-    <Card withBorder radius="md">
-      <Title order={4} mb="sm">Trabalho do suporte</Title>
-      <EventList events={events} />
-      {!technician ? (
-        <Alert color="blue" mt="sm">Informe seu nome no topo da página para assumir, anotar ou encerrar.</Alert>
-      ) : (
-        <Stack gap="sm" mt="sm">
-          <Textarea
-            label="Anotação"
-            placeholder={open ? 'O que você verificou ou fez. Para encerrar, descreva o que resolveu.' : 'Observação sobre o chamado'}
-            autosize minRows={2} maxLength={2000}
-            value={note} onChange={(e) => setNote(e.currentTarget.value)}
-          />
-          <Group gap="sm">
-            {open && ticket.assignedTo !== technician && (
-              <Button variant="light" loading={action.isPending} onClick={() => run({ kind: 'assumir', technician }, 'Chamado assumido.')}>
-                Assumir
-              </Button>
-            )}
-            <Button variant="default" disabled={!note.trim()} loading={action.isPending}
-              onClick={() => run({ kind: 'anotar', technician, text: note }, 'Anotação registrada.')}>
-              Anotar
-            </Button>
-            {open ? (
-              <Button color="teal" disabled={!note.trim()} loading={action.isPending}
-                onClick={() => run({ kind: 'encerrar', technician, note }, 'Chamado encerrado.')}>
-                Encerrar
-              </Button>
-            ) : (
-              <Button color="yellow" variant="light" loading={action.isPending}
-                onClick={() => run({ kind: 'reabrir', technician }, 'Chamado reaberto.')}>
-                Reabrir
-              </Button>
-            )}
-          </Group>
-          {open && <Text size="xs" c="dimmed">Para encerrar, a anotação é obrigatória: ela mostra o que a automação ainda não resolve sozinha.</Text>}
-        </Stack>
-      )}
-    </Card>
-  );
-}
-
-function EventList({ events }: { events: SupportEvent[] }) {
-  if (events.length === 0) return <Text c="dimmed" size="sm">Ninguém do suporte mexeu neste chamado ainda.</Text>;
-  return (
-    <Stack gap={6}>
-      {events.map((e, i) => (
-        <div key={i}>
-          <Text size="sm"><b>{e.technician}</b> {supportEvent[e.kind] ?? e.kind} <Text span size="xs" c="dimmed">{dateTime(e.atUtc)}</Text></Text>
-          {e.text && <Text size="sm" c="dimmed" style={{ whiteSpace: 'pre-wrap' }}>{e.text}</Text>}
-        </div>
-      ))}
-    </Stack>
   );
 }
 

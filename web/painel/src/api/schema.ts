@@ -4,6 +4,129 @@
  */
 
 export interface paths {
+    "/api/analise/visao-geral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    de?: string;
+                    ate?: string;
+                    demo?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["Overview"];
+                        "application/json": components["schemas"]["Overview"];
+                        "text/json": components["schemas"]["Overview"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analise/jornada": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    de?: string;
+                    ate?: string;
+                    demo?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["JourneyAnalysis"];
+                        "application/json": components["schemas"]["JourneyAnalysis"];
+                        "text/json": components["schemas"]["JourneyAnalysis"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analise/resolucao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    de?: string;
+                    ate?: string;
+                    demo?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["Resolution"];
+                        "application/json": components["schemas"]["Resolution"];
+                        "text/json": components["schemas"]["Resolution"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/catalogo": {
         parameters: {
             query?: never;
@@ -224,6 +347,11 @@ export interface paths {
                     busca?: string;
                     pagina?: number;
                     tamanho?: number;
+                    destino?: components["schemas"]["Destination"];
+                    causa?: string;
+                    parouEm?: string;
+                    pergunta?: string;
+                    resposta?: string;
                 };
                 header?: never;
                 path?: never;
@@ -622,10 +750,42 @@ export interface components {
             executionDetail?: null | string;
             verificationDetail?: null | string;
         };
+        ActionStat: {
+            actionId: string;
+            displayName: string;
+            /** Format: int32 */
+            tried: number;
+            /** Format: int32 */
+            confirmed: number;
+            /** Format: int32 */
+            resolved: number;
+            /** Format: int32 */
+            notResolved: number;
+            /** Format: int32 */
+            inconclusive: number;
+            /** Format: int32 */
+            executionFailed: number;
+            /** Format: int32 */
+            elevationDenied: number;
+            /** Format: int32 */
+            preconditionFailed: number;
+            /** Format: int32 */
+            notConfirmed: number;
+        };
         /** @enum {unknown} */
         ActionStatus: "Resolved" | "NotResolved" | "Inconclusive" | "NotConfirmed" | "PreconditionFailed" | "ExecutionFailed" | "ElevationDenied";
+        AnswerCount: {
+            answer: string;
+            /** Format: int32 */
+            count: number;
+        };
         AssignRequest: {
             technician: null | string;
+        };
+        Attention: {
+            code: string;
+            text: string;
+            query: null | string;
         };
         /** @enum {unknown} */
         AutomationResult: "Resolved" | "NotResolved" | "Inconclusive" | "CancelledByUser" | "Abandoned" | "Failed";
@@ -635,6 +795,23 @@ export interface components {
             category: components["schemas"]["PrinterCategory"];
             onlySantaCatarina: boolean;
             approvedVersion: null | string;
+        };
+        CategoryStat: {
+            category: null | components["schemas"]["PrinterCategory"];
+            /** Format: int32 */
+            attendances: number;
+            /** Format: int32 */
+            resolved: number;
+        };
+        CauseStat: {
+            code: string;
+            title: string;
+            /** Format: int32 */
+            attendances: number;
+            /** Format: int32 */
+            resolved: number;
+            /** Format: int32 */
+            forwarded: number;
         };
         ClientDto: {
             code: string;
@@ -647,6 +824,23 @@ export interface components {
         };
         /** @enum {unknown} */
         ClosingBasis: "None" | "UserAnswer" | "ObjectiveVerification";
+        CommentItem: {
+            /** Format: int32 */
+            number: number;
+            /** Format: int32 */
+            rating: null | number;
+            text: string;
+            /** Format: date-time */
+            atUtc: string;
+        };
+        ConclusionBasis: {
+            /** Format: int32 */
+            byUserAnswer: number;
+            /** Format: int32 */
+            byObjectiveReading: number;
+            /** Format: int32 */
+            notApplicable: number;
+        };
         /** @enum {unknown} */
         Confidence: "Confirmed" | "Probable";
         Counters: {
@@ -676,6 +870,13 @@ export interface components {
             status: components["schemas"]["SourceStatus"];
             detail?: null | string;
         };
+        /** @enum {unknown} */
+        Destination: "ResolvedByAutomation" | "ForwardedToSupport" | "CancelledByUser" | "Abandoned" | "Failed";
+        DestinationCount: {
+            destination: components["schemas"]["Destination"];
+            /** Format: int32 */
+            count: number;
+        };
         DiagnosticReport: {
             schemaVersion?: string;
             /** Format: uuid */
@@ -700,6 +901,13 @@ export interface components {
             errorMessage?: null | string;
             timeline?: components["schemas"]["TimelineEntry"][];
         };
+        DriverCount: {
+            status: components["schemas"]["DriverStatus"];
+            /** Format: int32 */
+            attendances: number;
+            /** Format: int32 */
+            resolved: number;
+        };
         /** @enum {unknown} */
         DriverStatus: "NotRead" | "NotCatalogued" | "ApprovedVersionUnknown" | "Matches" | "Older" | "Newer" | "Different";
         EnvironmentInfo: {
@@ -708,6 +916,13 @@ export interface components {
             insecureHttpOnNetwork: boolean;
             /** Format: int32 */
             repeatWindowDays: number;
+        };
+        Equipment: {
+            categories: components["schemas"]["CategoryStat"][];
+            models: components["schemas"]["ModelStat"][];
+            drivers: components["schemas"]["DriverCount"][];
+            /** Format: int32 */
+            repeating: number;
         };
         Evidence: {
             id: string;
@@ -736,14 +951,47 @@ export interface components {
             ticketNumber: number;
             duplicate: boolean;
         };
+        JourneyAnalysis: {
+            /** Format: int32 */
+            attendances: number;
+            /** Format: int32 */
+            withoutTimeline: number;
+            steps: components["schemas"]["StepStat"][];
+            questions: components["schemas"]["QuestionStat"][];
+        };
+        JourneySummary: {
+            /** Format: int32 */
+            steps: number;
+            /** Format: int32 */
+            questions: number;
+            /** Format: double */
+            seconds: null | number;
+        };
+        ModelStat: {
+            brand: string;
+            model: string;
+            category: null | components["schemas"]["PrinterCategory"];
+            /** Format: int32 */
+            attendances: number;
+            /** Format: int32 */
+            resolved: number;
+        };
         NoteRequest: {
             technician: null | string;
             text: null | string;
         };
         /** @enum {unknown} */
         OverallStatus: "ProblemConfirmed" | "ProblemProbable" | "NoProblemDetected" | "Inconclusive" | "NotEvaluated";
+        Overview: {
+            /** Format: int32 */
+            total: number;
+            destinations: components["schemas"]["DestinationCount"][];
+            reaction: components["schemas"]["Reaction"];
+            basis: components["schemas"]["ConclusionBasis"];
+            attention: components["schemas"]["Attention"][];
+        };
         /** @enum {unknown} */
-        PrinterCategory: "Fiscal" | "Thermal" | "Label";
+        PrinterCategory: "Fiscal" | "Thermal" | "Label" | null;
         ProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -751,6 +999,33 @@ export interface components {
             status?: null | number;
             detail?: null | string;
             instance?: null | string;
+        };
+        QuestionStat: {
+            key: string;
+            type: string;
+            text: string;
+            /** Format: int32 */
+            asked: number;
+            /** Format: int32 */
+            answered: number;
+            /** Format: int32 */
+            stoppedHere: number;
+            answers: components["schemas"]["AnswerCount"][];
+            responseTime: components["schemas"]["Timing"];
+        };
+        RatingCount: {
+            /** Format: int32 */
+            rating: number;
+            /** Format: int32 */
+            count: number;
+        };
+        Reaction: {
+            /** Format: int32 */
+            rated: number;
+            ratings: components["schemas"]["RatingCount"][];
+            /** Format: int32 */
+            commented: number;
+            comments: components["schemas"]["CommentItem"][];
         };
         Recommendation: {
             text: string;
@@ -765,6 +1040,15 @@ export interface components {
             appVersion: string;
             isDemo: boolean;
         };
+        Resolution: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            withoutCause: number;
+            causes: components["schemas"]["CauseStat"][];
+            actions: components["schemas"]["ActionStat"][];
+            equipment: components["schemas"]["Equipment"];
+        };
         ServiceFeedback: {
             /** Format: int32 */
             rating: null | number;
@@ -775,6 +1059,17 @@ export interface components {
         Severity: "Info" | "Low" | "Medium" | "High" | "Critical";
         /** @enum {unknown} */
         SourceStatus: "Consulted" | "Unavailable" | "PermissionDenied" | "Failed";
+        StepStat: {
+            key: string;
+            label: string;
+            /** Format: int32 */
+            arrived: number;
+            /** Format: int32 */
+            continued: number;
+            /** Format: int32 */
+            stoppedHere: number;
+            duration: components["schemas"]["Timing"];
+        };
         SupportEventDto: {
             /** Format: date-time */
             atUtc: string;
@@ -823,6 +1118,8 @@ export interface components {
             summary: string;
             /** Format: int32 */
             repeatCount: number;
+            destination: components["schemas"]["Destination"];
+            journey: components["schemas"]["JourneySummary"];
         };
         TicketPage: {
             items: components["schemas"]["TicketListItem"][];
@@ -853,6 +1150,12 @@ export interface components {
         };
         /** @enum {unknown} */
         TimelineKind: "Narration" | "TechnicalNote" | "StepStarted" | "StepFinished" | "PrintersFound" | "PrinterStateChanged" | "DriverFound" | "Question" | "Answer" | "CauseFound" | "NoCauseFound" | "Action" | "Closing" | "Feedback" | "Interrupted";
+        Timing: {
+            /** Format: int32 */
+            samples: number;
+            /** Format: double */
+            medianSeconds: null | number;
+        };
     };
     responses: never;
     parameters: never;

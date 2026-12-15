@@ -1,4 +1,4 @@
-import type { AutomationResult, DriverStatus, PrinterCategory, SupportStatus, TimelineKind } from './api/client';
+import type { AutomationResult, Destination, DriverStatus, PrinterCategory, TimelineKind } from './api/client';
 
 interface Label {
   text: string;
@@ -15,24 +15,22 @@ export const automationResult: Record<AutomationResult, Label> = {
   Failed: { text: 'Falhou', color: 'red' },
 };
 
-/** Em que pé o chamado está no suporte. */
-export const supportStatus: Record<SupportStatus, Label> = {
-  AwaitingSupport: { text: 'Aguardando suporte', color: 'yellow' },
-  InProgress: { text: 'Em atendimento', color: 'blue' },
-  ClosedBySupport: { text: 'Encerrado pelo suporte', color: 'teal' },
-  ClosedAutomatically: { text: 'Fechado automaticamente', color: 'green' },
+/** Para onde o atendimento foi quando a automação terminou com ele. A ordem é a da barra da Visão geral. */
+export const destination: Record<Destination, Label> = {
+  ResolvedByAutomation: { text: 'Resolvido pela automação', color: 'green' },
+  ForwardedToSupport: { text: 'Encaminhado ao suporte', color: 'yellow' },
   CancelledByUser: { text: 'Cancelado pelo usuário', color: 'gray' },
+  Abandoned: { text: 'Abandonado', color: 'orange' },
+  Failed: { text: 'Falhou', color: 'red' },
 };
 
-/** As abas da lista. A primeira é a padrão: quem abre o painel quer ver o que precisa dele. */
-export const tabs: { value: SupportStatus | 'todos'; label: string }[] = [
-  { value: 'AwaitingSupport', label: 'Aguardando suporte' },
-  { value: 'InProgress', label: 'Em atendimento' },
-  { value: 'ClosedBySupport', label: 'Encerrados' },
-  { value: 'ClosedAutomatically', label: 'Resolvidos sozinhos' },
-  { value: 'CancelledByUser', label: 'Cancelados' },
-  { value: 'todos', label: 'Todos' },
-];
+/** Os tipos de pergunta do fluxo. Pedido físico fica à parte: demora por natureza (a pessoa precisa fazer algo). */
+export const questionType: Record<string, string> = {
+  confirm: 'Pedido de permissão',
+  choose: 'Escolha',
+  physical: 'Pedido físico',
+  resolved: 'Conferência com o usuário',
+};
 
 export const timelineKind: Record<TimelineKind, { label: string; symbol: string }> = {
   Narration: { label: 'Fala', symbol: '·' },
@@ -69,13 +67,6 @@ export const actionStatus: Record<string, Label> = {
   ElevationDenied: { text: 'Administrador não aprovou', color: 'orange' },
 };
 
-export const supportEvent: Record<string, string> = {
-  Assigned: 'assumiu',
-  Note: 'anotou',
-  Closed: 'encerrou',
-  Reopened: 'reabriu',
-};
-
 /** As três famílias do catálogo de homologadas. */
 export const category: Record<PrinterCategory, Label> = {
   Fiscal: { text: 'Fiscal', color: 'violet' },
@@ -93,6 +84,3 @@ export const driverStatus: Record<DriverStatus, Label> = {
   Newer: { text: 'Mais novo que o homologado', color: 'yellow' },
   Different: { text: 'Diferente do homologado', color: 'orange' },
 };
-
-/** Chamado aberto no suporte: aceita assumir e encerrar. */
-export const isOpen = (status: SupportStatus) => status === 'AwaitingSupport' || status === 'InProgress';

@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import { keys } from './hooks';
 
 /**
- * Mantém a conexão de tempo real com o servidor (SignalR). Quando um chamado chega ou muda, as telas
+ * Mantém a conexão de tempo real com o servidor (SignalR). Quando um atendimento chega ou muda, as telas
  * abertas são atualizadas sozinhas, sem o técnico recarregar a página.
  */
 export function useRealtime() {
@@ -20,13 +20,13 @@ export function useRealtime() {
 
     connection.on('ChamadoCriado', (number: number) => {
       void queryClient.invalidateQueries({ queryKey: keys.tickets });
-      void queryClient.invalidateQueries({ queryKey: keys.summary });
-      notifications.show({ title: 'Chamado novo', message: `O chamado #${number} acabou de chegar.`, color: 'blue' });
+      void queryClient.invalidateQueries({ queryKey: keys.analysis });
+      notifications.show({ title: 'Atendimento novo', message: `O atendimento #${number} acabou de chegar.`, color: 'blue' });
     });
 
     connection.on('ChamadoAtualizado', (number: number) => {
       void queryClient.invalidateQueries({ queryKey: keys.tickets });
-      void queryClient.invalidateQueries({ queryKey: keys.summary });
+      void queryClient.invalidateQueries({ queryKey: keys.analysis });
       void queryClient.invalidateQueries({ queryKey: keys.ticket(number) });
     });
 

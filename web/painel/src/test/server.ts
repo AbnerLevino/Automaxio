@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import type { DiagnosticReport, TicketDetail, TicketListItem, TicketPage, TicketSummary } from '../api/client';
+import type { DiagnosticReport, JourneyAnalysis, Overview, Resolution, TicketDetail, TicketListItem, TicketPage } from '../api/client';
 
 // Uma API falsa para os testes do painel: as telas fazem as mesmas chamadas, e os testes conferem o que foi pedido.
 
@@ -30,6 +30,8 @@ export const ticket = (over: Partial<TicketListItem> = {}): TicketListItem => ({
   rating: null,
   summary: 'Você preferiu não corrigir agora.',
   repeatCount: 0,
+  destination: 'ForwardedToSupport',
+  journey: { steps: 7, questions: 2, seconds: 260 },
   ...over,
 });
 
@@ -55,7 +57,7 @@ export const report: DiagnosticReport = {
     startedAtUtc: at(20), completedAtUtc: at(21), status: 'NotConfirmed', confirmed: false,
     summary: 'Nada foi alterado: a ação não foi confirmada.', preconditionDetail: null, executionDetail: null, verificationDetail: null,
   }],
-  feedback: null,
+  feedback: { rating: 4, comment: 'Foi rápido, mas não resolveu.' },
   closing: { result: 'NotResolved', basis: 'None', message: 'Você preferiu não corrigir agora. O problema continua.' },
   errorMessage: null,
   timeline: [
@@ -77,15 +79,61 @@ export const detail = (over: Partial<TicketListItem> = {}): TicketDetail => ({
   ticket: ticket(over),
   report,
   events: [],
-  history: [ticket({ number: 3, causeTitle: 'Serviço de impressão parado', automationResult: 'Resolved', supportStatus: 'ClosedAutomatically' })],
+  history: [ticket({ number: 3, causeTitle: 'Serviço de impressão parado', automationResult: 'Resolved', destination: 'ResolvedByAutomation' })],
 });
 
-export const summary: TicketSummary = {
-  from: '2026-11-10',
-  to: '2026-11-23',
-  real: { total: 10, resolvedAutomatically: 7, awaitingSupport: 2, inProgress: 1, closedBySupport: 0, cancelledByUser: 0 },
-  demo: { total: 3, resolvedAutomatically: 3, awaitingSupport: 0, inProgress: 0, closedBySupport: 0, cancelledByUser: 0 },
-  daily: [{ date: '2026-11-23', resolvedAutomatically: 7, forwarded: 3 }],
+export const overview: Overview = {
+  total: 10,
+  destinations: [
+    { destination: 'ResolvedByAutomation', count: 6 },
+    { destination: 'ForwardedToSupport', count: 3 },
+    { destination: 'CancelledByUser', count: 0 },
+    { destination: 'Abandoned', count: 1 },
+    { destination: 'Failed', count: 0 },
+  ],
+  reaction: {
+    rated: 4,
+    ratings: [{ rating: 1, count: 0 }, { rating: 2, count: 1 }, { rating: 3, count: 0 }, { rating: 4, count: 1 }, { rating: 5, count: 2 }],
+    commented: 1,
+    comments: [{ number: 9, rating: 2, text: 'Não resolveu o meu problema.', atUtc: at(0) }],
+  },
+  basis: { byUserAnswer: 2, byObjectiveReading: 4, notApplicable: 0 },
+  attention: [{ code: 'cause-never-resolved', text: 'A causa “Impressora pausada” apareceu em 3 atendimentos e a automação não resolveu nenhum.', query: 'causa=printer.paused' }],
+};
+
+export const journey: JourneyAnalysis = {
+  attendances: 10,
+  withoutTimeline: 2,
+  steps: [
+    { key: 'spooler', label: 'Serviço de impressão', arrived: 8, continued: 7, stoppedHere: 0, duration: { samples: 8, medianSeconds: 2 } },
+    { key: 'queue', label: 'Fila de impressão', arrived: 7, continued: 5, stoppedHere: 2, duration: { samples: 3, medianSeconds: null } },
+  ],
+  questions: [
+    {
+      key: 'choose:Qual impressora?', type: 'choose', text: 'Qual impressora?', asked: 6, answered: 5, stoppedHere: 1,
+      answers: [{ answer: 'Epson', count: 4 }, { answer: 'Elgin', count: 1 }], responseTime: { samples: 5, medianSeconds: 7 },
+    },
+    {
+      key: 'physical:Troque a bobina.', type: 'physical', text: 'Troque a bobina.', asked: 2, answered: 2, stoppedHere: 0,
+      answers: [{ answer: 'Fiz', count: 2 }], responseTime: { samples: 2, medianSeconds: null },
+    },
+  ],
+};
+
+export const resolution: Resolution = {
+  total: 10,
+  withoutCause: 2,
+  causes: [{ code: 'printer.paused', title: 'Impressora pausada', attendances: 5, resolved: 2, forwarded: 3 }],
+  actions: [{
+    actionId: 'printing.printer.resume', displayName: 'Retomar a impressora', tried: 4, confirmed: 3, resolved: 2, notResolved: 0,
+    inconclusive: 0, executionFailed: 0, elevationDenied: 0, preconditionFailed: 0, notConfirmed: 1,
+  }],
+  equipment: {
+    categories: [{ category: 'Thermal', attendances: 6, resolved: 4 }, { category: null, attendances: 2, resolved: 0 }],
+    models: [{ brand: 'Elgin', model: 'i9', category: 'Thermal', attendances: 6, resolved: 4 }],
+    drivers: [{ status: 'ApprovedVersionUnknown', attendances: 6, resolved: 4 }, { status: 'NotCatalogued', attendances: 2, resolved: 0 }],
+    repeating: 1,
+  },
 };
 
 /** Os pedidos que chegaram à API falsa, para os testes conferirem. */
@@ -98,8 +146,19 @@ export const server = setupServer(
     requests.push({ method: 'GET', url: new URL(request.url) });
     return HttpResponse.json(page([ticket()]));
   }),
-  http.get('*/api/chamados/resumo', () => HttpResponse.json(summary)),
   http.get('*/api/chamados/:number', () => HttpResponse.json(detail())),
+  http.get('*/api/analise/visao-geral', ({ request }) => {
+    requests.push({ method: 'GET', url: new URL(request.url) });
+    return HttpResponse.json(overview);
+  }),
+  http.get('*/api/analise/jornada', ({ request }) => {
+    requests.push({ method: 'GET', url: new URL(request.url) });
+    return HttpResponse.json(journey);
+  }),
+  http.get('*/api/analise/resolucao', ({ request }) => {
+    requests.push({ method: 'GET', url: new URL(request.url) });
+    return HttpResponse.json(resolution);
+  }),
   http.get('*/api/clientes', () => HttpResponse.json([{ code: 'MERCADO-BOM', name: 'Mercado Bom', active: true }])),
   http.get('*/api/ambiente', () => HttpResponse.json({ version: '1.0.0', listeningOnNetwork: false, insecureHttpOnNetwork: false, repeatWindowDays: 30 })),
 );
