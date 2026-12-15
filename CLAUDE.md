@@ -18,10 +18,10 @@ Motor de diagnóstico e correção assistida de impressoras no Windows, mais um 
 | `Platform.Windows` | WMI (só leitura). Versão do driver vem de `MSFT_PrinterDriver` (root/StandardCimv2) |
 | `Host.Desktop` (WPF) | Janela do cliente. Envio ao painel via caixa de saída (`%LOCALAPPDATA%\Automaxion\caixa-de-saida`), X esconde com ícone na bandeja, instância única, abandono após 15 min sem resposta |
 | `Host.Elevated` | Executor com UAC, lista fixa de ações |
-| `Server.Api` (ASP.NET Core, Controllers) | API do painel, SQLite/EF Core (migrations em `Data/Migrations`), catálogo dos 36 modelos homologados em `Catalog/printers.json`, SignalR `/hubs/chamados` |
-| `web/painel` | React + TypeScript + Mantine. Tipos gerados da API (`npm run api:tipos`) |
-| `Tools.DemoSeeder` | Enche o painel com ~40 atendimentos de demonstração (fluxo real sobre o `DemoPrintingProvider`, perfis de resposta, 14 dias, semente fixa = sem duplicar) |
-| `Tests`, `Server.Tests`, `web/painel` (Vitest+MSW) | 512 + 72 + 15 testes |
+| `Server.Api` (ASP.NET Core, Controllers) | API do painel, SQLite/EF Core (migrations em `Data/Migrations`), catálogo dos 36 modelos homologados em `Catalog/printers.json`, SignalR `/hubs/chamados`. **`Analysis/`**: `JourneyAnalyzer` (passos e perguntas), `OverviewAnalyzer`, `ResolutionAnalyzer`, `AttentionRules`, `CauseNames`; rotas `GET /api/analise/{visao-geral,jornada,resolucao}` (leem os relatórios guardados, sem tabela nova) |
+| `web/painel` | React + TypeScript + Mantine. **Quatro seções de análise**: Visão geral, Jornada, Resolução, Atendimentos (+ ficha). Período e Real/Demonstração na URL (`de`, `ate`, `demo`). Tipos gerados da API (`npm run api:tipos`). Fundo de aurora em `components/Aurora` |
+| `Tools.DemoSeeder` | Enche o painel com atendimentos de demonstração (fluxo real sobre o `DemoPrintingProvider`, perfis de resposta incluindo desistências em pontos diferentes, 14 dias, semente fixa = sem duplicar) |
+| `Tests`, `Server.Tests`, `web/painel` (Vitest+MSW) | 512 + 107 + 46 testes |
 
 ## Comandos
 ```powershell
@@ -37,11 +37,16 @@ dotnet run --project Tools.DemoSeeder                # dados de demonstração n
 Envio da janela: `Host.Desktop/automaxion.config.example.json` (copiar para `automaxion.config.json`) ou variáveis `AUTOMAXION_SERVIDOR/CLIENTE/CHAVE`. Chaves de desenvolvimento em `Server.Api/appsettings.Development.json`.
 
 ## Documentos
-- Desenho aprovado do painel: `docs/superpowers/specs/2026-11-23-painel-de-chamados-design.md`
+- Desenho do painel de chamados (fila do suporte, 2026-11-23): `docs/superpowers/specs/2026-11-23-painel-de-chamados-design.md`
+- **Desenho vigente do painel (análise da automação, 2026-12-15):** `docs/superpowers/specs/2026-12-15-painel-de-analise-design.md`. O painel deixou de ser fila de suporte: registra o que a automação fez e **para onde o atendimento foi** (destino). `docs/ROADMAP.md` está defasado; este arquivo é a fonte.
 - Formato do relatório: `docs/DIAGNOSTIC-REPORT.md` · Segurança: `docs/SECURITY.md`
 
 ## Estado (2026-11-23)
 Fases **P1 a P6 e a fase 7 feitas** (datas pelo atendimento, `Tools.DemoSeeder`, conferência visual, README) e enviadas ao GitHub.
+
+**Painel de análise, fase 1 feita (2026-12-15)**, ainda **sem push**. Destino derivado só do `AutomationResult` (Abandonado e Falhou separados de "Encaminhado"); a seção de trabalho do suporte e o campo do técnico saíram da tela, mas `SupportStatus`, `SupportEvent`, as rotas `assumir/anotar/encerrar/reabrir` e `TicketWorkflow` **continuam no servidor** para um painel de suporte futuro. `GET /api/chamados/resumo` ficou sem uso na tela (pode sair). Medianas só com 5 ou mais amostras (`JourneyAnalyzer.MinSample`). `Boas-vindas e escolha da ajuda` e os sinais de inatividade aparecem como "ainda não coletado".
+**Fase 2 pendente (mesmo desenho, seção 7):** atualizar `docs/SECURITY.md` primeiro; relatório **1.5** com eventos de comportamento (janela escondida/retomada, estado ao expirar aberta×escondida, tempo por tela, cartão escolhido); "visita sem atendimento" (abriu e fechou sem iniciar) com rota própria de ingestão; o painel já tem os lugares reservados.
+Dev: a porta 5180 pode estar ocupada; subir com `Painel__HttpPort=5181` e `Painel__HttpsPort=7181` (variáveis de ambiente, sem mexer em arquivo). `npm run api:tipos` usa a 5180: com outra porta, rodar `npx openapi-typescript http://localhost:5181/openapi/v1.json -o src/api/schema.ts`. Servidor rodando trava as DLLs: parar antes de `dotnet build/test`.
 
 Janela redesenhada em 2026-11-24 (tema em `Host.Desktop/Theme.xaml`, modo escuro com aurora; telas boas-vindas → "Com o que eu posso ajudar?" → conversa; design em `docs/superpowers/specs/2026-11-24-boas-vindas-e-escolha-design.md`). As opções da tela de escolha ficam em `HelpOptions` no `MainWindow.xaml.cs`.
 
