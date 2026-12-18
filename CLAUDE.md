@@ -21,7 +21,7 @@ Motor de diagnóstico e correção assistida de impressoras no Windows, mais um 
 | `Server.Api` (ASP.NET Core, Controllers) | API do painel, SQLite/EF Core (migrations em `Data/Migrations`), catálogo dos 36 modelos homologados em `Catalog/printers.json`, SignalR `/hubs/chamados`. **`Analysis/`**: `JourneyAnalyzer` (passos e perguntas), `OverviewAnalyzer`, `ResolutionAnalyzer`, `AttentionRules`, `CauseNames`; rotas `GET /api/analise/{visao-geral,jornada,resolucao}` (leem os relatórios guardados, sem tabela nova) |
 | `web/painel` | React + TypeScript + Mantine. **Quatro seções de análise**: Visão geral, Jornada, Resolução, Atendimentos (+ ficha). Período e Real/Demonstração na URL (`de`, `ate`, `demo`). Tipos gerados da API (`npm run api:tipos`). Fundo de aurora em `components/Aurora` |
 | `Tools.DemoSeeder` | Enche o painel com atendimentos de demonstração (fluxo real sobre o `DemoPrintingProvider`, perfis de resposta incluindo desistências em pontos diferentes, 14 dias, semente fixa = sem duplicar) |
-| `Tests`, `Server.Tests`, `web/painel` (Vitest+MSW) | 678 + 135 + 64 testes (2026-12-18) |
+| `Tests`, `Server.Tests`, `web/painel` (Vitest+MSW) | 688 + 135 + 64 testes (2026-12-18) |
 
 ## Comandos
 ```powershell

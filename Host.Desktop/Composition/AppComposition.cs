@@ -80,17 +80,19 @@ public static class AppComposition
     /// <summary>O fluxo do computador que TEM a impressora: compartilha e prepara este computador para receber conexões.</summary>
     public static GuidedShareServerFlow CreateShareServerFlow(IUserInteraction user) =>
         new(Sharing.Printing, Sharing.Sharing, Sharing.Info, Sharing.Table, new SharingStepRunner(Sharing.System, Sharing.Journal, Sharing.Table),
-            new RemediationPipeline(new InMemoryAuditLog()), new ActionCatalog([new PrintTestPageAction(Sharing.Printing, Sharing.Control)]), user);
+            new RemediationPipeline(new InMemoryAuditLog()), new ActionCatalog([new PrintTestPageAction(Sharing.Printing, Sharing.Control)]), user,
+            isAdministrator: Sharing.IsAdministrator);
 
     /// <summary>O fluxo do computador que VAI IMPRIMIR: conecta à impressora de outro computador, tratando os erros no caminho.</summary>
     public static GuidedConnectFlow CreateConnectFlow(IUserInteraction user) =>
         new(Sharing.Network, Sharing.Info, Sharing.Table, Sharing.Policy,
             (server, credentials) => new SharingStepRunner(Sharing.System, Sharing.Journal, Sharing.Table, null, server, credentials),
             new ActionCatalog([new PrintTestPageAction(Sharing.Printing, Sharing.Control)]), new RemediationPipeline(new InMemoryAuditLog()),
-            Sharing.QueueNameFor, user);
+            Sharing.QueueNameFor, user, isAdministrator: Sharing.IsAdministrator);
 
     /// <summary>"Restaurar proteções": desfaz o que o diário guardou.</summary>
-    public static GuidedRestoreFlow CreateRestoreFlow(IUserInteraction user) => new(Sharing.Journal, Sharing.System, Sharing.Table, user);
+    public static GuidedRestoreFlow CreateRestoreFlow(IUserInteraction user) =>
+        new(Sharing.Journal, Sharing.System, Sharing.Table, user, isAdministrator: Sharing.IsAdministrator);
 
     public static DiagnosticRegistry CreateRegistry() =>
         PrintingDemoName is null

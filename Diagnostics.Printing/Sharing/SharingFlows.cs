@@ -16,6 +16,16 @@ public interface IGuidedFlow
 /// </summary>
 public abstract class SharingFlowBase(string diagnosticId, IUserInteraction user, TimeProvider? clock) : IGuidedFlow
 {
+    /// <summary>
+    /// Mudar o firewall, o registro, os serviços e as contas exige administrador. Sem isso o Windows recusa CADA passo, e a pessoa só
+    /// veria "o Windows não permitiu" repetido: melhor dizer logo, uma vez, o que fazer. Nada foi alterado.
+    /// </summary>
+    protected static FlowOutcome AdministratorRequired(string whatItNeeds) =>
+        new(new FlowClosing(FlowResult.NotResolved, ClosingBasis.None,
+                $"Este programa não está rodando como administrador, e {whatItNeeds} exige isso. Nada foi alterado. " +
+                "Feche a janela e abra de novo com o botão direito → \"Executar como administrador\"."),
+            "O programa não tem poder de administrador para fazer o que o compartilhamento precisa.", OverallStatus.Inconclusive);
+
     protected sealed record FlowOutcome(FlowClosing Closing, string Summary, OverallStatus Status);
 
     /// <summary>Lançada para encerrar o fluxo de qualquer ponto com um fechamento já decidido.</summary>
@@ -134,12 +144,15 @@ public abstract class SharingFlowBase(string diagnosticId, IUserInteraction user
 /// </summary>
 public sealed class GuidedShareServerFlow(
     IPrintSystemProvider system, IPrinterSharing sharing, INetworkInfo network, KnowledgeTable table,
-    ISharingStepRunner stepRunner, IActionRunner actionRunner, IActionCatalog catalog, IUserInteraction user, TimeProvider? clock = null)
+    ISharingStepRunner stepRunner, IActionRunner actionRunner, IActionCatalog catalog, IUserInteraction user, TimeProvider? clock = null,
+    Func<bool>? isAdministrator = null)
     : SharingFlowBase("printing.share-server", user, clock)
 {
     protected override async Task<FlowOutcome> RunCoreAsync(IProgress<GuidedEvent> events, CancellationToken ct)
     {
         Say(events, "Vou preparar este computador para compartilhar a impressora com os outros da rede.");
+        if (isAdministrator is not null && !isAdministrator())
+            return AdministratorRequired("compartilhar a impressora e liberar a rede (firewall, serviços e a proteção por senha)");
 
         // 1. A impressora: SEMPRE a lista, mesmo com uma física só (as virtuais, como o PDF, também aparecem e vêm marcadas).
         //    Ficam de fora só as conexões com impressoras de outros computadores (\servidor\nome): não há o que compartilhar nelas.
@@ -281,7 +294,8 @@ public sealed class GuidedShareServerFlow(
 public sealed class GuidedConnectFlow(
     ISharedPrinterNetwork net, INetworkInfo network, KnowledgeTable table, INextStepPolicy policy,
     Func<string, Func<CancellationToken, Task<SharingCredential?>>, ISharingStepRunner> createRunner,
-    IActionCatalog catalog, IActionRunner actionRunner, Func<string, string> queueNameFor, IUserInteraction user, TimeProvider? clock = null)
+    IActionCatalog catalog, IActionRunner actionRunner, Func<string, string> queueNameFor, IUserInteraction user, TimeProvider? clock = null,
+    Func<bool>? isAdministrator = null)
     : SharingFlowBase("printing.share-connect", user, clock)
 {
     private SharingCredential? _credential;
@@ -312,7 +326,7 @@ public sealed class GuidedConnectFlow(
         var runner = new ExplainingRunner(this, createRunner(target.Server, AskCredentialAsync), table, events);
         var connector = new Connector(this, target.Server, net, () => share, s => share = s);
         var progress = new SynchronousProgress<ConnectAttempt>(attempt => OnAttempt(attempt, events));
-        var loop = new ConnectionLoop(connector, runner, policy, new Approval(this, table), table.Version, progress);
+        var loop = new ConnectionLoop(connector, runner, policy, new Approval(this, table, isAdministrator), table.Version, progress);
 
         ConnectionOutcome outcome;
         try { outcome = await loop.RunAsync(ct); }
@@ -442,10 +456,14 @@ public sealed class GuidedConnectFlow(
     }
 
     /// <summary>A confirmação: o erro, e a lista do que vai mudar com o risco de cada coisa.</summary>
-    private sealed class Approval(GuidedConnectFlow flow, KnowledgeTable table) : IStepApproval
+    private sealed class Approval(GuidedConnectFlow flow, KnowledgeTable table, Func<bool>? isAdministrator) : IStepApproval
     {
         public Task<bool> ApproveAsync(NextStep step, CancellationToken ct)
         {
+            // A primeira tentativa só lê a rede e funciona sem administrador; os ajustes, não. Avisa antes de pedir qualquer confirmação.
+            if (isAdministrator is not null && !isAdministrator())
+                throw new SharingStop(AdministratorRequired("aplicar esses ajustes (registro, firewall, serviços e contas)"));
+
             ConfirmationPrompt prompt;
             switch (step)
             {
@@ -475,12 +493,16 @@ public sealed class GuidedConnectFlow(
 
 /// <summary>"Restaurar proteções": desfaz, na ordem inversa, o que o diário guardou, depois de uma confirmação com a lista.</summary>
 public sealed class GuidedRestoreFlow(
-    IUndoJournal journal, ISharingSystem system, KnowledgeTable table, IUserInteraction user, TimeProvider? clock = null)
+    IUndoJournal journal, ISharingSystem system, KnowledgeTable table, IUserInteraction user, TimeProvider? clock = null,
+    Func<bool>? isAdministrator = null)
     : SharingFlowBase("printing.share-restore", user, clock)
 {
     protected override async Task<FlowOutcome> RunCoreAsync(IProgress<GuidedEvent> events, CancellationToken ct)
     {
         var entries = journal.Entries;
+        if (entries.Count > 0 && isAdministrator is not null && !isAdministrator())
+            return AdministratorRequired("restaurar essas configurações");
+
         if (entries.Count == 0)
             return Done(FlowResult.Resolved, ClosingBasis.ObjectiveVerification, "Não há nenhuma mudança minha para desfazer neste computador.", "Nada a restaurar.", OverallStatus.NoProblemDetected);
 

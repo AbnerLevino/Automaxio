@@ -5,10 +5,12 @@ using AutomationPlatform.Diagnostics.Printing.Sharing;
 namespace AutomationPlatform.Platform.Windows.Sharing;
 
 /// <summary>Tudo que os três fluxos do compartilhamento precisam, montado sobre o Windows de verdade ou sobre dados falsos (demonstração).</summary>
+/// <param name="IsAdministrator">O programa está com poder de administrador? Os fluxos avisam logo quando não, em vez de deixar cada passo falhar.</param>
 /// <param name="QueueNameFor">O nome da fila local de uma impressora conectada (<c>\\servidor\nome</c>); na demonstração, uma fila falsa que existe.</param>
 public sealed record SharingParts(
     KnowledgeTable Table, INextStepPolicy Policy, ISharingSystem System, IUndoJournal Journal, ISharedPrinterNetwork Network,
-    IPrinterSharing Sharing, INetworkInfo Info, IPrintSystemProvider Printing, IPrinterControl Control, Func<string, string> QueueNameFor);
+    IPrinterSharing Sharing, INetworkInfo Info, IPrintSystemProvider Printing, IPrinterControl Control, Func<string, string> QueueNameFor,
+    Func<bool> IsAdministrator);
 
 public static class SharingComposition
 {
@@ -19,7 +21,8 @@ public static class SharingComposition
         return new SharingParts(
             table, new RulesTablePolicy(table), new WindowsSharingSystem(), new FileUndoJournal(FileUndoJournal.DefaultPath),
             new Win32SharedPrinterNetwork(), new WmiPrinterSharing(), new WindowsNetworkInfo(),
-            new WmiPrintSystemProvider(), new WmiPrinterControl(), unc => unc);
+            new WmiPrintSystemProvider(), new WmiPrinterControl(), unc => unc,
+            () => new Elevation.WindowsElevationProbe().IsElevated);
     }
 
     /// <summary>
@@ -34,6 +37,7 @@ public static class SharingComposition
         var printing = DemoPrintingProvider.Create("tudo-ok")!;
         return new SharingParts(
             table, new RulesTablePolicy(table), system, new InMemoryUndoJournal(), new DemoSharingNetwork(system, scenario),
-            new DemoPrinterSharing("HP LaserJet (demo)", "Epson de Rede (demo)", "Microsoft Print to PDF"), new FixedNetworkInfo(), printing, printing, _ => "HP LaserJet (demo)");
+            new DemoPrinterSharing("HP LaserJet (demo)", "Epson de Rede (demo)", "Microsoft Print to PDF"), new FixedNetworkInfo(), printing, printing, _ => "HP LaserJet (demo)",
+            () => true);   // a demonstração não muda nada de verdade: não precisa de administrador
     }
 }

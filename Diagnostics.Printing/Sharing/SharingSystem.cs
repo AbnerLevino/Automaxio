@@ -147,13 +147,29 @@ public sealed class SharingStepRunner(
         }
     }
 
+    /// <summary>
+    /// Anota a mudança no diário ANTES de fazê-la (se o programa cair no meio, a anotação já existe), mas tira a anotação se o Windows
+    /// recusar: uma mudança que não aconteceu não pode constar como feita, senão "Restaurar proteções" desfaria algo que nunca mudou.
+    /// </summary>
+    private void Change(JournalEntry entry, Action apply)
+    {
+        journal.Add(entry);
+        try { apply(); }
+        catch
+        {
+            var all = journal.Entries.ToList();
+            var at = all.FindLastIndex(e => e == entry);
+            if (at >= 0) { all.RemoveAt(at); journal.Replace(all); }
+            throw;
+        }
+    }
+
     private StepResult SetRegistry(string stepId, string key, string name, int value)
     {
         var before = system.GetDword(key, name);
         if (before == value) return new StepResult(true, "já estava assim.");
 
-        journal.Add(new JournalEntry(stepId, "dword", key, name, before, null, _clock.GetUtcNow()));
-        system.SetDword(key, name, value);
+        Change(new JournalEntry(stepId, "dword", key, name, before, null, _clock.GetUtcNow()), () => system.SetDword(key, name, value));
         return system.GetDword(key, name) == value
             ? new StepResult(true, "ajuste feito e conferido.")
             : new StepResult(false, "gravei, mas ao ler de novo o valor não é o esperado.");
@@ -167,8 +183,7 @@ public sealed class SharingStepRunner(
             case true: return new StepResult(true, "a conta Convidado já estava ativa.");
         }
 
-        journal.Add(new JournalEntry(stepId, "guest", null, null, 0, null, _clock.GetUtcNow()));
-        system.SetGuestEnabled(true);
+        Change(new JournalEntry(stepId, "guest", null, null, 0, null, _clock.GetUtcNow()), () => system.SetGuestEnabled(true));
         return system.IsGuestEnabled() == true
             ? new StepResult(true, "conta Convidado ativada e conferida.")
             : new StepResult(false, "tentei ativar, mas a conta continua desativada.");
@@ -180,8 +195,7 @@ public sealed class SharingStepRunner(
             return new StepResult(false, $"a conta {SupportAccountName} já existe; use a senha que foi mostrada quando ela foi criada.");
 
         var password = PasswordGenerator.Create();
-        journal.Add(new JournalEntry(stepId, "user", null, SupportAccountName, null, null, _clock.GetUtcNow()));
-        system.CreateUser(SupportAccountName, password);
+        Change(new JournalEntry(stepId, "user", null, SupportAccountName, null, null, _clock.GetUtcNow()), () => system.CreateUser(SupportAccountName, password));
         return system.UserExists(SupportAccountName)
             ? new StepResult(true, $"conta comum {SupportAccountName} criada.", Secret: password)
             : new StepResult(false, "tentei criar a conta, mas ela não aparece.");
@@ -192,8 +206,8 @@ public sealed class SharingStepRunner(
         if (server is null || credentials is null) return new StepResult(false, "não há servidor ou credencial para guardar.");
         if (await credentials(ct) is not { } credential) return new StepResult(false, "a pessoa não informou a conta, então não guardei credencial.");
 
-        journal.Add(new JournalEntry(stepId, "credential", null, null, null, server, _clock.GetUtcNow()));
-        system.WriteCredential(server, $@"{server}\{credential.UserName}", credential.Password);
+        Change(new JournalEntry(stepId, "credential", null, null, null, server, _clock.GetUtcNow()),
+            () => system.WriteCredential(server, $@"{server}\{credential.UserName}", credential.Password));
         return new StepResult(true, "credencial guardada no Windows.");
     }
 
@@ -208,8 +222,7 @@ public sealed class SharingStepRunner(
             if (system.GetServiceStartMode(service) is not { } mode) continue;   // um serviço que este Windows não tem não impede o resto
             if (mode != Automatic)
             {
-                journal.Add(new JournalEntry(stepId, "service", null, service, mode, null, _clock.GetUtcNow()));
-                system.SetServiceStartMode(service, Automatic);
+                Change(new JournalEntry(stepId, "service", null, service, mode, null, _clock.GetUtcNow()), () => system.SetServiceStartMode(service, Automatic));
             }
             system.StartService(service);
         }
@@ -217,8 +230,7 @@ public sealed class SharingStepRunner(
         var before = system.GetFirewallGroupProfiles(group);
         if (before != AllProfiles)
         {
-            journal.Add(new JournalEntry(stepId, "firewall", null, group, before, null, _clock.GetUtcNow()));
-            system.SetFirewallGroupProfiles(group, AllProfiles);
+            Change(new JournalEntry(stepId, "firewall", null, group, before, null, _clock.GetUtcNow()), () => system.SetFirewallGroupProfiles(group, AllProfiles));
         }
 
         return system.GetFirewallGroupProfiles(group) == AllProfiles
