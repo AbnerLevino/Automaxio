@@ -148,7 +148,25 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
             body.Children.Add(block);
             await StreamAsync(block, line);
         }
+        if (message.CopyText is { } note) body.Children.Add(CopyButton(note));
         SmoothScroll.ToEnd(scroll);
+    }
+
+    /// <summary>"Copiar resumo": põe o texto na área de transferência e diz o que aconteceu (ela pode estar em uso por outro programa).</summary>
+    private static Button CopyButton(string note)
+    {
+        var button = new Button
+        {
+            Content = GuidedSpeech.CopySummary, Style = Theme.SecondaryButton,
+            Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Left
+        };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(button, "btn-copy-summary");
+        button.Click += (_, _) =>
+        {
+            try { Clipboard.SetText(note); button.Content = GuidedSpeech.Copied; }
+            catch (System.Runtime.InteropServices.ExternalException) { button.Content = GuidedSpeech.CouldNotCopy; }
+        };
+        return button;
     }
 
     /// <summary>

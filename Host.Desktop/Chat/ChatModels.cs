@@ -15,9 +15,10 @@ public enum ChatTone { Good, Problem, Neutral, Error }
 /// <param name="Text">Fala da narração, ou o título da conclusão.</param>
 /// <param name="Detail">Só na conclusão: o resumo do que ele concluiu.</param>
 /// <param name="Lines">Só na conclusão: achados, consequências e próximos passos, um por linha.</param>
+/// <param name="CopyText">Só na conclusão que manda ao suporte: o resumo que o botão "Copiar resumo" põe na área de transferência.</param>
 public sealed record ChatMessage(
     ChatKind Kind, string Text, ChatTone Tone = ChatTone.Neutral,
-    string? Detail = null, IReadOnlyList<string>? Lines = null);
+    string? Detail = null, IReadOnlyList<string>? Lines = null, string? CopyText = null);
 
 /// <summary>Traduz o relatório do Engine para o cartão de conclusão do chat. Sem tela: dá para testar.</summary>
 public static class ReportToChat
@@ -58,7 +59,8 @@ public static class ReportToChat
     {
         if (report.Closing is { Result: FlowResult.Abandoned } abandoned)
             return new ChatMessage(ChatKind.Conclusion, "Atendimento encerrado por falta de resposta", ChatTone.Neutral,
-                abandoned.Message, ["Se ainda precisar, comece um novo atendimento ou procure o suporte."]);
+                abandoned.Message, ["Se ainda precisar, comece um novo atendimento ou procure o suporte.", .. ProtocolLine(report)],
+                SupportNote(report, "Encerrado por falta de resposta"));
 
         var common = Conclusion(report);
         if (report.ExecutionStatus != ExecutionStatus.Completed || report.Closing is not { } closing)
@@ -82,9 +84,40 @@ public static class ReportToChat
             _ => null
         };
         if (basis is not null) lines.Add(basis);
-        if (closing.Result is FlowResult.NotResolved or FlowResult.Inconclusive)
+        var toSupport = closing.Result is FlowResult.NotResolved or FlowResult.Inconclusive;
+        if (toSupport)
+        {
             lines.Add("Se precisar, procure o suporte: os detalhes ficam registrados no relatório.");
+            lines.AddRange(ProtocolLine(report));
+        }
 
-        return new ChatMessage(ChatKind.Conclusion, title, tone, closing.Message, lines);
+        return new ChatMessage(ChatKind.Conclusion, title, tone, closing.Message, lines, toSupport ? SupportNote(report, title) : null);
+    }
+
+    /// <summary>
+    /// O número que o usuário leva ao suporte: os 8 primeiros caracteres do identificador do relatório. É o mesmo
+    /// trecho que o suporte encontra no painel. Sem identificador (execução que nem chegou a criar o relatório), não há protocolo.
+    /// </summary>
+    public static string? Protocol(DiagnosticReport report) =>
+        report.ReportId is { } id ? id.ToString("N")[..8].ToUpperInvariant() : null;
+
+    private static IEnumerable<string> ProtocolLine(DiagnosticReport report) =>
+        Protocol(report) is { } protocol ? [$"Protocolo: {protocol}"] : [];
+
+    /// <summary>
+    /// O resumo que o usuário copia e cola num chamado ou mensagem. Só o que já aparece no relatório e nada pessoal:
+    /// sem usuário do Windows, sem nome do computador. A data sai no horário da máquina.
+    /// </summary>
+    public static string SupportNote(DiagnosticReport report, string result)
+    {
+        var lines = new List<string> { "Atendimento Automaxion" };
+        if (Protocol(report) is { } protocol) lines.Add($"Protocolo: {protocol}");
+        lines.Add($"Data: {report.StartedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}");
+        lines.Add($"Resultado: {result}");
+        if (report.Closing is { } closing) lines.Add($"Conclusão: {closing.Message}");
+        if (report.Findings.FirstOrDefault(f => f.Title != "Consequência") is { } finding) lines.Add($"Problema encontrado: {finding.Title}");
+        foreach (var action in report.Actions)
+            lines.Add($"Tentado: {action.DisplayName} ({action.Summary})");
+        return string.Join(Environment.NewLine, lines);
     }
 }

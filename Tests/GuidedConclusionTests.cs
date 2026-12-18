@@ -79,4 +79,74 @@ public class GuidedConclusionTests
         Assert.Equal("A verificação não terminou", message.Text);
         Assert.Equal(ChatTone.Error, message.Tone);
     }
+
+    private static readonly Guid Id = Guid.Parse("a1b2c3d4-0000-0000-0000-000000000000");
+
+    [Fact]
+    public void Protocolo_sao_os_oito_primeiros_caracteres_do_relatorio_em_maiusculas()
+    {
+        Assert.Equal("A1B2C3D4", ReportToChat.Protocol(Report(null) with { ReportId = Id }));
+        Assert.Null(ReportToChat.Protocol(Report(null)));
+    }
+
+    [Theory]
+    [InlineData(FlowResult.NotResolved)]
+    [InlineData(FlowResult.Inconclusive)]
+    public void Quem_vai_ao_suporte_recebe_o_protocolo_e_o_resumo_para_copiar(FlowResult result)
+    {
+        var message = ReportToChat.GuidedConclusion(Report(new FlowClosing(result, ClosingBasis.None, "x")) with { ReportId = Id });
+
+        Assert.Contains("Protocolo: A1B2C3D4", message.Lines!);
+        Assert.Contains("Protocolo: A1B2C3D4", message.CopyText);
+        Assert.Contains("Problema encontrado: Causa provável: fila pausada", message.CopyText);
+    }
+
+    [Theory]
+    [InlineData(FlowResult.Resolved)]
+    [InlineData(FlowResult.Cancelled)]
+    public void Quem_nao_vai_ao_suporte_nao_ganha_botao_de_copiar(FlowResult result)
+    {
+        var message = ReportToChat.GuidedConclusion(Report(new FlowClosing(result, ClosingBasis.None, "x")) with { ReportId = Id });
+
+        Assert.Null(message.CopyText);
+        Assert.DoesNotContain(message.Lines!, l => l.StartsWith("Protocolo"));
+    }
+
+    [Fact]
+    public void Atendimento_abandonado_tambem_leva_protocolo_e_resumo()
+    {
+        var message = ReportToChat.GuidedConclusion(Report(new FlowClosing(FlowResult.Abandoned, ClosingBasis.None, "Sem resposta.")) with { ReportId = Id });
+
+        Assert.Contains("Protocolo: A1B2C3D4", message.Lines!);
+        Assert.Contains("Encerrado por falta de resposta", message.CopyText);
+    }
+
+    [Fact]
+    public void O_resumo_copiado_lista_o_que_foi_tentado_e_nao_traz_nome_de_maquina()
+    {
+        var action = new ActionRecord
+        {
+            ActionId = "printing.printer.resume", DisplayName = "Retomar a impressora", Level = ActionLevel.N1,
+            StartedAtUtc = DateTimeOffset.UtcNow, CompletedAtUtc = DateTimeOffset.UtcNow, Status = ActionStatus.NotResolved,
+            Confirmed = true, Summary = "não funcionou"
+        };
+        var report = Report(new FlowClosing(FlowResult.NotResolved, ClosingBasis.None, "x")) with
+        {
+            ReportId = Id, Actions = [action], Origin = new ReportOrigin("LOJA", "PC-DO-JOAO", "1.0.0", false)
+        };
+
+        var note = ReportToChat.SupportNote(report, "Ainda não está resolvido");
+
+        Assert.Contains("Tentado: Retomar a impressora (não funcionou)", note);
+        Assert.DoesNotContain("PC-DO-JOAO", note);
+    }
+
+    [Fact]
+    public void O_aviso_de_configuracao_explica_que_o_suporte_nao_recebera_o_relatorio()
+    {
+        var text = AutomationPlatform.Host.Desktop.MainWindow.ConfigWarningMessage("Endereço do servidor inválido: xyz");
+
+        Assert.Contains("Endereço do servidor inválido: xyz.", text);
+        Assert.Contains("o suporte não receberá o relatório", text);
+    }
 }

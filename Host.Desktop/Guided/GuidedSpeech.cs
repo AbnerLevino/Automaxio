@@ -64,6 +64,9 @@ public static class GuidedSpeech
     public const string Worked = "Sim";
     public const string StillBroken = "Não";
     public const string CannotTest = "Não consegui verificar";
+    public const string CopySummary = "Copiar resumo para o suporte";
+    public const string Copied = "Resumo copiado";
+    public const string CouldNotCopy = "Não consegui copiar";
 
     // Enquanto o relatório não for enviado a lugar nenhum, o texto não pode dizer que foi: só diz o que é verdade.
     public const string FeedbackTitle = "Como foi o atendimento?";
