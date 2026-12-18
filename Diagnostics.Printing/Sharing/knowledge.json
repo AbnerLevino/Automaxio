@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "notes": "SEMENTE, não verdade: nasceu dos comandos que o autor usou à mão em 2026-12 (Windows 11 e 10). Cada chave do registro e cada código de erro precisa ser confirmado no ensaio em duas máquinas antes de valer. 'implemented' = a automação executa o passo; false = só documentado (o técnico faz à mão). Risco: Low = não reduz proteção; Medium = reduz um pouco ou cria algo no computador; High = reduz uma proteção importante.",
+  "version": 2,
+  "notes": "SEMENTE, não verdade: nasceu dos comandos que o autor usou à mão em 2026-12 (Windows 11 e 10) e cada chave do registro, grupo do firewall e código de erro precisa ser confirmado no ensaio em duas máquinas antes de valer. implemented = a automação executa o passo; false = só documentado (o técnico faz à mão). Risco: Low = não reduz proteção; Medium = reduz um pouco ou cria algo no computador; High = reduz uma proteção importante (inclui abrir o computador em redes públicas).",
   "steps": {
     "printing.share.enable": {
       "name": "Compartilhar a impressora",
@@ -134,28 +134,6 @@
       "undo": "Set-NetConnectionProfile -NetworkCategory Public",
       "implemented": false
     },
-    "printing.share.firewall-sharing": {
-      "name": "Liberar o compartilhamento de arquivos e impressoras no firewall",
-      "side": "both",
-      "risk": "Medium",
-      "command": "Enable-NetFirewallRule -DisplayGroup \"Compartilhamento de Arquivo e Impressora\"",
-      "what": "Liga as regras do firewall do Windows que deixam o compartilhamento de arquivos e impressoras funcionar na rede privada.",
-      "why": "Com as regras desligadas a porta 445 não responde e a conexão não chega ao servidor (erros 0x00000035 e 0x00000040).",
-      "lowers": "As portas de compartilhamento ficam abertas para a rede local.",
-      "undo": "Disable-NetFirewallRule -DisplayGroup \"Compartilhamento de Arquivo e Impressora\"",
-      "implemented": false
-    },
-    "printing.share.discovery-services": {
-      "name": "Ligar os serviços de descoberta de rede",
-      "side": "both",
-      "risk": "Low",
-      "command": "Set-Service FDResPub -StartupType Automatic; Start-Service FDResPub, SSDPSRV, upnphost",
-      "what": "Liga os serviços que fazem o computador aparecer na rede e achar os outros pelo nome.",
-      "why": "Sem eles, o nome do servidor pode não resolver, mesmo com a rede funcionando (conectar pelo IP costuma funcionar).",
-      "lowers": "Nada de relevante: são serviços padrão do Windows.",
-      "undo": "Parar os serviços e voltar o tipo de inicialização.",
-      "implemented": false
-    },
     "printing.share.use-ip": {
       "name": "Conectar pelo IP em vez do nome",
       "side": "client",
@@ -199,14 +177,77 @@
       "lowers": "Contas de administrador local ganham poder total pela rede: facilita movimentação de um ataque entre computadores.",
       "undo": "Voltar o valor para 0 (ou apagar a chave).",
       "implemented": false
+    },
+    "printing.share.network-discovery-all": {
+      "name": "Ligar a descoberta de rede em todos os tipos de rede (inclui rede pública)",
+      "side": "both",
+      "risk": "High",
+      "command": "Enable-NetFirewallRule -DisplayGroup \"Descoberta de Rede\"; Set-Service FDResPub,SSDPSRV,upnphost,fdPHost -StartupType Automatic; Start-Service FDResPub,SSDPSRV,upnphost,fdPHost",
+      "what": "Liga a descoberta de rede (as regras do firewall do grupo Descoberta de Rede e os serviços que ela usa) nas redes privadas, públicas e de domínio, como em Configurações de compartilhamento avançadas.",
+      "why": "Sem ela o computador não aparece para os outros e o nome dele pode não resolver (erro 0x00000035, caminho de rede não encontrado).",
+      "lowers": "Em rede pública o computador passa a ser visível e a responder a outros: em um Wi-Fi aberto isso o expõe.",
+      "undo": "Botão Restaurar proteções (as regras e o tipo de inicialização dos serviços voltam ao que eram).",
+      "implemented": true
+    },
+    "printing.share.file-printer-sharing-all": {
+      "name": "Ligar o compartilhamento de arquivos e impressoras em todos os tipos de rede (inclui rede pública)",
+      "side": "both",
+      "risk": "High",
+      "command": "Enable-NetFirewallRule -DisplayGroup \"Compartilhamento de Arquivo e Impressora\"; Set-Service LanmanServer -StartupType Automatic; Start-Service LanmanServer",
+      "what": "Liga as regras do firewall do compartilhamento de arquivos e impressoras nas redes privadas, públicas e de domínio, e garante que o serviço Servidor esteja ligado.",
+      "why": "Sem essas regras a porta 445 não responde e a conexão não chega ao servidor (erros 0x00000035 e 0x00000040).",
+      "lowers": "As portas de compartilhamento (SMB) ficam abertas em todas as redes, inclusive as públicas.",
+      "undo": "Botão Restaurar proteções (as regras e o serviço voltam ao que eram).",
+      "implemented": true
+    },
+    "printing.share.password-protection-off": {
+      "name": "Desligar a proteção por senha do compartilhamento",
+      "side": "server",
+      "risk": "High",
+      "command": "reg add \"HKLMSYSTEMCurrentControlSetControlLsa\" /v forceguest /t REG_DWORD /d 1 /f   (equivale a Desativar compartilhamento protegido por senha, nas Configurações de compartilhamento avançadas)",
+      "what": "Faz o acesso pela rede a este computador ser feito como Convidado, sem pedir usuário e senha.",
+      "why": "É a opção que o técnico desliga à mão para o outro computador conectar sem credencial.",
+      "lowers": "Qualquer computador da rede passa a acessar o que está compartilhado aqui sem senha.",
+      "undo": "Botão Restaurar proteções (o valor anterior volta).",
+      "implemented": true
     }
   },
   "rules": [
-    { "error": "0x0000011B", "steps": ["printing.share.rpc-privacy-off", "printing.spooler.restart"] },
-    { "error": "0x00000709", "steps": ["printing.share.rpc-privacy-off", "printing.share.rpc-named-pipe", "printing.spooler.restart"] },
-    { "error": "0x00000BCB", "steps": ["printing.share.point-and-print-off", "printing.spooler.restart"] },
-    { "error": "0x0000052E", "steps": ["printing.share.credential-save"] },
-    { "error": "0x00000005", "steps": ["printing.share.credential-save", "printing.share.insecure-guest-on"] }
+    {
+      "error": "0x0000011B",
+      "steps": [
+        "printing.share.rpc-privacy-off",
+        "printing.spooler.restart"
+      ]
+    },
+    {
+      "error": "0x00000709",
+      "steps": [
+        "printing.share.rpc-privacy-off",
+        "printing.share.rpc-named-pipe",
+        "printing.spooler.restart"
+      ]
+    },
+    {
+      "error": "0x00000BCB",
+      "steps": [
+        "printing.share.point-and-print-off",
+        "printing.spooler.restart"
+      ]
+    },
+    {
+      "error": "0x0000052E",
+      "steps": [
+        "printing.share.credential-save"
+      ]
+    },
+    {
+      "error": "0x00000005",
+      "steps": [
+        "printing.share.credential-save",
+        "printing.share.insecure-guest-on"
+      ]
+    }
   ],
   "clientPackage": [
     "printing.share.insecure-guest-on",
@@ -219,9 +260,9 @@
   ],
   "serverPackage": [
     "printing.share.guest-account-on",
-    "printing.share.support-account",
-    "printing.share.rpc-privacy-off",
-    "printing.share.rpc-protocols",
+    "printing.share.network-discovery-all",
+    "printing.share.file-printer-sharing-all",
+    "printing.share.password-protection-off",
     "printing.spooler.restart"
   ],
   "errors": [
@@ -229,72 +270,131 @@
       "code": "0x0000011B",
       "name": "Credenciais insuficientes (RPC)",
       "meaning": "\"As credenciais fornecidas são insuficientes para acessar esta impressora\" ou \"Operação falhou com erro 0x0000011b\".",
-      "causes": ["Reforço de segurança do RPC de impressão (atualizações de 2021/2022) ligado em um lado e desligado no outro."],
-      "fixes": ["printing.share.rpc-privacy-off", "printing.spooler.restart"],
+      "causes": [
+        "Reforço de segurança do RPC de impressão (atualizações de 2021/2022) ligado em um lado e desligado no outro."
+      ],
+      "fixes": [
+        "printing.share.rpc-privacy-off",
+        "printing.spooler.restart"
+      ],
       "confidence": "seed"
     },
     {
       "code": "0x00000709",
       "name": "Não foi possível concluir a operação",
       "meaning": "\"Não foi possível concluir a operação (erro 0x00000709)\" ao conectar ou ao definir a impressora padrão.",
-      "causes": ["Protocolo RPC que o cliente usa não é o que o servidor aceita.", "Chaves de impressão de atualizações recentes."],
-      "fixes": ["printing.share.rpc-privacy-off", "printing.share.rpc-named-pipe", "printing.spooler.restart"],
+      "causes": [
+        "Protocolo RPC que o cliente usa não é o que o servidor aceita.",
+        "Chaves de impressão de atualizações recentes."
+      ],
+      "fixes": [
+        "printing.share.rpc-privacy-off",
+        "printing.share.rpc-named-pipe",
+        "printing.spooler.restart"
+      ],
       "confidence": "seed"
     },
     {
       "code": "0x00000BCB",
       "name": "Driver não instalado / Point and Print restrito",
       "meaning": "\"O driver de impressora especificado não está instalado no computador\" ou \"Windows não pode se conectar à impressora\" (0x00000bcb).",
-      "causes": ["Só o administrador pode instalar driver vindo da rede (PrintNightmare) e o usuário não é administrador.", "O driver do servidor não existe para a arquitetura do cliente (x86 e x64)."],
-      "fixes": ["printing.share.driver-manual", "printing.share.point-and-print-off", "printing.spooler.restart"],
+      "causes": [
+        "Só o administrador pode instalar driver vindo da rede (PrintNightmare) e o usuário não é administrador.",
+        "O driver do servidor não existe para a arquitetura do cliente (x86 e x64)."
+      ],
+      "fixes": [
+        "printing.share.driver-manual",
+        "printing.share.point-and-print-off",
+        "printing.spooler.restart"
+      ],
       "confidence": "seed"
     },
     {
       "code": "0x0000052E",
       "name": "Usuário ou senha inválidos",
       "meaning": "\"Falha de logon: nome de usuário desconhecido ou senha incorreta\" (1326).",
-      "causes": ["A conta não existe no servidor ou a senha está errada.", "Conta Microsoft com PIN, que não autentica pela rede."],
-      "fixes": ["printing.share.support-account", "printing.share.credential-save", "printing.share.clear-connections"],
+      "causes": [
+        "A conta não existe no servidor ou a senha está errada.",
+        "Conta Microsoft com PIN, que não autentica pela rede."
+      ],
+      "fixes": [
+        "printing.share.support-account",
+        "printing.share.credential-save",
+        "printing.share.clear-connections"
+      ],
       "confidence": "seed"
     },
     {
       "code": "0x00000005",
       "name": "Acesso negado",
       "meaning": "\"Acesso negado\" ao listar ou conectar à impressora.",
-      "causes": ["Convidado desativado no servidor.", "Acesso sem senha bloqueado no cliente.", "Conta sem permissão de imprimir."],
-      "fixes": ["printing.share.guest-account-on", "printing.share.insecure-guest-on", "printing.share.credential-save"],
+      "causes": [
+        "Convidado desativado no servidor.",
+        "Acesso sem senha bloqueado no cliente.",
+        "Conta sem permissão de imprimir."
+      ],
+      "fixes": [
+        "printing.share.guest-account-on",
+        "printing.share.insecure-guest-on",
+        "printing.share.credential-save"
+      ],
       "confidence": "seed"
     },
     {
       "code": "0x00000035",
       "name": "Caminho de rede não encontrado",
       "meaning": "\"O caminho de rede não foi encontrado\" (53, ou 0x80070035).",
-      "causes": ["Nome do servidor não resolve.", "Rede marcada como pública.", "Firewall bloqueando a porta 445.", "Servidor desligado ou em outra rede."],
-      "fixes": ["printing.share.use-ip", "printing.share.network-private", "printing.share.firewall-sharing", "printing.share.discovery-services"],
+      "causes": [
+        "Nome do servidor não resolve.",
+        "Rede marcada como pública.",
+        "Firewall bloqueando a porta 445.",
+        "Servidor desligado ou em outra rede."
+      ],
+      "fixes": [
+        "printing.share.use-ip",
+        "printing.share.network-private",
+        "printing.share.file-printer-sharing-all",
+        "printing.share.network-discovery-all"
+      ],
       "confidence": "seed"
     },
     {
       "code": "0x00000040",
       "name": "O nome de rede especificado não está mais disponível",
       "meaning": "A conexão caiu ou foi recusada no meio.",
-      "causes": ["Firewall ou assinatura SMB incompatível.", "Servidor reiniciou o serviço de compartilhamento."],
-      "fixes": ["printing.share.firewall-sharing", "printing.share.smb-signing-off", "printing.share.use-ip"],
+      "causes": [
+        "Firewall ou assinatura SMB incompatível.",
+        "Servidor reiniciou o serviço de compartilhamento."
+      ],
+      "fixes": [
+        "printing.share.file-printer-sharing-all",
+        "printing.share.smb-signing-off",
+        "printing.share.use-ip"
+      ],
       "confidence": "seed"
     },
     {
       "code": "0x00000043",
       "name": "Nome de rede não encontrado",
       "meaning": "O servidor existe, mas não há compartilhamento com esse nome.",
-      "causes": ["A impressora não está compartilhada ou o nome do compartilhamento está errado."],
-      "fixes": ["printing.share.enable"],
+      "causes": [
+        "A impressora não está compartilhada ou o nome do compartilhamento está errado."
+      ],
+      "fixes": [
+        "printing.share.enable"
+      ],
       "confidence": "seed"
     },
     {
       "code": "0x000004C3",
       "name": "Várias conexões com o mesmo servidor",
       "meaning": "\"Não são permitidas várias conexões com um servidor ou recurso compartilhado pelo mesmo usuário usando mais de um nome de usuário\" (1219).",
-      "causes": ["Já existe uma conexão com o servidor, aberta com outra conta."],
-      "fixes": ["printing.share.clear-connections"],
+      "causes": [
+        "Já existe uma conexão com o servidor, aberta com outra conta."
+      ],
+      "fixes": [
+        "printing.share.clear-connections"
+      ],
       "confidence": "seed"
     }
   ]

@@ -27,6 +27,17 @@ public interface ISharingSystem
     void DeleteCredential(string target);
 
     Task<bool> RestartSpoolerAsync(CancellationToken cancellationToken);
+
+    /// <summary>Em quais tipos de rede um grupo de regras do firewall está ligado: soma de 1 (domínio), 2 (privada) e 4 (pública).</summary>
+    int GetFirewallGroupProfiles(string group);
+    void SetFirewallGroupProfiles(string group, int enabledProfiles);
+
+    /// <summary>Tipo de inicialização de um serviço: 2 = automático, 3 = manual, 4 = desativado; null = o Windows não o encontrou.</summary>
+    int? GetServiceStartMode(string service);
+    void SetServiceStartMode(string service, int mode);
+
+    /// <summary>Liga o serviço (se já estiver rodando, não faz nada).</summary>
+    void StartService(string service);
 }
 
 /// <summary>Uma mudança que a automação fez e que dá para desfazer: o valor de antes fica guardado.</summary>
@@ -71,6 +82,23 @@ public sealed class SharingStepRunner(
     private const string PrintKey = @"HKLM\SYSTEM\CurrentControlSet\Control\Print";
     private const string RpcPolicyKey = @"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Printers\RPC";
     private const string PointAndPrintKey = @"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Printers\PointAndPrint";
+    private const string LsaKey = @"HKLM\SYSTEM\CurrentControlSet\Control\Lsa";
+
+    /// <summary>Os grupos de regras do firewall pelo identificador do Windows (não muda com o idioma): Descoberta de Rede e Compartilhamento de Arquivo e Impressora.</summary>
+    public const string NetworkDiscoveryGroup = "@FirewallAPI.dll,-32752";
+    public const string FileAndPrinterSharingGroup = "@FirewallAPI.dll,-28502";
+
+    /// <summary>Domínio (1) + privada (2) + pública (4): "em todos os tipos de rede".</summary>
+    public const int AllProfiles = 7;
+    private const int Automatic = 2;
+
+    private static readonly string[] DiscoveryServices = ["FDResPub", "SSDPSRV", "upnphost", "fdPHost"];
+    private static readonly string[] SharingServices = ["LanmanServer"];
+
+    public static bool IsKnownFirewallGroup(string? group) => group is NetworkDiscoveryGroup or FileAndPrinterSharingGroup;
+
+    public static bool IsKnownService(string? service) =>
+        DiscoveryServices.Concat(SharingServices).Contains(service, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Os passos que são "gravar um número no registro". Confirmar cada chave no ensaio real é pendência do desenho.</summary>
     private static readonly Dictionary<string, (string Key, string Name, int Value)> RegistrySteps = new(StringComparer.Ordinal)
@@ -80,7 +108,9 @@ public sealed class SharingStepRunner(
         ["printing.share.rpc-privacy-off"] = (PrintKey, "RpcAuthnLevelPrivacyEnabled", 0),
         ["printing.share.rpc-named-pipe"] = (RpcPolicyKey, "RpcUseNamedPipeProtocol", 1),
         ["printing.share.rpc-protocols"] = (RpcPolicyKey, "RpcProtocols", 7),
-        ["printing.share.point-and-print-off"] = (PointAndPrintKey, "RestrictDriverInstallationToAdministrators", 0)
+        ["printing.share.point-and-print-off"] = (PointAndPrintKey, "RestrictDriverInstallationToAdministrators", 0),
+        // Equivale a "Desativar compartilhamento protegido por senha": o acesso pela rede passa a ser como Convidado. A confirmar no ensaio real.
+        ["printing.share.password-protection-off"] = (LsaKey, "forceguest", 1)
     };
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -106,10 +136,12 @@ public sealed class SharingStepRunner(
                 "printing.share.guest-account-on" => EnableGuest(stepId),
                 "printing.share.support-account" => CreateSupportAccount(stepId),
                 "printing.share.credential-save" => await SaveCredentialAsync(stepId, cancellationToken),
+                "printing.share.network-discovery-all" => EnableFirewallGroup(stepId, NetworkDiscoveryGroup, DiscoveryServices),
+                "printing.share.file-printer-sharing-all" => EnableFirewallGroup(stepId, FileAndPrinterSharingGroup, SharingServices),
                 _ => new StepResult(false, "esse passo não tem executor.")
             };
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or InvalidOperationException or System.Runtime.InteropServices.ExternalException)
         {
             return new StepResult(false, $"o Windows não permitiu: {ex.Message}");
         }
@@ -165,6 +197,35 @@ public sealed class SharingStepRunner(
         return new StepResult(true, "credencial guardada no Windows.");
     }
 
+    /// <summary>
+    /// Liga um grupo de regras do firewall em TODOS os tipos de rede e garante que os serviços dele estejam automáticos e ligados.
+    /// O estado de antes (por tipo de rede) vai para o diário; no fim, LÊ de novo e só diz que aplicou se as três redes ficaram ligadas.
+    /// </summary>
+    private StepResult EnableFirewallGroup(string stepId, string group, string[] services)
+    {
+        foreach (var service in services)
+        {
+            if (system.GetServiceStartMode(service) is not { } mode) continue;   // um serviço que este Windows não tem não impede o resto
+            if (mode != Automatic)
+            {
+                journal.Add(new JournalEntry(stepId, "service", null, service, mode, null, _clock.GetUtcNow()));
+                system.SetServiceStartMode(service, Automatic);
+            }
+            system.StartService(service);
+        }
+
+        var before = system.GetFirewallGroupProfiles(group);
+        if (before != AllProfiles)
+        {
+            journal.Add(new JournalEntry(stepId, "firewall", null, group, before, null, _clock.GetUtcNow()));
+            system.SetFirewallGroupProfiles(group, AllProfiles);
+        }
+
+        return system.GetFirewallGroupProfiles(group) == AllProfiles
+            ? new StepResult(true, before == AllProfiles ? "já estava ligado em todos os tipos de rede." : "ligado em todos os tipos de rede e conferido.")
+            : new StepResult(false, "configurei, mas ao ler de novo o firewall não mostra o grupo ligado nas três redes.");
+    }
+
     private async Task<StepResult> RestartSpoolerAsync() =>
         await system.RestartSpoolerAsync(CancellationToken.None)
             ? new StepResult(true, "serviço de impressão reiniciado.")
@@ -199,10 +260,12 @@ public static class SharingRestorer
                     case "guest": system.SetGuestEnabled(entry.Previous == 1); break;
                     case "user": if (system.UserExists(entry.Name!)) system.DeleteUser(entry.Name!); break;
                     case "credential": system.DeleteCredential(entry.Target!); break;
+                    case "firewall": system.SetFirewallGroupProfiles(entry.Name!, entry.Previous ?? 0); break;
+                    case "service": system.SetServiceStartMode(entry.Name!, entry.Previous ?? 3); break;
                 }
                 restored++;
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or InvalidOperationException or System.Runtime.InteropServices.ExternalException)
             {
                 kept.Add(entry);
                 failures.Add($"{Name(table, entry.StepId)}: {ex.Message}");
@@ -220,6 +283,8 @@ public static class SharingRestorer
         "guest" => true,
         "user" => string.Equals(entry.Name, SharingStepRunner.SupportAccountName, StringComparison.OrdinalIgnoreCase),
         "credential" => !string.IsNullOrWhiteSpace(entry.Target),
+        "firewall" => SharingStepRunner.IsKnownFirewallGroup(entry.Name) && entry.Previous is >= 0 and <= SharingStepRunner.AllProfiles,
+        "service" => SharingStepRunner.IsKnownService(entry.Name) && entry.Previous is 2 or 3 or 4,
         _ => false
     };
 

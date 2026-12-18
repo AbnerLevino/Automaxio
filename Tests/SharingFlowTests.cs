@@ -195,6 +195,8 @@ public class GuidedConnectFlowTests
 public class GuidedShareServerFlowTests
 {
     private const string Printer = "HP LaserJet (demo)";
+    private const string Use = "use";
+    private const string Other = "other";
 
     private sealed record Parts(GuidedShareServerFlow Flow, InMemorySharingSystem System, InMemoryUndoJournal Journal, CollectedEvents Log);
 
@@ -205,15 +207,19 @@ public class GuidedShareServerFlowTests
         var table = KnowledgeTable.Default;
         var demo = DemoPrintingProvider.Create("tudo-ok")!;
         var flow = new GuidedShareServerFlow(
-            demo, new DemoPrinterSharing(Printer, "Epson de Rede (demo)"), info ?? new FixedNetworkInfo(), table,
+            demo, new DemoPrinterSharing(Printer, "Epson de Rede (demo)", "Microsoft Print to PDF"), info ?? new FixedNetworkInfo(), table,
             new SharingStepRunner(system, journal, table), new RemediationPipeline(new InMemoryAuditLog()), user);
         return new Parts(flow, system, journal, new CollectedEvents());
     }
 
+    /// <summary>Escolhe a impressora, aceita o nome sugerido, confirma o compartilhamento e (por padrão) a liberação na rede.</summary>
+    private static FakeUserInteraction Happy(bool releaseNetwork = true) =>
+        new FakeUserInteraction().WillChoose(Printer, Use).WillConfirm(true, releaseNetwork);
+
     [Fact]
-    public async Task Compartilha_prepara_o_servidor_e_entrega_o_cartao_com_os_dados_para_o_outro_computador()
+    public async Task Compartilha_libera_a_rede_e_entrega_o_cartao_sem_usuario_nem_senha()
     {
-        var p = Build(new FakeUserInteraction().WillChoose(Printer).WillConfirm(true, true));
+        var p = Build(Happy());
 
         var report = await p.Flow.RunAsync(p.Log);
 
@@ -221,38 +227,83 @@ public class GuidedShareServerFlowTests
         Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
         Assert.Contains("HP-LaserJet-demo", FlowAssert.Closed(report).Message);
         Assert.Equal(1 + KnowledgeTable.Default.ServerPackage.Count, report.Actions.Count);   // compartilhar + o pacote do servidor
-        Assert.True(p.System.UserExists(SharingStepRunner.SupportAccountName));
+        Assert.False(p.System.UserExists(SharingStepRunner.SupportAccountName));               // sem conta nova: o acesso é sem senha
 
         var card = Assert.Single(p.Log.Events.OfType<InfoCard>());
         Assert.Contains(card.Lines, l => l.Contains(@"\\SERVIDOR-DEMO\HP-LaserJet-demo"));
         Assert.Contains(card.Lines, l => l.Contains("192.168.0.234"));
-        Assert.Contains(card.Lines, l => l.StartsWith("Senha: "));
+        Assert.DoesNotContain(card.Lines, l => l.StartsWith("Senha") || l.StartsWith("Usuário"));
         Assert.Equal(KnowledgeTable.Default.ServerPackage.Count, p.Log.Events.OfType<StepExplained>().Count());
     }
 
     [Fact]
-    public async Task O_relatorio_do_servidor_nao_guarda_ip_nem_senha()
+    public async Task A_liberacao_liga_rede_e_compartilhamento_em_todos_os_tipos_de_rede_e_desliga_so_a_protecao_por_senha()
     {
-        var p = Build(new FakeUserInteraction().WillChoose(Printer).WillConfirm(true, true));
+        var p = Build(Happy());
+
+        await p.Flow.RunAsync(p.Log);
+
+        Assert.Equal(SharingStepRunner.AllProfiles, p.System.GetFirewallGroupProfiles(SharingStepRunner.NetworkDiscoveryGroup));
+        Assert.Equal(SharingStepRunner.AllProfiles, p.System.GetFirewallGroupProfiles(SharingStepRunner.FileAndPrinterSharingGroup));
+        Assert.Equal(1, p.System.GetDword(@"HKLM\SYSTEM\CurrentControlSet\Control\Lsa", "forceguest"));   // proteção por senha desligada
+        Assert.True(p.System.IsGuestEnabled());
+        Assert.Contains("FDResPub", p.System.StartedServices);
+        Assert.Contains("LanmanServer", p.System.StartedServices);
+        // E nada além disso: nem RPC, nem conta, nem assinatura SMB.
+        Assert.Null(p.System.GetDword(@"HKLM\SYSTEM\CurrentControlSet\Control\Print", "RpcAuthnLevelPrivacyEnabled"));
+        Assert.DoesNotContain(p.Journal.Entries, e => e.Kind == "user");
+    }
+
+    [Fact]
+    public async Task O_que_o_servidor_liberou_e_restaurado_pelo_diario()
+    {
+        var p = Build(Happy());
+        await p.Flow.RunAsync(p.Log);
+
+        var result = await SharingRestorer.RestoreAsync(p.Journal, p.System, KnowledgeTable.Default, default);
+
+        Assert.Empty(result.Failures);
+        Assert.Equal(0, p.System.GetFirewallGroupProfiles(SharingStepRunner.NetworkDiscoveryGroup));
+        Assert.Equal(0, p.System.GetFirewallGroupProfiles(SharingStepRunner.FileAndPrinterSharingGroup));
+        Assert.Null(p.System.GetDword(@"HKLM\SYSTEM\CurrentControlSet\Control\Lsa", "forceguest"));
+        Assert.False(p.System.IsGuestEnabled());
+        Assert.Empty(p.Journal.Entries);
+    }
+
+    [Fact]
+    public async Task O_relatorio_do_servidor_nao_guarda_ip()
+    {
+        var p = Build(Happy());
 
         var report = await p.Flow.RunAsync(p.Log);
         var json = ReportSerializer.Serialize(report);
-        var password = p.Log.Events.OfType<InfoCard>().Single().Lines.Single(l => l.StartsWith("Senha: ")).Split(' ')[1];
 
-        Assert.DoesNotContain(password, json);
         Assert.DoesNotContain("192.168.0.234", json);
         Assert.Contains("SERVIDOR-DEMO", json);   // o nome do computador servidor entra, como combinado
     }
 
     [Fact]
+    public async Task Sem_aceitar_a_liberacao_so_compartilha_e_nao_muda_rede_nem_senha()
+    {
+        var p = Build(Happy(releaseNetwork: false));
+
+        var report = await p.Flow.RunAsync(p.Log);
+
+        Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
+        Assert.Single(report.Actions);
+        Assert.Empty(p.Journal.Entries);
+        Assert.Equal(0, p.System.GetFirewallGroupProfiles(SharingStepRunner.NetworkDiscoveryGroup));
+    }
+
+    [Fact]
     public async Task Sempre_mostra_a_lista_de_impressoras_com_as_virtuais_marcadas()
     {
-        var user = new FakeUserInteraction().WillChoose(Printer).WillConfirm(false);
+        var user = new FakeUserInteraction().WillChoose(Printer).WillChoose((string?)null);
         var p = Build(user);
 
         await p.Flow.RunAsync(p.Log);
 
-        var offered = Assert.Single(user.Offered);
+        var offered = user.Offered[0];
         Assert.Contains("HP LaserJet (demo)", offered);
         Assert.Contains("Epson de Rede (demo)", offered);
         Assert.Contains("Microsoft Print to PDF (virtual)", offered);   // a virtual aparece, marcada, e não só as físicas
@@ -276,28 +327,70 @@ public class GuidedShareServerFlowTests
     }
 
     [Fact]
-    public async Task Sem_aceitar_o_pacote_so_compartilha_e_nao_cria_conta()
+    public async Task Sugere_o_nome_e_a_pessoa_pode_digitar_outro()
     {
-        var p = Build(new FakeUserInteraction().WillChoose(Printer).WillConfirm(true, false));
+        var user = new FakeUserInteraction().WillChoose(Printer, Other).WillType("Etiquetas Caixa 1").WillConfirm(true, false);
+        var p = Build(user);
 
         var report = await p.Flow.RunAsync(p.Log);
 
-        Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
-        Assert.Single(report.Actions);
-        Assert.Empty(p.Journal.Entries);
-        Assert.DoesNotContain(p.Log.Events.OfType<InfoCard>().Single().Lines, l => l.StartsWith("Senha"));
+        Assert.Contains("HP-LaserJet-demo", user.Offered.Count == 2 ? user.Questions[1] : "");   // a pergunta mostrou o nome sugerido
+        Assert.Contains("Etiquetas Caixa 1", FlowAssert.Closed(report).Message);                 // e o nome digitado foi o usado
+        Assert.Contains(p.Log.Events.OfType<InfoCard>().Single().Lines, l => l.Contains(@"\\SERVIDOR-DEMO\Etiquetas Caixa 1"));
+    }
+
+    [Fact]
+    public async Task Nome_que_o_windows_nao_aceita_pede_de_novo_e_depois_de_tres_erros_fica_o_sugerido()
+    {
+        var user = new FakeUserInteraction().WillChoose(Printer, Other).WillType("a/b", "c:d", "e*f").WillConfirm(true, false);
+        var p = Build(user);
+
+        var report = await p.Flow.RunAsync(p.Log);
+
+        Assert.Equal(3, user.TextPrompts.Count);
+        Assert.Equal(3, p.Log.Events.OfType<Narration>().Count(n => n.Message.Contains("Esse nome não vale")));
+        Assert.Contains("HP-LaserJet-demo", FlowAssert.Closed(report).Message);
+    }
+
+    [Fact]
+    public async Task Cancelar_na_pergunta_do_nome_encerra_sem_alterar_nada()
+    {
+        var p = Build(new FakeUserInteraction().WillChoose(Printer, Other).WillType((string?)null));
+
+        var report = await p.Flow.RunAsync(p.Log);
+
+        Assert.Equal(FlowResult.Cancelled, FlowAssert.Closed(report).Result);
+        Assert.Empty(report.Actions);
     }
 
     [Fact]
     public async Task Recusar_o_compartilhamento_cancela_sem_alterar_nada()
     {
-        var p = Build(new FakeUserInteraction().WillChoose(Printer).WillConfirm(false));
+        var p = Build(new FakeUserInteraction().WillChoose(Printer, Use).WillConfirm(false));
 
         var report = await p.Flow.RunAsync(p.Log);
 
         Assert.Equal(FlowResult.Cancelled, FlowAssert.Closed(report).Result);
         Assert.Empty(p.Journal.Entries);
     }
+
+    [Theory]
+    [InlineData("Etiquetas Caixa 1", true)]
+    [InlineData("HP-LaserJet-demo", true)]
+    [InlineData("  Elgin i7  ", true)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    [InlineData("a/b", false)]
+    [InlineData("a\\b", false)]
+    [InlineData("Caixa:1", false)]
+    [InlineData("ponto.", false)]
+    [InlineData("nome=1", false)]
+    public void Nome_de_compartilhamento_e_validado(string text, bool valid) =>
+        Assert.Equal(valid, SharingAddress.TryShareName(text, out _));
+
+    [Fact]
+    public void Nome_de_compartilhamento_com_mais_de_80_caracteres_e_recusado() =>
+        Assert.False(SharingAddress.TryShareName(new string('a', 81), out _));
 }
 
 public class GuidedRestoreFlowTests

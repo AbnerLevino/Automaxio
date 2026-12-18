@@ -118,6 +118,66 @@ public sealed class WindowsSharingSystem : ISharingSystem
     public async Task<bool> RestartSpoolerAsync(CancellationToken cancellationToken) =>
         (await new WmiServiceControl().RestartAsync("Spooler", cancellationToken)).Succeeded;
 
+    // ---------- firewall (grupos de regras, por tipo de rede) ----------
+
+    private static readonly int[] ProfileBits = [1, 2, 4];   // domínio, privada, pública
+
+    public int GetFirewallGroupProfiles(string group)
+    {
+        try
+        {
+            dynamic policy = FirewallPolicy();
+            var mask = 0;
+            foreach (var bit in ProfileBits)
+                if ((bool)policy.IsRuleGroupEnabled(bit, group)) mask |= bit;
+            return mask;
+        }
+        catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException ex) { throw new InvalidOperationException($"o firewall do Windows não respondeu como esperado: {ex.Message}", ex); }
+    }
+
+    public void SetFirewallGroupProfiles(string group, int enabledProfiles)
+    {
+        try
+        {
+            dynamic policy = FirewallPolicy();
+            foreach (var bit in ProfileBits) policy.EnableRuleGroup(bit, group, (enabledProfiles & bit) != 0);
+        }
+        catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException ex) { throw new InvalidOperationException($"o firewall do Windows não respondeu como esperado: {ex.Message}", ex); }
+    }
+
+    private static object FirewallPolicy() =>
+        Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2") ?? throw new InvalidOperationException("o firewall do Windows não está disponível."))!;
+
+    // ---------- serviços (só os que o catálogo conhece: nomes fixos no código) ----------
+
+    public int? GetServiceStartMode(string service)
+    {
+        using var found = FindService(service);
+        return (found?["StartMode"] as string) switch { "Auto" => 2, "Manual" => 3, "Disabled" => 4, _ => null };
+    }
+
+    public void SetServiceStartMode(string service, int mode)
+    {
+        using var found = FindService(service) ?? throw new InvalidOperationException($"o Windows não encontrou o serviço {service}.");
+        var code = Convert.ToUInt32(found.InvokeMethod("ChangeStartMode", [mode switch { 2 => "Automatic", 4 => "Disabled", _ => "Manual" }]), System.Globalization.CultureInfo.InvariantCulture);
+        if (code != 0) throw new InvalidOperationException($"o Windows respondeu com o código {code} ao mudar o serviço {service}.");
+    }
+
+    public void StartService(string service)
+    {
+        using var found = FindService(service) ?? throw new InvalidOperationException($"o Windows não encontrou o serviço {service}.");
+        if (found["State"] as string == "Running") return;
+        var code = Convert.ToUInt32(found.InvokeMethod("StartService", null), System.Globalization.CultureInfo.InvariantCulture);
+        if (code is not (0 or 10)) throw new InvalidOperationException($"o Windows respondeu com o código {code} ao ligar o serviço {service}.");   // 10 = já estava rodando
+    }
+
+    private static ManagementObject? FindService(string name)
+    {
+        using var searcher = new ManagementObjectSearcher($"SELECT * FROM Win32_Service WHERE Name = '{name.Replace("'", "''")}'");
+        foreach (ManagementObject service in searcher.Get()) return service;
+        return null;
+    }
+
     // ---------- chamadas do Windows ----------
 
     private const int UserPrivUser = 1;

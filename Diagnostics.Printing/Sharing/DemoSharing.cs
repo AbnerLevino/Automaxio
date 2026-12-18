@@ -70,6 +70,36 @@ public sealed class InMemorySharingSystem : ISharingSystem
         _credentials.Remove(target);
     }
 
+    private readonly Dictionary<string, int> _firewall = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _services = new(StringComparer.OrdinalIgnoreCase)
+        { ["FDResPub"] = 3, ["SSDPSRV"] = 4, ["upnphost"] = 3, ["fdPHost"] = 3, ["LanmanServer"] = 2 };
+    private readonly HashSet<string> _started = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Os serviços que foram ligados (StartService) neste computador falso.</summary>
+    public IReadOnlyCollection<string> StartedServices => _started;
+
+    public int GetFirewallGroupProfiles(string group) => _firewall.GetValueOrDefault(group);
+
+    public void SetFirewallGroupProfiles(string group, int enabledProfiles)
+    {
+        Guard();
+        _firewall[group] = enabledProfiles;
+    }
+
+    public int? GetServiceStartMode(string service) => _services.TryGetValue(service, out var mode) ? mode : null;
+
+    public void SetServiceStartMode(string service, int mode)
+    {
+        Guard();
+        _services[service] = mode;
+    }
+
+    public void StartService(string service)
+    {
+        Guard();
+        _started.Add(service);
+    }
+
     public Task<bool> RestartSpoolerAsync(CancellationToken cancellationToken)
     {
         if (SpoolerRestartWorks) SpoolerRestarts++;

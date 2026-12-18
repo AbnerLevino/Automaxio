@@ -76,6 +76,18 @@ public static partial class SharingAddress
         return new SharingTarget(value, share, isIp);
     }
 
+    /// <summary>
+    /// O nome que a pessoa digitou para o compartilhamento, se o Windows o aceita: de 1 a 80 caracteres, sem
+    /// <c>\ / : * ? " &lt; &gt; | [ ] ; = , +</c>, sem caracteres de controle e sem terminar em espaço ou ponto.
+    /// </summary>
+    public static bool TryShareName(string? text, out string name)
+    {
+        name = (text ?? "").Trim();
+        return name.Length is >= 1 and <= 80
+            && !name.Any(c => char.IsControl(c) || @"\/:*?""<>|[];=,+".Contains(c))
+            && !name.EndsWith('.');
+    }
+
     /// <summary>Um nome de compartilhamento curto e seguro, a partir do nome da fila ("Elgin i7 (USB)" → "Elgin-i7-USB").</summary>
     public static string SuggestShareName(string printerName)
     {

@@ -1,6 +1,6 @@
 # Catálogo do compartilhamento de impressora
 
-> **Gerado** a partir de `Diagnostics.Printing/Sharing/knowledge.json` (versão **1**). Não edite à mão: mude o JSON e rode
+> **Gerado** a partir de `Diagnostics.Printing/Sharing/knowledge.json` (versão **2**). Não edite à mão: mude o JSON e rode
 > `AUTOMAXION_UPDATE_DOCS=1 dotnet test Tests --filter CatalogDocTests` para regerar. Um teste confere que este arquivo está em dia.
 
 **É semente, não verdade.** Nasceu dos comandos usados à mão (Windows 11 e 10) e cada chave e cada código precisa ser confirmado no ensaio em duas máquinas.
@@ -30,12 +30,13 @@ O banco guarda, de cada comando, **o comando, a descrição e o risco**; e de ca
 | [`printing.share.credential-save`](#printingsharecredential-save) Guardar a credencial do servidor no Windows | cliente | baixo | sim |
 | [`printing.spooler.restart`](#printingspoolerrestart) Reiniciar o serviço de impressão | ambos | baixo | sim |
 | [`printing.share.network-private`](#printingsharenetwork-private) Marcar a rede como privada | ambos | médio | não (só documentado) |
-| [`printing.share.firewall-sharing`](#printingsharefirewall-sharing) Liberar o compartilhamento de arquivos e impressoras no firewall | ambos | médio | não (só documentado) |
-| [`printing.share.discovery-services`](#printingsharediscovery-services) Ligar os serviços de descoberta de rede | ambos | baixo | não (só documentado) |
 | [`printing.share.use-ip`](#printingshareuse-ip) Conectar pelo IP em vez do nome | cliente | baixo | não (só documentado) |
 | [`printing.share.clear-connections`](#printingshareclear-connections) Apagar conexões antigas com o servidor | cliente | baixo | não (só documentado) |
 | [`printing.share.driver-manual`](#printingsharedriver-manual) Instalar o driver da impressora à mão no cliente | cliente | baixo | não (só documentado) |
 | [`printing.share.local-token-filter`](#printingsharelocal-token-filter) Liberar administrador local pela rede | servidor | alto | não (só documentado) |
+| [`printing.share.network-discovery-all`](#printingsharenetwork-discovery-all) Ligar a descoberta de rede em todos os tipos de rede (inclui rede pública) | ambos | alto | sim |
+| [`printing.share.file-printer-sharing-all`](#printingsharefile-printer-sharing-all) Ligar o compartilhamento de arquivos e impressoras em todos os tipos de rede (inclui rede pública) | ambos | alto | sim |
+| [`printing.share.password-protection-off`](#printingsharepassword-protection-off) Desligar a proteção por senha do compartilhamento | servidor | alto | sim |
 
 ## Como a automação decide
 
@@ -60,9 +61,9 @@ Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente*
 **Pacote do servidor** (aplicado uma vez, com uma confirmação listando tudo, na janela do computador que tem a impressora):
 
 1. `printing.share.guest-account-on`
-1. `printing.share.support-account`
-1. `printing.share.rpc-privacy-off`
-1. `printing.share.rpc-protocols`
+1. `printing.share.network-discovery-all`
+1. `printing.share.file-printer-sharing-all`
+1. `printing.share.password-protection-off`
 1. `printing.spooler.restart`
 
 ## Comandos
@@ -223,32 +224,6 @@ Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente*
 - **O que reduz:** O computador passa a ser visível para os outros da rede local.
 - **Como desfazer:** Set-NetConnectionProfile -NetworkCategory Public
 
-### `printing.share.firewall-sharing`
-
-**Liberar o compartilhamento de arquivos e impressoras no firewall**
-
-- **Lado:** os dois
-- **Risco:** médio
-- **A automação executa:** não, só documentado (o técnico faz à mão)
-- **Comando equivalente:** `Enable-NetFirewallRule -DisplayGroup "Compartilhamento de Arquivo e Impressora"`
-- **O que faz:** Liga as regras do firewall do Windows que deixam o compartilhamento de arquivos e impressoras funcionar na rede privada.
-- **Por que:** Com as regras desligadas a porta 445 não responde e a conexão não chega ao servidor (erros 0x00000035 e 0x00000040).
-- **O que reduz:** As portas de compartilhamento ficam abertas para a rede local.
-- **Como desfazer:** Disable-NetFirewallRule -DisplayGroup "Compartilhamento de Arquivo e Impressora"
-
-### `printing.share.discovery-services`
-
-**Ligar os serviços de descoberta de rede**
-
-- **Lado:** os dois
-- **Risco:** baixo
-- **A automação executa:** não, só documentado (o técnico faz à mão)
-- **Comando equivalente:** `Set-Service FDResPub -StartupType Automatic; Start-Service FDResPub, SSDPSRV, upnphost`
-- **O que faz:** Liga os serviços que fazem o computador aparecer na rede e achar os outros pelo nome.
-- **Por que:** Sem eles, o nome do servidor pode não resolver, mesmo com a rede funcionando (conectar pelo IP costuma funcionar).
-- **O que reduz:** Nada de relevante: são serviços padrão do Windows.
-- **Como desfazer:** Parar os serviços e voltar o tipo de inicialização.
-
 ### `printing.share.use-ip`
 
 **Conectar pelo IP em vez do nome**
@@ -300,6 +275,45 @@ Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente*
 - **Por que:** Só é necessário se a conta usada para conectar for administrador local. Com a conta comum que o programa cria, não é preciso.
 - **O que reduz:** Contas de administrador local ganham poder total pela rede: facilita movimentação de um ataque entre computadores.
 - **Como desfazer:** Voltar o valor para 0 (ou apagar a chave).
+
+### `printing.share.network-discovery-all`
+
+**Ligar a descoberta de rede em todos os tipos de rede (inclui rede pública)**
+
+- **Lado:** os dois
+- **Risco:** alto
+- **A automação executa:** sim
+- **Comando equivalente:** `Enable-NetFirewallRule -DisplayGroup "Descoberta de Rede"; Set-Service FDResPub,SSDPSRV,upnphost,fdPHost -StartupType Automatic; Start-Service FDResPub,SSDPSRV,upnphost,fdPHost`
+- **O que faz:** Liga a descoberta de rede (as regras do firewall do grupo Descoberta de Rede e os serviços que ela usa) nas redes privadas, públicas e de domínio, como em Configurações de compartilhamento avançadas.
+- **Por que:** Sem ela o computador não aparece para os outros e o nome dele pode não resolver (erro 0x00000035, caminho de rede não encontrado).
+- **O que reduz:** Em rede pública o computador passa a ser visível e a responder a outros: em um Wi-Fi aberto isso o expõe.
+- **Como desfazer:** Botão Restaurar proteções (as regras e o tipo de inicialização dos serviços voltam ao que eram).
+
+### `printing.share.file-printer-sharing-all`
+
+**Ligar o compartilhamento de arquivos e impressoras em todos os tipos de rede (inclui rede pública)**
+
+- **Lado:** os dois
+- **Risco:** alto
+- **A automação executa:** sim
+- **Comando equivalente:** `Enable-NetFirewallRule -DisplayGroup "Compartilhamento de Arquivo e Impressora"; Set-Service LanmanServer -StartupType Automatic; Start-Service LanmanServer`
+- **O que faz:** Liga as regras do firewall do compartilhamento de arquivos e impressoras nas redes privadas, públicas e de domínio, e garante que o serviço Servidor esteja ligado.
+- **Por que:** Sem essas regras a porta 445 não responde e a conexão não chega ao servidor (erros 0x00000035 e 0x00000040).
+- **O que reduz:** As portas de compartilhamento (SMB) ficam abertas em todas as redes, inclusive as públicas.
+- **Como desfazer:** Botão Restaurar proteções (as regras e o serviço voltam ao que eram).
+
+### `printing.share.password-protection-off`
+
+**Desligar a proteção por senha do compartilhamento**
+
+- **Lado:** servidor (o computador que tem a impressora)
+- **Risco:** alto
+- **A automação executa:** sim
+- **Comando equivalente:** `reg add "HKLMSYSTEMCurrentControlSetControlLsa" /v forceguest /t REG_DWORD /d 1 /f   (equivale a Desativar compartilhamento protegido por senha, nas Configurações de compartilhamento avançadas)`
+- **O que faz:** Faz o acesso pela rede a este computador ser feito como Convidado, sem pedir usuário e senha.
+- **Por que:** É a opção que o técnico desliga à mão para o outro computador conectar sem credencial.
+- **O que reduz:** Qualquer computador da rede passa a acessar o que está compartilhado aqui sem senha.
+- **Como desfazer:** Botão Restaurar proteções (o valor anterior volta).
 
 ## Erros conhecidos e correções
 
@@ -373,8 +387,8 @@ Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente*
 - **Correções (independente do risco):**
   - [`printing.share.use-ip`](#printingshareuse-ip) Conectar pelo IP em vez do nome: risco **baixo**, só documentado. `\\192.168.0.10\<impressora>`
   - [`printing.share.network-private`](#printingsharenetwork-private) Marcar a rede como privada: risco **médio**, só documentado. `Set-NetConnectionProfile -NetworkCategory Private`
-  - [`printing.share.firewall-sharing`](#printingsharefirewall-sharing) Liberar o compartilhamento de arquivos e impressoras no firewall: risco **médio**, só documentado. `Enable-NetFirewallRule -DisplayGroup "Compartilhamento de Arquivo e Impressora"`
-  - [`printing.share.discovery-services`](#printingsharediscovery-services) Ligar os serviços de descoberta de rede: risco **baixo**, só documentado. `Set-Service FDResPub -StartupType Automatic; Start-Service FDResPub, SSDPSRV, upnphost`
+  - [`printing.share.file-printer-sharing-all`](#printingsharefile-printer-sharing-all) Ligar o compartilhamento de arquivos e impressoras em todos os tipos de rede (inclui rede pública): risco **alto**, a automação executa. `Enable-NetFirewallRule -DisplayGroup "Compartilhamento de Arquivo e Impressora"; Set-Service LanmanServer -StartupType Automatic; Start-Service LanmanServer`
+  - [`printing.share.network-discovery-all`](#printingsharenetwork-discovery-all) Ligar a descoberta de rede em todos os tipos de rede (inclui rede pública): risco **alto**, a automação executa. `Enable-NetFirewallRule -DisplayGroup "Descoberta de Rede"; Set-Service FDResPub,SSDPSRV,upnphost,fdPHost -StartupType Automatic; Start-Service FDResPub,SSDPSRV,upnphost,fdPHost`
 - **Confiança:** seed
 
 ### `0x00000040` O nome de rede especificado não está mais disponível
@@ -384,7 +398,7 @@ Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente*
   - Firewall ou assinatura SMB incompatível.
   - Servidor reiniciou o serviço de compartilhamento.
 - **Correções (independente do risco):**
-  - [`printing.share.firewall-sharing`](#printingsharefirewall-sharing) Liberar o compartilhamento de arquivos e impressoras no firewall: risco **médio**, só documentado. `Enable-NetFirewallRule -DisplayGroup "Compartilhamento de Arquivo e Impressora"`
+  - [`printing.share.file-printer-sharing-all`](#printingsharefile-printer-sharing-all) Ligar o compartilhamento de arquivos e impressoras em todos os tipos de rede (inclui rede pública): risco **alto**, a automação executa. `Enable-NetFirewallRule -DisplayGroup "Compartilhamento de Arquivo e Impressora"; Set-Service LanmanServer -StartupType Automatic; Start-Service LanmanServer`
   - [`printing.share.smb-signing-off`](#printingsharesmb-signing-off) Não exigir assinatura de pacotes na rede (SMB): risco **alto**, a automação executa. `Set-SmbClientConfiguration -RequireSecuritySignature $false -Force`
   - [`printing.share.use-ip`](#printingshareuse-ip) Conectar pelo IP em vez do nome: risco **baixo**, só documentado. `\\192.168.0.10\<impressora>`
 - **Confiança:** seed

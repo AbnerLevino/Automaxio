@@ -168,6 +168,7 @@ public sealed class GuidedShareServerFlow(
             Say(events, $"A impressora \"{printer}\" já está compartilhada como \"{shareName}\".");
         else
         {
+            shareName = await AskShareNameAsync(shareName, events, ct);
             var record = await actionRunner.RunAsync(new SharePrinterAction(sharing, shareName), new ActionTarget(printer), User, ct);
             AddAction(record);
             events.Report(new ActionFinished(record));
@@ -184,9 +185,9 @@ public sealed class GuidedShareServerFlow(
         // 3. O pacote do servidor: uma confirmação com a lista inteira.
         string? password = null;
         var pack = table.ServerPackage.Select(table.Step).ToList();
-        var prompt = new ConfirmationPrompt("share-server-pack", "Preparar este computador",
-            "Quer que eu prepare este computador para receber as conexões? Vou fazer, um por um:\n" + string.Join("\n", pack.Select(Bullet))
-            + "\nCada um tem um \"Ver mais\" explicando o que faz, e dá para desfazer depois em \"Restaurar proteções\".", ActionLevel.N1);
+        var prompt = new ConfirmationPrompt("share-server-pack", "Liberar o compartilhamento na rede",
+            "Quer que eu libere o compartilhamento na rede deste computador? Vou fazer, um por um:\n" + string.Join("\n", pack.Select(Bullet))
+            + "\nEstes ajustes valem para todos os tipos de rede, inclusive a pública. Cada um tem um \"Ver mais\" explicando o que faz, e dá para desfazer depois em \"Restaurar proteções\".", ActionLevel.N1);
         if (await User.ConfirmAsync(prompt, ct))
         {
             foreach (var step in pack)
@@ -218,6 +219,34 @@ public sealed class GuidedShareServerFlow(
         return Done(FlowResult.Resolved, ClosingBasis.ObjectiveVerification,
             $"A impressora \"{printer}\" está compartilhada como \"{shareName}\". Abra a janela do outro computador e escolha \"Conectar a uma impressora compartilhada\".",
             $"Servidor de impressão preparado: \"{printer}\" compartilhada como \"{shareName}\".", OverallStatus.NoProblemDetected);
+    }
+
+    private const string UseSuggestedName = "use";
+    private const string TypeOtherName = "other";
+
+    /// <summary>
+    /// Sugere o nome do compartilhamento e deixa a pessoa trocá-lo (abre um campo para digitar). Nome que o Windows não aceita pede de novo,
+    /// até três vezes; depois fica o sugerido. Cancelar encerra sem alterar nada.
+    /// </summary>
+    private async Task<string> AskShareNameAsync(string suggested, IProgress<GuidedEvent> events, CancellationToken ct)
+    {
+        var choice = await User.ChooseAsync($"Vou compartilhar com o nome \"{suggested}\". Quer usar esse nome?",
+            [new Choice(UseSuggestedName, "Usar esse nome"), new Choice(TypeOtherName, "Digitar outro nome")], ct);
+        if (choice is null)
+            throw new StopFlow(Done(FlowResult.Cancelled, ClosingBasis.None, "Você cancelou. Nada foi alterado.", "Atendimento cancelado.", OverallStatus.NotEvaluated));
+        if (choice.Id == UseSuggestedName) return suggested;
+
+        for (var tries = 0; tries < 3; tries++)
+        {
+            var typed = await User.AskTextAsync(new TextPrompt(
+                "Digite o nome do compartilhamento (letras, números, espaço, ponto e hífen; até 80 caracteres):", suggested), ct);
+            if (typed is null)
+                throw new StopFlow(Done(FlowResult.Cancelled, ClosingBasis.None, "Você cancelou. Nada foi alterado.", "Atendimento cancelado.", OverallStatus.NotEvaluated));
+            if (SharingAddress.TryShareName(typed, out var name)) return name;
+            Say(events, "Esse nome não vale: o Windows não aceita \\ / : * ? \" < > | [ ] ; = , + nem nome terminado em ponto.");
+        }
+        Say(events, $"Vou usar o nome sugerido: {suggested}.");
+        return suggested;
     }
 
     private static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
