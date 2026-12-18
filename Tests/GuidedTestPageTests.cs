@@ -222,15 +222,16 @@ public class GuidedTestPageTests
     }
 
     [Fact]
-    public async Task Sem_causa_com_duas_fisicas_marcadas_nao_oferece_pagina_porque_nao_ha_uma_impressora_so()
+    public async Task Sem_causa_com_duas_fisicas_marcadas_pergunta_em_qual_testar_e_ainda_oferece_a_pagina()
     {
         var kit = new Kit();
         kit.World.Printers(GuidedWorld.Usb("Impressora X", isDefault: true), GuidedWorld.Usb("Impressora Y"));
-        kit.User.WillChooseMany(["Impressora X", "Impressora Y"]);
+        kit.User.WillChooseMany(["Impressora X", "Impressora Y"]).WillChoose("Impressora Y").WillConfirm(false);
 
         var report = await kit.RunAsync();
 
-        Assert.Empty(kit.User.Confirmed);
+        Assert.Contains("Em qual impressora", kit.User.Questions.Last());   // são duas: a pessoa escolhe onde imprimir o teste
+        Assert.Single(kit.User.Confirmed);                                   // e a página de teste é oferecida (ela recusou)
         Assert.Equal(FlowResult.Inconclusive, report.Closing!.Result);
     }
 

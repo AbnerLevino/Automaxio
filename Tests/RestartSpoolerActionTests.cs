@@ -118,6 +118,43 @@ public class RestartSpoolerActionTests
 
     // ---------- o fluxo guiado inteiro ----------
 
+    [Fact]
+    public async Task Depois_de_reiniciar_o_servico_ainda_ha_um_teste_na_impressora_marcada()
+    {
+        var world = StoppedWorld();
+        world.Printers(GuidedWorld.Usb("Impressora X", isDefault: true));
+        var user = new FakeUserInteraction().WillConfirm(true, true).WillAnswerResolved(ResolutionAnswer.Worked);
+        var flow = new GuidedNotPrintingFlow(
+            world.Scenario(),
+            new ActionCatalog([new RestartSpoolerAction(world.Sys, new FakeElevated(world)), new PrintTestPageAction(world.Sys, new FakePrinterControl(world))]),
+            new RemediationPipeline(new InMemoryAuditLog()), user);
+
+        var report = await flow.RunAsync(new EventLog());
+
+        // O serviço de impressão não tem "uma impressora": o teste vai para a que a pessoa marcou.
+        Assert.Contains(report.Actions, a => a.ActionId == PrinterActionIds.PrintTestPage);
+        Assert.Contains("A página de teste saiu", user.Questions.Last());
+        Assert.Equal(ClosingBasis.UserAnswer, report.Closing!.Basis);
+    }
+
+    [Fact]
+    public async Task Com_varias_impressoras_marcadas_a_pessoa_escolhe_onde_imprimir_o_teste_depois_do_servico()
+    {
+        var world = StoppedWorld();
+        world.Printers(GuidedWorld.Usb("Impressora X", isDefault: true), GuidedWorld.Usb("Impressora Y"));
+        var user = new FakeUserInteraction().WillChooseMany(["Impressora X", "Impressora Y"]).WillChoose("Impressora Y")
+            .WillConfirm(true, true).WillAnswerResolved(ResolutionAnswer.Worked);
+        var flow = new GuidedNotPrintingFlow(
+            world.Scenario(),
+            new ActionCatalog([new RestartSpoolerAction(world.Sys, new FakeElevated(world)), new PrintTestPageAction(world.Sys, new FakePrinterControl(world))]),
+            new RemediationPipeline(new InMemoryAuditLog()), user);
+
+        var report = await flow.RunAsync(new EventLog());
+
+        Assert.Contains(user.Questions, q => q.Contains("Em qual impressora você quer imprimir a página de teste"));
+        Assert.Equal("Impressora Y", report.Actions.Single(a => a.ActionId == PrinterActionIds.PrintTestPage).PrinterName);
+    }
+
     private sealed class Run
     {
         public GuidedWorld World { get; } = StoppedWorld();

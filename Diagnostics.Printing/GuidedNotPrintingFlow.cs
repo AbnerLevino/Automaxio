@@ -51,7 +51,7 @@ public sealed class GuidedNotPrintingFlow(
     private sealed record ClosingTexts(string Question, string Worked, string StillBroken)
     {
         public static ClosingTexts Printing { get; } = new(
-            "A impressão voltou a funcionar?",
+            "Faça um teste de impressão agora (imprima um documento qualquer). A impressão voltou a funcionar?",
             "Você confirmou que a impressão voltou a funcionar.",
             "Você informou que a impressão continua sem funcionar. Procure o suporte.");
 
@@ -110,6 +110,7 @@ public sealed class GuidedNotPrintingFlow(
 
             scope = new PrinterScope(Selected: [.. chosen.Select(c => c.Id)]);
             analysis = Narrow(snapshot, analysis, scope);
+            lock (_actions) _last = (snapshot, analysis);   // o relatório parcial e a escolha do teste devem enxergar SÓ as impressoras marcadas
             Say(events, $"Certo, vou analisar: {string.Join(", ", chosen.Select(c => c.Label))}.");
         }
 
@@ -221,7 +222,12 @@ public sealed class GuidedNotPrintingFlow(
         string? printer, FlowResult objective,
         List<ActionRecord> actions, IProgress<GuidedEvent> events, CancellationToken ct)
     {
-        if (printer is null || catalog.Find(PrinterActionIds.PrintTestPage) is not { } testPage) return null;
+        if (catalog.Find(PrinterActionIds.PrintTestPage) is not { } testPage) return null;
+
+        // Nem toda correção tem uma impressora certa (reiniciar o serviço de impressão vale para todas): o teste vai para uma das
+        // que a pessoa marcou, a física; se são várias, ela escolhe. Só não há página de teste quando nenhuma é física.
+        printer ??= await ChooseTestPrinterAsync(ct);
+        if (printer is null) return null;
 
         var record = await runner.RunAsync(testPage, new ActionTarget(printer), User, ct);
         lock (actions) actions.Add(record);
@@ -231,6 +237,17 @@ public sealed class GuidedNotPrintingFlow(
         if (record.Status is not (ActionStatus.Resolved or ActionStatus.Inconclusive)) return null;
 
         return await CloseWithUserAsync(objective, ClosingTexts.TestPage, ct);
+    }
+
+    /// <summary>Entre as impressoras avaliadas, a física que vai receber a página de teste: a única, ou a que a pessoa escolher. Null = nenhuma física (ou ela cancelou).</summary>
+    private async Task<string?> ChooseTestPrinterAsync(CancellationToken ct)
+    {
+        if (_last is not { } last) return null;
+        var physical = last.Analysis.TargetPrinters.Where(n => IsPhysical(last.Snapshot, n)).ToList();
+        if (physical.Count <= 1) return physical.FirstOrDefault();
+
+        var choice = await User.ChooseAsync("Em qual impressora você quer imprimir a página de teste?", [.. physical.Select(n => new Choice(n, n))], ct);
+        return choice?.Id;
     }
 
     /// <summary>Com várias impressoras avaliadas, a página de teste só é oferecida se exatamente UMA delas é física (virtual não imprime papel).</summary>
