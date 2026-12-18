@@ -1,11 +1,11 @@
 import {
-  Alert, Badge, CloseButton, Group, Loader, Pagination, Paper, Select, Stack, Table, Text, TextInput, Title,
+  Alert, Anchor, Badge, CloseButton, Group, Loader, Pagination, Paper, Select, Stack, Table, Text, TextInput, Title,
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import type { Destination, PrinterCategory, TicketListItem } from '../api/client';
-import { PAGE_SIZE, useClients, useTickets, type TicketFilters } from '../api/hooks';
+import { PAGE_SIZE, exportUrl, useClients, useTickets, type TicketFilters } from '../api/hooks';
 import { Badges, CategoryBadge, DemoBadge, DestinationBadge, RepeatBadge } from '../components/StatusBadges';
 import { relative, seconds } from '../format';
 import { category, destination } from '../labels';
@@ -55,10 +55,17 @@ export function TicketsPage() {
   return (
     <Stack gap="md">
       <Paper withBorder p="md" radius="md">
-        <Title order={2} mb={4}>Atendimentos</Title>
-        <Text c="dimmed" mb="md">
-          {tickets.data ? `${tickets.data.total} neste recorte.` : 'Carregando…'} Clique num atendimento para ver o percurso e o laudo.
-        </Text>
+        <Group justify="space-between" align="start" wrap="nowrap">
+          <div>
+            <Title order={2} mb={4}>Atendimentos</Title>
+            <Text c="dimmed" mb="md">
+              {tickets.data ? `${tickets.data.total} neste recorte.` : 'Carregando…'} Clique num atendimento para ver o percurso e o laudo.
+            </Text>
+          </div>
+          <Anchor href={exportUrl(filters)} download size="sm" title="Baixa a lista deste recorte para abrir no Excel (sem comentários dos usuários)">
+            Exportar CSV
+          </Anchor>
+        </Group>
 
         <Filters filters={filters} change={change} />
 

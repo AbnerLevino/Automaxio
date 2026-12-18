@@ -35,12 +35,15 @@ public sealed record TicketFilter(
 public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> options, TimeProvider clock)
 {
     public const int MaxPageSize = 100;
+
+    /// <summary>Quantas linhas uma exportação traz, no máximo (a lista inteira de um recorte grande não cabe numa planilha útil).</summary>
+    public const int MaxExportRows = 5000;
     private TimeSpan RepeatWindow => TimeSpan.FromDays(options.Value.RepeatWindowDays);
 
-    public async Task<TicketPage> ListAsync(TicketFilter filter, CancellationToken ct)
+    public async Task<TicketPage> ListAsync(TicketFilter filter, CancellationToken ct, int maxPageSize = MaxPageSize)
     {
         var page = Math.Max(1, filter.Page);
-        var size = Math.Clamp(filter.PageSize, 1, MaxPageSize);
+        var size = Math.Clamp(filter.PageSize, 1, maxPageSize);
 
         var query = db.Tickets.AsNoTracking().AsQueryable();
         if (filter.Status is { } status) query = query.Where(t => t.SupportStatus == status);

@@ -380,6 +380,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chamados/exportar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    resultado?: components["schemas"]["AutomationResult"];
+                    cliente?: string;
+                    categoria?: components["schemas"]["PrinterCategory"];
+                    de?: string;
+                    ate?: string;
+                    demo?: boolean;
+                    busca?: string;
+                    destino?: components["schemas"]["Destination"];
+                    causa?: string;
+                    parouEm?: string;
+                    pergunta?: string;
+                    resposta?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv; charset=utf-8": unknown;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chamados/resumo": {
         parameters: {
             query?: never;

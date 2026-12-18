@@ -39,6 +39,34 @@ public sealed class TicketsController(
         queries.ListAsync(new TicketFilter(
             status, result, client, category, from, to, demo, search, page, pageSize, destination, cause, stoppedAt, question, answer), ct);
 
+    /// <summary>
+    /// A lista, no mesmo recorte e com os mesmos filtros, em CSV para o Excel (no máximo <see cref="TicketQueries.MaxExportRows"/> linhas).
+    /// Sem comentário do usuário nem resumo: texto livre pode ter dado pessoal.
+    /// </summary>
+    [HttpGet("exportar")]
+    [Produces(CsvExport.ContentType)]
+    public async Task<FileContentResult> Export(
+        [FromQuery(Name = "resultado")] AutomationResult? result,
+        [FromQuery(Name = "cliente")] string? client,
+        [FromQuery(Name = "categoria")] PrinterCategory? category,
+        [FromQuery(Name = "de")] DateOnly? from,
+        [FromQuery(Name = "ate")] DateOnly? to,
+        [FromQuery(Name = "demo")] bool? demo,
+        [FromQuery(Name = "busca")] string? search,
+        [FromQuery(Name = "destino")] Destination? destination = null,
+        [FromQuery(Name = "causa")] string? cause = null,
+        [FromQuery(Name = "parouEm")] string? stoppedAt = null,
+        [FromQuery(Name = "pergunta")] string? question = null,
+        [FromQuery(Name = "resposta")] string? answer = null,
+        CancellationToken ct = default)
+    {
+        var filter = new TicketFilter(
+            null, result, client, category, from, to, demo, search, 1, TicketQueries.MaxExportRows, destination, cause, stoppedAt, question, answer);
+        var page = await queries.ListAsync(filter, ct, TicketQueries.MaxExportRows);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.Local).DateTime);
+        return File(CsvExport.Build(page.Items), CsvExport.ContentType, $"atendimentos-{today:yyyy-MM-dd}.csv");
+    }
+
     /// <summary>Contadores (real e demonstração separados) e o gráfico por dia. Sem datas: os últimos 14 dias.</summary>
     [HttpGet("resumo")]
     public Task<TicketSummary> Summary(

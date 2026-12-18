@@ -26,6 +26,17 @@ export interface TicketFilters extends PeriodFilter {
 
 export const PAGE_SIZE = 20;
 
+/** O endereço da exportação em CSV: os mesmos filtros da lista, sem a página (a planilha traz o recorte inteiro). */
+export function exportUrl(filters: TicketFilters): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (key === 'pagina' || value === undefined || value === '') continue;
+    query.set(key, String(value));
+  }
+  const text = query.toString();
+  return text ? `/api/chamados/exportar?${text}` : '/api/chamados/exportar';
+}
+
 export const keys = {
   tickets: ['chamados'] as const,
   ticket: (n: number) => ['chamado', n] as const,
