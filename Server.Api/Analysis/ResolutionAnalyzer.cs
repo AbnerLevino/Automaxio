@@ -5,7 +5,8 @@ using AutomationPlatform.Server.Api.Tickets;
 namespace AutomationPlatform.Server.Api.Analysis;
 
 /// <summary>Uma causa encontrada e o que aconteceu com os atendimentos dela.</summary>
-public sealed record CauseStat(string Code, string Title, int Attendances, int Resolved, int Forwarded);
+/// <param name="WithoutCorrection">Atendimentos desta causa em que nenhuma correção foi tentada (a página de teste não conta): o fluxo ainda não sabe corrigir.</param>
+public sealed record CauseStat(string Code, string Title, int Attendances, int Resolved, int Forwarded, int WithoutCorrection);
 
 /// <summary>Uma correção tentada e como terminou, em contagem de tentativas.</summary>
 public sealed record ActionStat(
@@ -27,6 +28,9 @@ public sealed record Resolution(
 /// <summary>O que a automação resolve e o que não resolve: por causa, por correção tentada e por equipamento.</summary>
 public static class ResolutionAnalyzer
 {
+    /// <summary>A página de teste é só conferência: não é uma correção. É o mesmo id de <c>PrinterActionIds.PrintTestPage</c> (o servidor só conhece os contratos).</summary>
+    private const string TestPageActionId = "printing.testpage.print";
+
     public static Resolution Analyze(IReadOnlyList<JourneyInput> inputs)
     {
         var withCause = inputs.Where(i => i.Facts?.CauseCode is not null).ToList();
@@ -34,7 +38,8 @@ public static class ResolutionAnalyzer
         var causes = withCause.GroupBy(i => i.Facts!.CauseCode!)
             .Select(g => new CauseStat(
                 g.Key, CauseNames.For(g.Key) ?? g.Select(i => i.Facts!.CauseTitle).FirstOrDefault(t => t is not null) ?? g.Key, g.Count(),
-                g.Count(i => IsResolved(i)), g.Count(i => Destinations.Of(i.Result) == Destination.ForwardedToSupport)))
+                g.Count(i => IsResolved(i)), g.Count(i => Destinations.Of(i.Result) == Destination.ForwardedToSupport),
+                g.Count(i => !i.Report.Actions.Any(a => a.ActionId != TestPageActionId))))
             .OrderByDescending(c => c.Forwarded).ThenByDescending(c => c.Attendances).ThenBy(c => c.Code, StringComparer.Ordinal)
             .ToList();
 

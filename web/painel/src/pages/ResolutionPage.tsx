@@ -23,12 +23,40 @@ export function ResolutionPage() {
       </Card>
       {data.total > 0 && (
         <>
+          <Next resolution={data} />
           <Causes resolution={data} />
           <Actions resolution={data} />
           <EquipmentCards resolution={data} />
         </>
       )}
     </Stack>
+  );
+}
+
+/** As causas que mais foram para o suporte sem nenhuma correção tentada: onde automatizar rende mais. Aponta o lugar, não diz como. */
+function Next({ resolution }: { resolution: Resolution }) {
+  const { withPeriod } = usePeriod();
+  const candidates = resolution.causes
+    .filter((c) => c.forwarded > 0 && c.withoutCorrection > 0)
+    .sort((a, b) => b.withoutCorrection - a.withoutCorrection || b.forwarded - a.forwarded)
+    .slice(0, 3);
+  if (candidates.length === 0) return null;
+
+  return (
+    <Card withBorder radius="md">
+      <Title order={4} mb={4}>O que automatizar a seguir</Title>
+      <Text size="sm" c="dimmed" mb="sm">
+        Causas que foram para o suporte e em que o fluxo não tentou nenhuma correção. É onde ele ainda não age.
+      </Text>
+      <Stack gap={4}>
+        {candidates.map((c) => (
+          <Text key={c.code} size="sm">
+            <Anchor component={Link} to={withPeriod('/atendimentos', { causa: c.code })} size="sm" fw={600}>{c.title}</Anchor>
+            {': '}{c.withoutCorrection} de {c.attendances} atendimentos sem correção tentada.
+          </Text>
+        ))}
+      </Stack>
+    </Card>
   );
 }
 
@@ -43,7 +71,7 @@ function Causes({ resolution }: { resolution: Resolution }) {
         <Table.ScrollContainer minWidth={560}>
           <Table verticalSpacing="xs">
             <Table.Thead>
-              <Table.Tr><Table.Th>Causa</Table.Th><Table.Th>Atendimentos</Table.Th><Table.Th>Resolvidos</Table.Th><Table.Th>Encaminhados</Table.Th></Table.Tr>
+              <Table.Tr><Table.Th>Causa</Table.Th><Table.Th>Atendimentos</Table.Th><Table.Th>Resolvidos</Table.Th><Table.Th>Encaminhados</Table.Th><Table.Th>Sem correção tentada</Table.Th></Table.Tr>
             </Table.Thead>
             <Table.Tbody>
               {resolution.causes.map((c) => (
@@ -54,6 +82,7 @@ function Causes({ resolution }: { resolution: Resolution }) {
                   <Table.Td>{c.attendances}</Table.Td>
                   <Table.Td>{c.resolved} de {c.attendances}</Table.Td>
                   <Table.Td>{c.forwarded} de {c.attendances}</Table.Td>
+                  <Table.Td>{c.withoutCorrection} de {c.attendances}</Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>

@@ -209,4 +209,18 @@ public class AnalysisTests
 
         Assert.Equal("Algo novo aconteceu", Assert.Single(resolution.Causes).Title);
     }
+
+    [Fact]
+    public void Causa_conta_quantos_atendimentos_nunca_tiveram_correcao_tentada()
+    {
+        var resolution = ResolutionAnalyzer.Analyze([
+            In(1, AutomationResult.Resolved, actions: [Action("printing.printer.resume", ActionStatus.Resolved)]),
+            In(2, AutomationResult.NotResolved),
+            In(3, AutomationResult.NotResolved, actions: [Action("printing.testpage.print", ActionStatus.Resolved)]),   // só conferência
+            In(4, AutomationResult.NotResolved, actions: [Action("printing.printer.resume", ActionStatus.NotConfirmed, confirmed: false)])]);
+
+        var cause = Assert.Single(resolution.Causes);
+        Assert.Equal(4, cause.Attendances);
+        Assert.Equal(2, cause.WithoutCorrection);   // a recusa do usuário (4) já é uma correção tentada: o fluxo sabia corrigir
+    }
 }

@@ -123,7 +123,7 @@ export const journey: JourneyAnalysis = {
 export const resolution: Resolution = {
   total: 10,
   withoutCause: 2,
-  causes: [{ code: 'printer.paused', title: 'Impressora pausada', attendances: 5, resolved: 2, forwarded: 3 }],
+  causes: [{ code: 'printer.paused', title: 'Impressora pausada', attendances: 5, resolved: 2, forwarded: 3, withoutCorrection: 4 }],
   actions: [{
     actionId: 'printing.printer.resume', displayName: 'Retomar a impressora', tried: 4, confirmed: 3, resolved: 2, notResolved: 0,
     inconclusive: 0, executionFailed: 0, elevationDenied: 0, preconditionFailed: 0, notConfirmed: 1,

@@ -134,11 +134,32 @@ describe('Resolução', () => {
   it('mostra as causas com resolvidos e encaminhados, e quantos ficaram sem causa', async () => {
     renderAt('/resolucao');
 
-    const row = (await screen.findByRole('link', { name: 'Impressora pausada' })).closest('tr')!;
+    const table = (await screen.findByText('Por causa encontrada')).closest('.mantine-Card-root') as HTMLElement;
+    const link = within(table).getByRole('link', { name: 'Impressora pausada' });
+    const row = link.closest('tr')!;
     expect(within(row).getByText('2 de 5')).toBeInTheDocument();
     expect(within(row).getByText('3 de 5')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Impressora pausada' })).toHaveAttribute('href', '/atendimentos?causa=printer.paused');
+    expect(link).toHaveAttribute('href', '/atendimentos?causa=printer.paused');
+    expect(within(row).getByText('4 de 5')).toBeInTheDocument();   // sem correção tentada
     expect(screen.getByText(/Em 2 o fluxo não achou causa/)).toBeInTheDocument();
+  });
+
+  it('aponta o que automatizar a seguir: causas encaminhadas sem nenhuma correção tentada', async () => {
+    renderAt('/resolucao');
+
+    const card = (await screen.findByText('O que automatizar a seguir')).closest('.mantine-Card-root') as HTMLElement;
+    expect(within(card).getByRole('link', { name: 'Impressora pausada' })).toHaveAttribute('href', '/atendimentos?causa=printer.paused');
+    expect(within(card).getByText(/4 de 5 atendimentos sem correção tentada/)).toBeInTheDocument();
+  });
+
+  it('não mostra o bloco quando todas as causas encaminhadas já tiveram correção tentada', async () => {
+    server.use(http.get('*/api/analise/resolucao', () => HttpResponse.json({
+      ...resolution, causes: resolution.causes.map((c) => ({ ...c, withoutCorrection: 0 })),
+    })));
+    renderAt('/resolucao');
+
+    await screen.findByText('Por causa encontrada');
+    expect(screen.queryByText('O que automatizar a seguir')).not.toBeInTheDocument();
   });
 
   it('mostra o que aconteceu com cada correção tentada', async () => {

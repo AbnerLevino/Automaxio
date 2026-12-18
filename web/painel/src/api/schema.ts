@@ -812,6 +812,8 @@ export interface components {
             resolved: number;
             /** Format: int32 */
             forwarded: number;
+            /** Format: int32 */
+            withoutCorrection: number;
         };
         ClientDto: {
             code: string;
