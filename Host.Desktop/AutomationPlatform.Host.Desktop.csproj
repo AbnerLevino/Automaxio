@@ -11,6 +11,11 @@
     <RootNamespace>AutomationPlatform.Host.Desktop</RootNamespace>
   </PropertyGroup>
 
+  <!-- "Sempre administrador": só no exe publicado de propósito (-p:AutomaxionAdmin=true). Ver app.admin.manifest. -->
+  <PropertyGroup Condition="'$(AutomaxionAdmin)' == 'true'">
+    <ApplicationManifest>app.admin.manifest</ApplicationManifest>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- Os nomes do Windows Forms (Button, Application...) colidem com os do WPF: nada de using automático deles. -->
     <Using Remove="System.Windows.Forms" />

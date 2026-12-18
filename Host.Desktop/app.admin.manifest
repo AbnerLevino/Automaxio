@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Manifesto "sempre administrador": o Windows mostra UMA aprovação (UAC) ao abrir o programa, e o compartilhamento de
+  impressora roda sem novos avisos (grava no registro, liga contas, reinicia o serviço de impressão).
+  Só entra quando se publica de propósito: dotnet publish ... -p:AutomaxionAdmin=true. No dotnet run de desenvolvimento o
+  programa continua abrindo como usuário comum (senão a janela nem abriria fora de um terminal elevado).
+  Muda o modelo de segurança descrito em docs/SECURITY.md (seção "Modo administrador permanente").
+-->
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
+    <security>
+      <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
+        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" />
+    </application>
+  </compatibility>
+</assembly>

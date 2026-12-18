@@ -35,7 +35,16 @@ public static class PrintingComposition
     public static GuidedParts? CreateDemoGuidedParts(string scenario) =>
         DemoPrintingProvider.Create(scenario) is { } demo ? CreateGuidedParts(demo, demo, demo, demo) : null;
 
-    private static ElevatedProcessLauncher CreateElevatedExecutor() => new(
+    /// <summary>
+    /// Quem executa as ações que exigem administrador. Se o programa JÁ roda como administrador (exe "sempre administrador"),
+    /// faz aqui dentro, sem outro processo e sem outro aviso; senão, usa o executor separado, que abre o aviso do Windows.
+    /// </summary>
+    private static IElevatedExecutor CreateElevatedExecutor() =>
+        new WindowsElevationProbe().IsElevated
+            ? new InProcessElevatedExecutor(new ElevatedActionRunner(new WmiServiceControl(), new WindowsElevationProbe()))
+            : CreateLauncher();
+
+    private static ElevatedProcessLauncher CreateLauncher() => new(
         ElevatedProcessLauncher.DefaultExecutablePath(), new WindowsElevatedProcessRunner(), new WindowsAclReader(),
         new ElevatedLaunchOptions(AllowUnprotectedFolder: Environment.GetEnvironmentVariable("AUTOMAXION_DEV_ELEVATED") == "1"));
 
