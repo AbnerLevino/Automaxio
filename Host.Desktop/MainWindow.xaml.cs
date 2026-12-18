@@ -123,7 +123,11 @@ public partial class MainWindow : Window
 
     private void OnStartClick(object sender, RoutedEventArgs e) => ShowScreen(Screen.Choice);
 
-    private void OnOtherHelpClick(object sender, RoutedEventArgs e) => ShowScreen(Screen.Choice);
+    private void OnOtherHelpClick(object sender, RoutedEventArgs e)
+    {
+        _view.ClearPinned();   // dados que só apareciam uma vez (a senha gerada) saem da tela
+        ShowScreen(Screen.Choice);
+    }
 
     /// <summary>O cartão de uma ajuda: ícone num círculo, título, uma linha explicando e a seta. Clicável inteiro.</summary>
     private Button OptionCard(HelpOption option)

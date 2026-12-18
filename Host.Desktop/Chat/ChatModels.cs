@@ -17,9 +17,10 @@ public enum ChatTone { Good, Problem, Neutral, Error }
 /// <param name="Lines">Só na conclusão: achados, consequências e próximos passos, um por linha.</param>
 /// <param name="CopyText">O que o botão de copiar põe na área de transferência (o resumo para o suporte, ou os dados do servidor).</param>
 /// <param name="CopyLabel">O texto do botão; null = "Copiar resumo para o suporte".</param>
+/// <param name="Keep">true = o cartão fica fixo na conversa (não sai quando chegam mensagens novas): dados que a pessoa precisa copiar, como a senha, que só aparece uma vez.</param>
 public sealed record ChatMessage(
     ChatKind Kind, string Text, ChatTone Tone = ChatTone.Neutral,
-    string? Detail = null, IReadOnlyList<string>? Lines = null, string? CopyText = null, string? CopyLabel = null);
+    string? Detail = null, IReadOnlyList<string>? Lines = null, string? CopyText = null, string? CopyLabel = null, bool Keep = false);
 
 /// <summary>Traduz o relatório do Engine para o cartão de conclusão do chat. Sem tela: dá para testar.</summary>
 public static class ReportToChat

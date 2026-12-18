@@ -138,6 +138,7 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
             Child = body
         };
         Append(card);
+        if (message.Keep) _pinned.Add(card);
 
         var headline = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = 16, Foreground = color, TextWrapping = TextWrapping.Wrap };
         body.Children.Add(headline);
@@ -385,10 +386,19 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
         await StreamAsync(headline, title);
     }
 
+    private readonly HashSet<UIElement> _pinned = [];
+
+    /// <summary>Solta os cartões fixos (a senha gerada some da tela): chamado quando a pessoa vai escolher outra ajuda.</summary>
+    public void ClearPinned()
+    {
+        foreach (var card in _pinned) chat.Children.Remove(card);
+        _pinned.Clear();
+    }
+
     /// <summary>Tudo o que já está na conversa fica mais apagado quando uma fala nova chega.</summary>
     private void DimPrevious()
     {
-        foreach (var child in chat.Children)
+        foreach (var child in chat.Children.Cast<UIElement>().Where(c => !_pinned.Contains(c)))
         {
             // A fala do computador vem dentro de uma linha com o avatar; a bolha fica guardada no Tag da linha.
             var border = child as Border ?? (child as FrameworkElement)?.Tag as Border;
@@ -412,7 +422,9 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
     private void Append(FrameworkElement element)
     {
         chat.Children.Add(element);
-        while (chat.Children.Count > MaxVisibleMessages) chat.Children.RemoveAt(0);
+        // As mensagens fixas (a senha gerada, que aparece uma vez só) não contam e não saem: só as outras vão sumindo.
+        while (chat.Children.Cast<UIElement>().Where(c => !_pinned.Contains(c)).ToList() is { Count: > MaxVisibleMessages } removable)
+            chat.Children.Remove(removable[0]);
         Motion.Enter(element);
         SmoothScroll.ToEnd(scroll);
     }
