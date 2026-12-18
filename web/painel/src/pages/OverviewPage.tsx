@@ -2,7 +2,7 @@ import { Alert, Anchor, Card, Group, Loader, Progress, SimpleGrid, Stack, Text, 
 import { Link } from 'react-router';
 import type { Overview } from '../api/client';
 import { useOverview } from '../api/hooks';
-import { dateTime } from '../format';
+import { dateTime, shortDay } from '../format';
 import { destination } from '../labels';
 import { usePeriod } from '../period';
 
@@ -54,9 +54,19 @@ function Headline({ overview }: { overview: Overview }) {
       <Text c="dimmed" mt={4}>
         {resolved} de {overview.total}. Os outros foram encaminhados, cancelados, abandonados ou falharam: veja abaixo para onde cada um foi.
       </Text>
+      {overview.previous && (
+        <Text size="sm" mt={4}>
+          Nos {days(overview.previous)} dias antes ({shortDay(overview.previous.from)} a {shortDay(overview.previous.to)}):{' '}
+          {overview.previous.total} {overview.previous.total === 1 ? 'atendimento' : 'atendimentos'}, {overview.previous.resolved} resolvidos pela automação.
+        </Text>
+      )}
     </Card>
   );
 }
+
+/** Quantos dias tem o período anterior (de e até inclusivos). */
+const days = (period: { from: string; to: string }) =>
+  Math.round((new Date(`${period.to}T12:00:00`).getTime() - new Date(`${period.from}T12:00:00`).getTime()) / 86_400_000) + 1;
 
 /** Para onde os atendimentos foram: uma barra só, com a contagem de cada destino na legenda (cada uma é um link). */
 function Destinations({ overview }: { overview: Overview }) {

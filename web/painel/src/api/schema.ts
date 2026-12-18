@@ -991,6 +991,17 @@ export interface components {
             reaction: components["schemas"]["Reaction"];
             basis: components["schemas"]["ConclusionBasis"];
             attention: components["schemas"]["Attention"][];
+            previous?: null | components["schemas"]["PreviousPeriod"];
+        };
+        PreviousPeriod: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            resolved: number;
         };
         /** @enum {unknown} */
         PrinterCategory: "Fiscal" | "Thermal" | "Label" | null;

@@ -22,8 +22,10 @@ public sealed record ConclusionBasis(int ByUserAnswer, int ByObjectiveReading, i
 /// <summary>Uma frase de "merece atenção", gerada por regra. <see cref="Query"/> é o filtro de Atendimentos que mostra os casos.</summary>
 public sealed record Attention(string Code, string Text, string? Query);
 
+/// <param name="Previous">O período anterior de mesmo tamanho; nulo quando o recorte não tem as duas datas.</param>
 public sealed record Overview(
-    int Total, IReadOnlyList<DestinationCount> Destinations, Reaction Reaction, ConclusionBasis Basis, IReadOnlyList<Attention> Attention);
+    int Total, IReadOnlyList<DestinationCount> Destinations, Reaction Reaction, ConclusionBasis Basis, IReadOnlyList<Attention> Attention,
+    PreviousPeriod? Previous = null);
 
 /// <summary>A primeira tela: o que a automação fez, para onde os atendimentos foram e como as pessoas reagiram.</summary>
 public static class OverviewAnalyzer

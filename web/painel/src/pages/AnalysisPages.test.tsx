@@ -20,6 +20,23 @@ describe('Visão geral', () => {
     expect(screen.getByText(/6 de 10\./)).toBeInTheDocument();
   });
 
+  it('compara com o período anterior só com contagens, sem porcentagem', async () => {
+    server.use(http.get('*/api/analise/visao-geral', () => HttpResponse.json({
+      ...overview, previous: { from: '2026-10-27', to: '2026-11-09', total: 7, resolved: 3 },
+    })));
+    renderAt('/?de=2026-11-10&ate=2026-11-23');
+
+    expect(await screen.findByText('Nos 14 dias antes (27/10 a 09/11): 7 atendimentos, 3 resolvidos pela automação.')).toBeInTheDocument();
+    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+  });
+
+  it('sem período anterior, não mostra a comparação', async () => {
+    renderAt('/');
+
+    await screen.findByText('A automação fez 10 atendimentos e resolveu 6 sozinha.');
+    expect(screen.queryByText(/dias antes/)).not.toBeInTheDocument();
+  });
+
   it('mostra cada destino como um link para os atendimentos que o formam', async () => {
     renderAt('/?de=2026-11-10&ate=2026-11-23');
 

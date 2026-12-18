@@ -108,6 +108,14 @@ public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> optio
                 items[i].PrinterModel, items[i].DriverStatus, items[i].RepeatCount))).ToList();
     }
 
+    /// <summary>Quantos atendimentos o recorte teve e quantos a automação resolveu, contados nas colunas (sem ler os relatórios).</summary>
+    public async Task<(int Total, int Resolved)> CountAsync(DateOnly from, DateOnly to, bool? demo, CancellationToken ct)
+    {
+        var resolved = Destinations.Results(Destination.ResolvedByAutomation);
+        var rows = InPeriod(db.Tickets.AsNoTracking(), from, to, demo);
+        return (await rows.CountAsync(ct), await rows.CountAsync(t => resolved.Contains(t.AutomationResult), ct));
+    }
+
     private static IQueryable<Ticket> InPeriod(IQueryable<Ticket> query, DateOnly? from, DateOnly? to, bool? demo)
     {
         if (demo is { } isDemo) query = query.Where(t => t.IsDemo == isDemo);

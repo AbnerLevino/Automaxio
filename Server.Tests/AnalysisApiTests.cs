@@ -129,4 +129,50 @@ public class AnalysisApiTests
         Assert.Equal("EPSON", Assert.Single(epson.Items).MachineName);
         Assert.Equal(2, asked.Total);
     }
+
+    [Fact]
+    public async Task Visao_geral_compara_com_o_periodo_anterior_de_mesmo_tamanho()
+    {
+        using var painel = new PainelFactory();
+        // Período escolhido: 10 a 12 (3 dias). O anterior: 7 a 9.
+        await painel.SendOkAsync(Reports.Make(FlowResult.Resolved, machine: "A", started: new DateTimeOffset(2026, 11, 11, 15, 0, 0, TimeSpan.Zero)));
+        await painel.SendOkAsync(Reports.Make(FlowResult.Resolved, machine: "B", started: new DateTimeOffset(2026, 11, 8, 15, 0, 0, TimeSpan.Zero)));
+        await painel.SendOkAsync(Reports.Make(FlowResult.NotResolved, machine: "C", started: new DateTimeOffset(2026, 11, 9, 15, 0, 0, TimeSpan.Zero)));
+        await painel.SendOkAsync(Reports.Make(FlowResult.Resolved, machine: "D", started: new DateTimeOffset(2026, 11, 1, 15, 0, 0, TimeSpan.Zero)));   // antes de tudo
+
+        var overview = await painel.GetAsync<Overview>("/api/analise/visao-geral?de=2026-11-10&ate=2026-11-12");
+
+        Assert.Equal(1, overview.Total);
+        Assert.Equal(new PreviousPeriod(new DateOnly(2026, 11, 7), new DateOnly(2026, 11, 9), Total: 2, Resolved: 1), overview.Previous);
+    }
+
+    [Fact]
+    public async Task Visao_geral_sem_as_duas_datas_nao_tem_periodo_anterior()
+    {
+        using var painel = new PainelFactory();
+        await painel.SendOkAsync(Reports.Make(FlowResult.Resolved));
+
+        var overview = await painel.GetAsync<Overview>("/api/analise/visao-geral");
+
+        Assert.Null(overview.Previous);
+    }
+
+    [Theory]
+    [InlineData("2026-11-10", "2026-11-23", "2026-10-27", "2026-11-09")]   // 14 dias → 14 dias
+    [InlineData("2026-11-10", "2026-11-10", "2026-11-09", "2026-11-09")]   // um dia só
+    [InlineData("2026-03-01", "2026-03-03", "2026-02-26", "2026-02-28")]   // vira o mês
+    public void Periodo_anterior_tem_o_mesmo_numero_de_dias_e_termina_na_vespera(string from, string to, string expectedFrom, string expectedTo)
+    {
+        var previous = PeriodMath.Previous(DateOnly.Parse(from), DateOnly.Parse(to));
+
+        Assert.Equal((DateOnly.Parse(expectedFrom), DateOnly.Parse(expectedTo)), previous);
+    }
+
+    [Fact]
+    public void Periodo_anterior_nao_existe_sem_as_duas_datas_ou_com_datas_trocadas()
+    {
+        Assert.Null(PeriodMath.Previous(null, new DateOnly(2026, 11, 10)));
+        Assert.Null(PeriodMath.Previous(new DateOnly(2026, 11, 10), null));
+        Assert.Null(PeriodMath.Previous(new DateOnly(2026, 11, 12), new DateOnly(2026, 11, 10)));
+    }
 }

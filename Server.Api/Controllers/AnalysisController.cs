@@ -20,7 +20,12 @@ public sealed class AnalysisController(TicketQueries queries) : ControllerBase
     {
         var inputs = await queries.InputsAsync(from, to, demo, ct);
         var attention = AttentionRules.Build(inputs, JourneyAnalyzer.Analyze(inputs), ResolutionAnalyzer.Analyze(inputs));
-        return OverviewAnalyzer.Analyze(inputs, attention);
+        var overview = OverviewAnalyzer.Analyze(inputs, attention);
+
+        // Contra o quê comparar: o período de mesmo tamanho logo antes. Só há quando o recorte tem as duas datas.
+        if (PeriodMath.Previous(from, to) is not { } before) return overview;
+        var (total, resolved) = await queries.CountAsync(before.From, before.To, demo, ct);
+        return overview with { Previous = new PreviousPeriod(before.From, before.To, total, resolved) };
     }
 
     /// <summary>Onde as pessoas travam: cada passo e cada pergunta do fluxo, com quem chegou, seguiu e parou.</summary>
