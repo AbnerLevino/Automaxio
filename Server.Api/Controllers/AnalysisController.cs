@@ -35,6 +35,16 @@ public sealed class AnalysisController(TicketQueries queries) : ControllerBase
         CancellationToken ct) =>
         JourneyAnalyzer.Analyze(await queries.InputsAsync(from, to, demo, ct));
 
+    /// <summary>
+    /// O compartilhamento de impressora: quantos atendimentos conectaram (de primeira, com o comando do erro, só com o pacote) e,
+    /// por erro, qual passo foi aplicado e se a conexão veio depois. É o que o "cérebro" vai estudar.
+    /// </summary>
+    [HttpGet("compartilhamento")]
+    public async Task<SharingOverview> GetSharing(
+        [FromQuery(Name = "de")] DateOnly? from, [FromQuery(Name = "ate")] DateOnly? to, [FromQuery(Name = "demo")] bool? demo,
+        CancellationToken ct) =>
+        SharingAnalyzer.Analyze(await queries.InputsAsync(from, to, demo, ct));
+
     /// <summary>O que a automação resolve e o que não resolve: por causa, por correção e por equipamento.</summary>
     [HttpGet("resolucao")]
     public async Task<Resolution> GetResolution(
