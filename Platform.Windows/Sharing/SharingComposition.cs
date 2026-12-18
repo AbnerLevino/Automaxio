@@ -34,6 +34,6 @@ public static class SharingComposition
         var printing = DemoPrintingProvider.Create("tudo-ok")!;
         return new SharingParts(
             table, new RulesTablePolicy(table), system, new InMemoryUndoJournal(), new DemoSharingNetwork(system, scenario),
-            new DemoPrinterSharing("HP LaserJet (demo)", "Epson de Rede (demo)"), new FixedNetworkInfo(), printing, printing, _ => "HP LaserJet (demo)");
+            new DemoPrinterSharing("HP LaserJet (demo)", "Epson de Rede (demo)", "Microsoft Print to PDF"), new FixedNetworkInfo(), printing, printing, _ => "HP LaserJet (demo)");
     }
 }

@@ -131,7 +131,8 @@ describe('Ficha do equipamento', () => {
     })));
     renderAt('/atendimentos/7');
 
-    expect(await screen.findByText('Tentativa 1 (primeira): erro 0x0000011B.')).toBeInTheDocument();
-    expect(screen.queryByText('Consultando Win32_Printer.')).not.toBeInTheDocument();   // a nota comum continua atrás do botão
+    const timeline = (await screen.findByText('Linha do tempo')).closest('.mantine-Card-root') as HTMLElement;
+    expect(within(timeline).getByText('Tentativa 1 (primeira): erro 0x0000011B.')).toBeInTheDocument();
+    expect(within(timeline).queryByText('Consultando Win32_Printer.')).not.toBeInTheDocument();   // a nota comum continua atrás do botão da linha do tempo
   });
 });

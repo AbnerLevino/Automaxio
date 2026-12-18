@@ -45,7 +45,7 @@ public class GuidedConnectFlowTests
 
         Assert.Equal("printing.share-connect", report.DiagnosticId);
         Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
-        Assert.Equal(ClosingBasis.UserAnswer, report.Closing.Basis);
+        Assert.Equal(ClosingBasis.UserAnswer, FlowAssert.Closed(report).Basis);
         var attempt = Assert.Single(Attempts(report));
         Assert.True(attempt.Connected);
         Assert.Empty(p.Journal.Entries);
@@ -100,8 +100,8 @@ public class GuidedConnectFlowTests
         var report = await p.Flow.RunAsync(p.Log);
 
         Assert.Equal(FlowResult.NotResolved, FlowAssert.Closed(report).Result);
-        Assert.Contains("0x00000035", report.Closing.Message);
-        Assert.Contains("Restaurar proteções", report.Closing.Message);
+        Assert.Contains("0x00000035", FlowAssert.Closed(report).Message);
+        Assert.Contains("Restaurar proteções", FlowAssert.Closed(report).Message);
         Assert.Equal(1 + KnowledgeTable.Default.ClientPackage.Count, Attempts(report).Count());
         Assert.Equal(2, user.TextPrompts.Count(t => !t.Secret));   // o endereço e o usuário da conta
         Assert.Contains(user.TextPrompts, t => t.Secret);                  // a senha foi pedida como segredo
@@ -219,7 +219,7 @@ public class GuidedShareServerFlowTests
 
         Assert.Equal("printing.share-server", report.DiagnosticId);
         Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
-        Assert.Contains("HP-LaserJet-demo", report.Closing.Message);
+        Assert.Contains("HP-LaserJet-demo", FlowAssert.Closed(report).Message);
         Assert.Equal(1 + KnowledgeTable.Default.ServerPackage.Count, report.Actions.Count);   // compartilhar + o pacote do servidor
         Assert.True(p.System.UserExists(SharingStepRunner.SupportAccountName));
 
@@ -242,6 +242,37 @@ public class GuidedShareServerFlowTests
         Assert.DoesNotContain(password, json);
         Assert.DoesNotContain("192.168.0.234", json);
         Assert.Contains("SERVIDOR-DEMO", json);   // o nome do computador servidor entra, como combinado
+    }
+
+    [Fact]
+    public async Task Sempre_mostra_a_lista_de_impressoras_com_as_virtuais_marcadas()
+    {
+        var user = new FakeUserInteraction().WillChoose(Printer).WillConfirm(false);
+        var p = Build(user);
+
+        await p.Flow.RunAsync(p.Log);
+
+        var offered = Assert.Single(user.Offered);
+        Assert.Contains("HP LaserJet (demo)", offered);
+        Assert.Contains("Epson de Rede (demo)", offered);
+        Assert.Contains("Microsoft Print to PDF (virtual)", offered);   // a virtual aparece, marcada, e não só as físicas
+    }
+
+    [Fact]
+    public async Task Mesmo_com_uma_fila_so_pergunta_qual_e_cancelar_nao_altera_nada()
+    {
+        var user = new FakeUserInteraction().WillChoose((string?)null);
+        var onlyVirtual = DemoPrintingProvider.Create("sem-impressora")!;
+        var system = new InMemorySharingSystem();
+        var flow = new GuidedShareServerFlow(
+            onlyVirtual, new DemoPrinterSharing("Microsoft Print to PDF"), new FixedNetworkInfo(), KnowledgeTable.Default,
+            new SharingStepRunner(system, new InMemoryUndoJournal(), KnowledgeTable.Default), new RemediationPipeline(new InMemoryAuditLog()), user);
+
+        var report = await flow.RunAsync(new CollectedEvents());
+
+        Assert.Equal(["Microsoft Print to PDF (virtual)"], Assert.Single(user.Offered));   // uma fila só, e ainda assim a pessoa escolhe
+        Assert.Equal(FlowResult.Cancelled, FlowAssert.Closed(report).Result);
+        Assert.Empty(report.Actions);
     }
 
     [Fact]
@@ -280,7 +311,7 @@ public class GuidedRestoreFlowTests
         var report = await Build(new InMemorySharingSystem(), new InMemoryUndoJournal(), new FakeUserInteraction()).RunAsync(new CollectedEvents());
 
         Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
-        Assert.Contains("nenhuma mudança", report.Closing.Message);
+        Assert.Contains("nenhuma mudança", FlowAssert.Closed(report).Message);
     }
 
     [Fact]

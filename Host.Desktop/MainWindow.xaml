@@ -83,8 +83,16 @@
         <!-- 2. Escolha da ajuda: os cartões são montados no código, a partir da lista de opções. -->
         <ScrollViewer Grid.Row="1" Grid.RowSpan="3" x:Name="ChoicePanel" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden" Padding="18,22">
             <StackPanel MaxWidth="{StaticResource ContentMaxWidth}">
-                <TextBlock Text="Com o que eu posso ajudar?" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" />
-                <TextBlock Text="Escolha uma opção. Eu começo a verificar na hora."
+                <!-- "Voltar": só aparece dentro de um submenu (ex.: Compartilhamento), para voltar à lista principal. -->
+                <Button x:Name="ChoiceBack" AutomationProperties.AutomationId="btn-choice-back" Style="{StaticResource Button.Secondary}"
+                        Visibility="Collapsed" HorizontalAlignment="Left" Padding="12,5" Margin="0,0,0,12" Click="OnChoiceBackClick">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,1,8,0" />
+                        <TextBlock Text="Voltar" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <TextBlock x:Name="ChoiceTitle" Text="Com o que eu posso ajudar?" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" />
+                <TextBlock x:Name="ChoiceSubtitle" Text="Escolha uma opção. Eu começo a verificar na hora."
                            FontSize="13" Foreground="{StaticResource Brush.TextMuted}" Margin="0,4,0,16" />
                 <StackPanel x:Name="ChoiceList" AutomationProperties.AutomationId="choice-list" />
             </StackPanel>

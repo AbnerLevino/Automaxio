@@ -33,30 +33,60 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Uma opção da tela "Com o que eu posso ajudar?": um cartão, e o que acontece ao escolhê-lo.
-    /// Sem <c>Start</c> = ainda não existe: o cartão aparece com o selo "Em breve" e o clique não faz nada.
+    /// Sem <c>Start</c> e sem <c>Children</c> = ainda não existe: o cartão aparece com o selo "Em breve" e o clique não faz nada.
+    /// Com <c>Children</c>, o clique abre um submenu com essas opções.
     /// </summary>
-    private sealed record HelpOption(string AutomationId, string Glyph, string Title, string Description, Func<Task>? Start);
+    private sealed record HelpOption(
+        string AutomationId, string Glyph, string Title, string Description, Func<Task>? Start, IReadOnlyList<HelpOption>? Children = null);
 
-    /// <summary>As ajudas que a janela oferece, na ordem dos cartões. Uma ajuda nova entra aqui, sem mexer no desenho.</summary>
+    /// <summary>
+    /// As ajudas que a janela oferece, na ordem dos cartões. Uma ajuda nova entra aqui, sem mexer no desenho.
+    /// "Compartilhamento" é um cartão que abre um submenu (<see cref="HelpOption.Children"/>) com as ajudas do assunto.
+    /// </summary>
     private IReadOnlyList<HelpOption> HelpOptions =>
     [
         new("btn-not-printing", "", "Impressora não imprime",
             "Descubro por que a impressão não sai e corrijo o que eu puder, com a sua confirmação.",
             () => StartAsync("Impressora não imprime", AppComposition.CreateGuidedFlow)),
-        new("btn-share-server", "E72D", "Compartilhar impressora",
-            "Este computador tem a impressora: eu a compartilho e preparo o computador para receber conexões.",
-            () => StartAsync("Compartilhar impressora", AppComposition.CreateShareServerFlow)),
-        new("btn-share-connect", "E71B", "Conectar a uma impressora compartilhada",
-            "Este computador vai imprimir: eu conecto à impressora de outro computador e resolvo os erros no caminho.",
-            () => StartAsync("Conectar a uma impressora compartilhada", AppComposition.CreateConnectFlow)),
-        new("btn-share-restore", "E7A7", "Restaurar proteções",
-            "Desfaço os ajustes de segurança que eu fiz neste computador para o compartilhamento funcionar.",
-            () => StartAsync("Restaurar proteções", AppComposition.CreateRestoreFlow)),
+        new("btn-sharing", "", "Compartilhamento",
+            "Compartilhar uma impressora com outros computadores da rede, ou conectar a uma que já está compartilhada.",
+            null,
+            Children:
+            [
+                new("btn-share-server", "", "Compartilhar impressora",
+                    "Este computador tem a impressora: eu a compartilho e preparo o computador para receber conexões.",
+                    () => StartAsync("Compartilhar impressora", AppComposition.CreateShareServerFlow)),
+                new("btn-share-connect", "", "Conectar a uma impressora compartilhada",
+                    "Este computador vai imprimir: eu conecto à impressora de outro computador e resolvo os erros no caminho.",
+                    () => StartAsync("Conectar a uma impressora compartilhada", AppComposition.CreateConnectFlow)),
+                new("btn-share-restore", "", "Restaurar proteções",
+                    "Desfaço os ajustes de segurança que eu fiz neste computador para o compartilhamento funcionar.",
+                    () => StartAsync("Restaurar proteções", AppComposition.CreateRestoreFlow))
+            ]),
         // Próximo passo do projeto. Até o fluxo existir, o cartão só ocupa o lugar dele, sem levar a nada.
         new("btn-install-drivers", "", "Instalar drivers",
             "Instalo o driver certo para a sua impressora.",
             null)
     ];
+
+    /// <summary>
+    /// Mostra a lista de cartões: a principal (<paramref name="parent"/> nulo) ou o submenu de um cartão que tem
+    /// <see cref="HelpOption.Children"/>. O submenu ganha o título do assunto e o botão "Voltar".
+    /// </summary>
+    private void ShowChoice(HelpOption? parent)
+    {
+        ChoiceList.Children.Clear();
+        foreach (var option in parent?.Children ?? HelpOptions) ChoiceList.Children.Add(OptionCard(option));
+        ChoiceBack.Visibility = parent is null ? Visibility.Collapsed : Visibility.Visible;
+        ChoiceTitle.Text = parent?.Title ?? "Com o que eu posso ajudar?";
+        ChoiceSubtitle.Text = parent is null ? "Escolha uma opção. Eu começo a verificar na hora." : "Escolha o que você quer fazer.";
+    }
+
+    private void OnChoiceBackClick(object sender, RoutedEventArgs e)
+    {
+        ShowChoice(null);
+        Motion.Enter(ChoicePanel);
+    }
 
     /// <summary>O texto do aviso de configuração: o atendimento funciona, mas o suporte não recebe o relatório.</summary>
     public static string ConfigWarningMessage(string problem) =>
@@ -103,7 +133,7 @@ public partial class MainWindow : Window
             _ = outbox.Sender.RunPeriodicallyAsync(AppComposition.RetryEvery, _closing.Token);
         }
 
-        foreach (var option in HelpOptions) ChoiceList.Children.Add(OptionCard(option));
+        ShowChoice(null);
 
         Closing += OnClosing;
         Closed += (_, _) => _tray.Dispose();
@@ -121,11 +151,16 @@ public partial class MainWindow : Window
         Motion.Enter(screen switch { Screen.Welcome => WelcomePanel, Screen.Choice => ChoicePanel, _ => Scroll });
     }
 
-    private void OnStartClick(object sender, RoutedEventArgs e) => ShowScreen(Screen.Choice);
+    private void OnStartClick(object sender, RoutedEventArgs e)
+    {
+        ShowChoice(null);
+        ShowScreen(Screen.Choice);
+    }
 
     private void OnOtherHelpClick(object sender, RoutedEventArgs e)
     {
         _view.ClearPinned();   // dados que só apareciam uma vez (a senha gerada) saem da tela
+        ShowChoice(null);      // volta sempre à lista principal, nunca a um submenu
         ShowScreen(Screen.Choice);
     }
 
@@ -152,7 +187,7 @@ public partial class MainWindow : Window
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var title = new StackPanel { Orientation = Orientation.Horizontal };
         title.Children.Add(new TextBlock { Text = option.Title, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Theme.Text });
-        if (option.Start is null)
+        if (option.Start is null && option.Children is null)
             title.Children.Add(new Border
             {
                 Background = Theme.WarningSoft, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 1, 8, 2),
@@ -175,7 +210,8 @@ public partial class MainWindow : Window
         var card = new Button { Style = Theme.CardButton, Content = row, Margin = new Thickness(0, 0, 0, 10) };
         System.Windows.Automation.AutomationProperties.SetAutomationId(card, option.AutomationId);
         System.Windows.Automation.AutomationProperties.SetName(card, option.Title);
-        if (option.Start is { } start) card.Click += (_, _) => _ = start();
+        if (option.Children is not null) card.Click += (_, _) => { ShowChoice(option); Motion.Enter(ChoicePanel); };
+        else if (option.Start is { } start) card.Click += (_, _) => _ = start();
         else card.Cursor = System.Windows.Input.Cursors.Arrow;   // ainda não leva a nada: nem a mãozinha de clique
         return card;
     }

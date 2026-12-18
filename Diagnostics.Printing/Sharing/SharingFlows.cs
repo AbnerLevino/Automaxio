@@ -141,24 +141,22 @@ public sealed class GuidedShareServerFlow(
     {
         Say(events, "Vou preparar este computador para compartilhar a impressora com os outros da rede.");
 
-        // 1. A impressora: só as físicas, e as filas deste computador (não as conexões com outros).
+        // 1. A impressora: SEMPRE a lista, mesmo com uma física só (as virtuais, como o PDF, também aparecem e vêm marcadas).
+        //    Ficam de fora só as conexões com impressoras de outros computadores (\servidor\nome): não há o que compartilhar nelas.
         var states = await system.GetPrinterStatesAsync(ct);
         if (!states.IsConsulted)
             return Done(FlowResult.Inconclusive, ClosingBasis.None, "Não consegui listar as impressoras deste computador.", "Não foi possível listar as impressoras.", OverallStatus.Inconclusive);
 
-        var printers = states.Items.Where(p => !PrinterClassifier.IsVirtualPort(p.PortName) && !p.Name.StartsWith(@"\\", StringComparison.Ordinal)).Select(p => p.Name).ToList();
-        if (printers.Count == 0)
+        var queues = states.Items.Where(p => !p.Name.StartsWith(@"\\", StringComparison.Ordinal)).ToList();
+        if (queues.Count == 0)
             return Done(FlowResult.Inconclusive, ClosingBasis.None,
-                "Não encontrei nenhuma impressora física instalada neste computador. Ligue a impressora, espere o Windows instalá-la e comece de novo.",
-                "Nenhuma impressora física encontrada.", OverallStatus.Inconclusive);
+                "Não encontrei nenhuma impressora instalada neste computador. Ligue a impressora, espere o Windows instalá-la e comece de novo.",
+                "Nenhuma impressora encontrada.", OverallStatus.Inconclusive);
 
-        var printer = printers[0];
-        if (printers.Count > 1)
-        {
-            var choice = await User.ChooseAsync("Qual impressora você quer compartilhar?", [.. printers.Select(n => new Choice(n, n))], ct);
-            if (choice is null) return Done(FlowResult.Cancelled, ClosingBasis.None, "Você cancelou. Nada foi alterado.", "Atendimento cancelado.", OverallStatus.NotEvaluated);
-            printer = choice.Id;
-        }
+        var options = queues.Select(q => new Choice(q.Name, PrinterClassifier.IsVirtualPort(q.PortName) ? $"{q.Name} (virtual)" : q.Name)).ToList();
+        var chosen = await User.ChooseAsync("Qual impressora você quer compartilhar?", options, ct);
+        if (chosen is null) return Done(FlowResult.Cancelled, ClosingBasis.None, "Você cancelou. Nada foi alterado.", "Atendimento cancelado.", OverallStatus.NotEvaluated);
+        var printer = chosen.Id;
 
         // 2. O compartilhamento.
         var state = await sharing.GetAsync(printer, ct);

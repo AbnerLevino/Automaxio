@@ -16,6 +16,8 @@ public sealed class FakeUserInteraction : IUserInteraction
 
     public List<ConfirmationPrompt> Confirmed { get; } = [];
     public List<string> Questions { get; } = [];
+    /// <summary>Os rótulos das opções de cada pergunta "qual?" que foi feita, na ordem.</summary>
+    public List<IReadOnlyList<string>> Offered { get; } = [];
     public List<string> PhysicalRequests { get; } = [];
     /// <summary>As perguntas de texto feitas. O que a pessoa digitou fica só na fila de respostas.</summary>
     public List<TextPrompt> TextPrompts { get; } = [];
@@ -47,6 +49,7 @@ public sealed class FakeUserInteraction : IUserInteraction
     public Task<Choice?> ChooseAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken)
     {
         Questions.Add(question);
+        Offered.Add([.. options.Select(o => o.Label)]);
         var id = Next(_choices, "escolha");
         if (id is null) return Task.FromResult<Choice?>(null);
         return Task.FromResult<Choice?>(options.Single(o => o.Id == id));
