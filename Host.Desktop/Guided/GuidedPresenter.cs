@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using AutomationPlatform.Contracts;
 using AutomationPlatform.Diagnostics.Printing;
+using AutomationPlatform.Diagnostics.Printing.Sharing;
 using AutomationPlatform.Host.Desktop.Chat;
 
 namespace AutomationPlatform.Host.Desktop.Guided;
@@ -30,7 +31,7 @@ public sealed class GuidedPresenter(ChatPacing pacing, IReportSink sink, TimeSpa
         $"O atendimento ficou {Minutes(_limit)} sem resposta e foi encerrado. Nada mais foi alterado.";
 
     public async Task<DiagnosticReport> RunAsync(
-        Func<IUserInteraction, GuidedNotPrintingFlow> createFlow, IGuidedScreen screen, CancellationToken cancellationToken)
+        Func<IUserInteraction, IGuidedFlow> createFlow, IGuidedScreen screen, CancellationToken cancellationToken)
     {
         var queue = Channel.CreateUnbounded<ScreenItem>(new UnboundedChannelOptions { SingleReader = true });
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -117,6 +118,13 @@ public sealed class GuidedPresenter(ChatPacing pacing, IReportSink sink, TimeSpa
                 }
                 if (GuidedSpeech.For(e) is { } speech)
                     await screen.SpeakAsync(speech, ct);
+                // O comando que acabou de ser dado (com o "Ver mais") e os cartões que só a tela vê (endereço, senha).
+                if (e is StepExplained step) await screen.ShowExplanationAsync(step, ct);
+                else if (e is InfoCard card) await screen.ShowInfoCardAsync(card, ct);
+                break;
+
+            case TextItem t:
+                Complete(t.Reply, await AwaitUserAsync(c => screen.AskTextAsync(t.Prompt, c), ct));
                 break;
 
             case ConfirmItem c:

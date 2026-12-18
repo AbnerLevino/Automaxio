@@ -1,6 +1,7 @@
 using System.Net.Http;
 using AutomationPlatform.Contracts;
 using AutomationPlatform.Diagnostics.Printing;
+using AutomationPlatform.Diagnostics.Printing.Sharing;
 using AutomationPlatform.Engine;
 using AutomationPlatform.Host.Desktop.Chat;
 using AutomationPlatform.Host.Desktop.Reporting;
@@ -54,10 +55,47 @@ public static class AppComposition
         return new OutboxReportSink(outbox, sender, origin);
     }
 
+    /// <summary>
+    /// O prefixo dos cenários de demonstração do compartilhamento: <c>--demo compartilhar-rodada2</c>. Nesses, o compartilhamento
+    /// roda sobre o "Windows falso" e a rede falsa com esse cenário, e o "Impressora não imprime" usa o cenário "tudo-ok".
+    /// </summary>
+    public const string SharingDemoPrefix = "compartilhar-";
+
+    /// <summary>O cenário do compartilhamento na demonstração (conecta, rodada2, pacote ou falha); null = sem demonstração do compartilhamento.</summary>
+    public static string? SharingDemoName =>
+        DemoName is { } name && name.StartsWith(SharingDemoPrefix, StringComparison.OrdinalIgnoreCase) ? name[SharingDemoPrefix.Length..].ToLowerInvariant() : null;
+
+    /// <summary>O cenário do "Impressora não imprime": o escolhido, ou um que não atrapalha quando a demonstração é do compartilhamento.</summary>
+    private static string? PrintingDemoName => SharingDemoName is not null ? "tudo-ok" : DemoName;
+
+    private static Platform.Windows.Sharing.SharingParts? _sharing;
+
+    /// <summary>As peças do compartilhamento (Windows real ou falso), criadas uma vez: o diário e o "Windows falso" precisam ser os mesmos nos três fluxos.</summary>
+    private static Platform.Windows.Sharing.SharingParts Sharing => _sharing ??=
+        SharingDemoName is { } scenario
+            ? Platform.Windows.Sharing.SharingComposition.CreateDemo(scenario)
+              ?? throw new InvalidOperationException($"Cenário de compartilhamento desconhecido: '{scenario}'. Use um destes: {string.Join(", ", DemoSharingNetwork.Scenarios)}.")
+            : Platform.Windows.Sharing.SharingComposition.Create();
+
+    /// <summary>O fluxo do computador que TEM a impressora: compartilha e prepara este computador para receber conexões.</summary>
+    public static GuidedShareServerFlow CreateShareServerFlow(IUserInteraction user) =>
+        new(Sharing.Printing, Sharing.Sharing, Sharing.Info, Sharing.Table, new SharingStepRunner(Sharing.System, Sharing.Journal, Sharing.Table),
+            new RemediationPipeline(new InMemoryAuditLog()), user);
+
+    /// <summary>O fluxo do computador que VAI IMPRIMIR: conecta à impressora de outro computador, tratando os erros no caminho.</summary>
+    public static GuidedConnectFlow CreateConnectFlow(IUserInteraction user) =>
+        new(Sharing.Network, Sharing.Info, Sharing.Table, Sharing.Policy,
+            (server, credentials) => new SharingStepRunner(Sharing.System, Sharing.Journal, Sharing.Table, null, server, credentials),
+            new ActionCatalog([new PrintTestPageAction(Sharing.Printing, Sharing.Control)]), new RemediationPipeline(new InMemoryAuditLog()),
+            Sharing.QueueNameFor, user);
+
+    /// <summary>"Restaurar proteções": desfaz o que o diário guardou.</summary>
+    public static GuidedRestoreFlow CreateRestoreFlow(IUserInteraction user) => new(Sharing.Journal, Sharing.System, Sharing.Table, user);
+
     public static DiagnosticRegistry CreateRegistry() =>
-        DemoName is null
+        PrintingDemoName is null
             ? PrintingComposition.CreateRegistry()
-            : PrintingComposition.CreateDemoRegistry(DemoName)
+            : PrintingComposition.CreateDemoRegistry(PrintingDemoName)
               ?? throw new InvalidOperationException(
                   $"Cenário de demonstração desconhecido: '{DemoName}'. Use um destes: {string.Join(", ", DemoPrintingProvider.Scenarios.Keys)}.");
 
@@ -67,9 +105,9 @@ public static class AppComposition
     /// </summary>
     public static GuidedNotPrintingFlow CreateGuidedFlow(IUserInteraction user)
     {
-        var parts = DemoName is null
+        var parts = PrintingDemoName is null
             ? PrintingComposition.CreateGuidedParts()
-            : PrintingComposition.CreateDemoGuidedParts(DemoName)
+            : PrintingComposition.CreateDemoGuidedParts(PrintingDemoName)
               ?? throw new InvalidOperationException(
                   $"Cenário de demonstração desconhecido: '{DemoName}'. Use um destes: {string.Join(", ", DemoPrintingProvider.Scenarios.Keys)}.");
         return new GuidedNotPrintingFlow(parts.Scenario, new ActionCatalog(parts.Actions),

@@ -14,6 +14,7 @@ public static class GuidedSpeech
     {
         Narration n => n.Message,
         StepStarted s => StepText(s.Key, s.Label),
+        // O comando com o "Ver mais" é falado e desenhado pela própria tela (ShowExplanationAsync), numa bolha só.
         CauseFound c => CauseWording.Plain(c.Code, c.PrinterName, c.Description),
         NoCauseFound n => n.Message,
         ActionFinished a => ActionText(a.Record),
@@ -68,6 +69,15 @@ public static class GuidedSpeech
     public const string CopySummary = "Copiar resumo para o suporte";
     public const string Copied = "Resumo copiado";
     public const string CouldNotCopy = "Não consegui copiar";
+    public const string Continue = "Continuar";
+    public const string CopyData = "Copiar dados";
+    public const string SeeMore = "Ver mais ▾";
+    public const string SeeLess = "Ver menos ▴";
+    public const string WhatItDoes = "O que faz";
+    public const string WhyNow = "Por que agora";
+    public const string WhatItLowers = "O que reduz";
+    public const string HowToUndo = "Como desfazer";
+    public const string Equivalent = "Comando equivalente (só para você entender; o programa não o executa como texto)";
 
     // Enquanto o relatório não for enviado a lugar nenhum, o texto não pode dizer que foi: só diz o que é verdade.
     public const string FeedbackTitle = "Como foi o atendimento?";

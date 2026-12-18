@@ -152,16 +152,16 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
             body.Children.Add(block);
             await StreamAsync(block, line);
         }
-        if (message.CopyText is { } note) body.Children.Add(CopyButton(note));
+        if (message.CopyText is { } note) body.Children.Add(CopyButton(note, message.CopyLabel ?? GuidedSpeech.CopySummary));
         SmoothScroll.ToEnd(scroll);
     }
 
     /// <summary>"Copiar resumo": põe o texto na área de transferência e diz o que aconteceu (ela pode estar em uso por outro programa).</summary>
-    private static Button CopyButton(string note)
+    private static Button CopyButton(string note, string label)
     {
         var button = new Button
         {
-            Content = GuidedSpeech.CopySummary, Style = Theme.SecondaryButton,
+            Content = label, Style = Theme.SecondaryButton,
             Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Left
         };
         System.Windows.Automation.AutomationProperties.SetAutomationId(button, "btn-copy-summary");
@@ -262,6 +262,127 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
             ? GuidedSpeech.Finish
             : string.Join("  ", new[] { feedback.Rating is { } r ? new string('★', r) + new string('☆', 5 - r) : null, feedback.Comment }.Where(t => t is not null));
         return feedback;
+    }
+
+    /// <summary>
+    /// Pede um texto: o computador pergunta, aparece uma caixa (mascarada quando é senha) com "Continuar" e "Cancelar", e a
+    /// resposta vira uma bolha do usuário (a senha só como pontinhos). Aqui o texto não é guardado em lugar nenhum.
+    /// </summary>
+    public async Task<string?> AskTextAsync(TextPrompt prompt, CancellationToken cancellationToken = default)
+    {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(closing, cancellationToken);
+        var typing = ShowTyping();
+        await WaitAsync(pacing.Thinking(prompt.Question));
+        await SpeakAsync(typing, prompt.Question);
+
+        Control input;
+        Func<string> read;
+        Action<Action> onChanged;
+        if (prompt.Secret)
+        {
+            var box = new PasswordBox
+            {
+                Padding = new Thickness(8, 6, 8, 6), FontSize = 14, BorderBrush = Theme.Border, Background = Theme.Surface,
+                Foreground = Theme.Text, MaxLength = 128
+            };
+            (input, read, onChanged) = (box, () => box.Password, changed => box.PasswordChanged += (_, _) => changed());
+        }
+        else
+        {
+            var box = new TextBox { Style = Theme.CommentBox, MaxLength = 253, FontSize = 14 };
+            (input, read, onChanged) = (box, () => box.Text, changed => box.TextChanged += (_, _) => changed());
+        }
+        System.Windows.Automation.AutomationProperties.SetAutomationId(input, prompt.Secret ? "text-secret" : "text-input");
+        System.Windows.Automation.AutomationProperties.SetName(input, prompt.Question);
+
+        var ok = new Button { Content = GuidedSpeech.Continue, Style = Theme.PrimaryButton, IsEnabled = false, Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = GuidedSpeech.Cancel, Style = Theme.SecondaryButton };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(ok, "btn-text-ok");
+        onChanged(() => ok.IsEnabled = read().Trim().Length > 0);
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        var body = new StackPanel();
+        body.Children.Add(input);
+        if (prompt.Hint is { Length: > 0 } hint && !prompt.Secret)
+            body.Children.Add(new TextBlock { Text = $"Exemplo: {hint}", FontSize = 12, Margin = new Thickness(0, 6, 0, 0), Foreground = Theme.TextMuted });
+        body.Children.Add(buttons);
+
+        var card = new Border
+        {
+            Background = Theme.Surface, BorderBrush = Theme.Border, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(16, 12, 16, 14), Margin = new Thickness(Indent, 4, 0, 12), MaxWidth = 480,
+            HorizontalAlignment = HorizontalAlignment.Left, Child = body
+        };
+        Append(card);
+        _ = input.Dispatcher.BeginInvoke(() => input.Focus(), System.Windows.Threading.DispatcherPriority.Loaded);
+
+        var done = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ok.Click += (_, _) => done.TrySetResult(prompt.Secret ? read() : read().Trim());
+        cancel.Click += (_, _) => done.TrySetResult(null);
+        input.KeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Enter && ok.IsEnabled) ok.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        };
+        using var registration = both.Token.Register(() => done.TrySetCanceled(both.Token));
+        string? text;
+        try { text = await done.Task; }
+        catch (OperationCanceledException) { Remove(card); throw; }
+
+        Remove(card);
+        AddBubble(fromComputer: false, out var reply);
+        reply.Text = text is null ? GuidedSpeech.Cancel : prompt.Secret ? new string('•', Math.Min(text.Length, 12)) : text;
+        return text;
+    }
+
+    /// <summary>
+    /// Um comando que a automação acabou de dar: a fala (digitada como as outras) e, dentro da MESMA bolha, um "Ver mais"
+    /// que abre o que ele faz, por que agora, o que reduz, como desfazer e o equivalente técnico (só para o técnico ler).
+    /// </summary>
+    public async Task ShowExplanationAsync(string title, StepNote note)
+    {
+        DimPrevious();
+        var bubble = ShowTyping();
+        await WaitAsync(pacing.Thinking(title));
+
+        var headline = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Theme.Text };
+        var details = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
+        void Line(string label, string text, bool mono = false)
+        {
+            details.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, FontSize = 12, Margin = new Thickness(0, 6, 0, 0), Foreground = Theme.TextMuted });
+            details.Children.Add(new TextBlock
+            {
+                Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Theme.Text, FontSize = mono ? 12 : 13,
+                FontFamily = mono ? new FontFamily("Consolas") : new TextBlock().FontFamily
+            });
+        }
+        Line(GuidedSpeech.WhatItDoes, note.What);
+        Line(GuidedSpeech.WhyNow, note.Why);
+        Line(GuidedSpeech.WhatItLowers, note.Lowers);
+        Line(GuidedSpeech.HowToUndo, note.Undo);
+        if (note.Equivalent is { Length: > 0 } equivalent) Line(GuidedSpeech.Equivalent, equivalent, mono: true);
+
+        var toggle = new Button
+        {
+            Content = GuidedSpeech.SeeMore, Style = Theme.SecondaryButton, FontSize = 12, Padding = new Thickness(10, 3, 10, 3),
+            Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left
+        };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(toggle, "btn-see-more");
+        toggle.Click += (_, _) =>
+        {
+            var open = details.Visibility != Visibility.Visible;
+            details.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            toggle.Content = open ? GuidedSpeech.SeeLess : GuidedSpeech.SeeMore;
+            SmoothScroll.ToEnd(scroll);
+        };
+
+        var content = new StackPanel();
+        content.Children.Add(headline);
+        content.Children.Add(toggle);
+        content.Children.Add(details);
+        bubble.Child = content;
+        await StreamAsync(headline, title);
     }
 
     /// <summary>Tudo o que já está na conversa fica mais apagado quando uma fala nova chega.</summary>

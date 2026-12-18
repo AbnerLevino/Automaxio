@@ -39,3 +39,8 @@ public sealed class ResolvedItem(string question) : PromptItem<ResolutionAnswer>
 {
     public string Question { get; } = question;
 }
+
+public sealed class TextItem(TextPrompt prompt) : PromptItem<string?>
+{
+    public TextPrompt Prompt { get; } = prompt;
+}

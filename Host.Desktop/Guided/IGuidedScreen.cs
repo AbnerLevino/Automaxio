@@ -24,6 +24,15 @@ public interface IGuidedScreen
     /// <summary>Pede a avaliação e o comentário do usuário. Tudo é opcional: devolve o que ele preencheu (pode vir vazio).</summary>
     Task<ServiceFeedback> CollectFeedbackAsync(CancellationToken cancellationToken);
 
+    /// <summary>Pede um texto (o endereço do servidor, uma senha). Null = a pessoa cancelou. Quem não sabe pedir texto responde "cancelou".</summary>
+    Task<string?> AskTextAsync(TextPrompt prompt, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+
+    /// <summary>Um comando que a automação vai dar, com o "Ver mais" que explica o que ele faz.</summary>
+    Task ShowExplanationAsync(StepExplained step, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Um cartão de informação (endereço do servidor, senha gerada), com botão de copiar quando há o que copiar.</summary>
+    Task ShowInfoCardAsync(InfoCard card, CancellationToken cancellationToken) => Task.CompletedTask;
+
     /// <summary>Mostra que o atendimento terminou e deixa a tela pronta para um novo.</summary>
     Task ShowClosedAsync(CancellationToken cancellationToken);
 }

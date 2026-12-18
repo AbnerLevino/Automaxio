@@ -15,10 +15,11 @@ public enum ChatTone { Good, Problem, Neutral, Error }
 /// <param name="Text">Fala da narração, ou o título da conclusão.</param>
 /// <param name="Detail">Só na conclusão: o resumo do que ele concluiu.</param>
 /// <param name="Lines">Só na conclusão: achados, consequências e próximos passos, um por linha.</param>
-/// <param name="CopyText">Só na conclusão que manda ao suporte: o resumo que o botão "Copiar resumo" põe na área de transferência.</param>
+/// <param name="CopyText">O que o botão de copiar põe na área de transferência (o resumo para o suporte, ou os dados do servidor).</param>
+/// <param name="CopyLabel">O texto do botão; null = "Copiar resumo para o suporte".</param>
 public sealed record ChatMessage(
     ChatKind Kind, string Text, ChatTone Tone = ChatTone.Neutral,
-    string? Detail = null, IReadOnlyList<string>? Lines = null, string? CopyText = null);
+    string? Detail = null, IReadOnlyList<string>? Lines = null, string? CopyText = null, string? CopyLabel = null);
 
 /// <summary>Traduz o relatório do Engine para o cartão de conclusão do chat. Sem tela: dá para testar.</summary>
 public static class ReportToChat

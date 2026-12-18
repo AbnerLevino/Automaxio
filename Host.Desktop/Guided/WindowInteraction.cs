@@ -19,6 +19,9 @@ public sealed class WindowInteraction(ChannelWriter<ScreenItem> queue) : IUserIn
     public Task<PhysicalActionReply> RequestPhysicalActionAsync(string instruction, CancellationToken cancellationToken) =>
         AskAsync(new PhysicalItem(instruction), cancellationToken);
 
+    public Task<string?> AskTextAsync(TextPrompt prompt, CancellationToken cancellationToken) =>
+        AskAsync(new TextItem(prompt), cancellationToken);
+
     public Task<ResolutionAnswer> AskIfResolvedAsync(string question, CancellationToken cancellationToken) =>
         AskAsync(new ResolvedItem(question), cancellationToken);
 

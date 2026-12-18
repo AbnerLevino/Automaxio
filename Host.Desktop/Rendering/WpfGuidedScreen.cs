@@ -71,6 +71,21 @@ public sealed class WpfGuidedScreen(ChatView view, Border boardHost) : IGuidedSc
 
     public Task<ServiceFeedback> CollectFeedbackAsync(CancellationToken cancellationToken) => view.AskFeedbackAsync(cancellationToken);
 
+    public Task<string?> AskTextAsync(TextPrompt prompt, CancellationToken cancellationToken) => view.AskTextAsync(prompt, cancellationToken);
+
+    public async Task ShowExplanationAsync(StepExplained step, CancellationToken cancellationToken)
+    {
+        await view.WaitAsync(view.Pacing.Reading(_previousSpeech));
+        _previousSpeech = step.Title;
+        await view.ShowExplanationAsync(step.Title, step.Note);
+    }
+
+    public async Task ShowInfoCardAsync(InfoCard card, CancellationToken cancellationToken)
+    {
+        await view.WaitAsync(view.Pacing.Reading(_previousSpeech));
+        await view.ShowCardAsync(new ChatMessage(ChatKind.Conclusion, card.Title, ChatTone.Good, null, card.Lines, card.CopyText, GuidedSpeech.CopyData));
+    }
+
     public Task ShowClosedAsync(CancellationToken cancellationToken) => SpeakAsync(GuidedSpeech.Closed, cancellationToken);
 
     public async Task ShowConclusionAsync(ChatMessage conclusion, CancellationToken cancellationToken)

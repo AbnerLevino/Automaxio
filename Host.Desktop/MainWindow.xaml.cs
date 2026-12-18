@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using AutomationPlatform.Contracts;
+using AutomationPlatform.Diagnostics.Printing.Sharing;
 using AutomationPlatform.Host.Desktop.Composition;
 using AutomationPlatform.Host.Desktop.Guided;
 using AutomationPlatform.Host.Desktop.Rendering;
@@ -41,7 +42,16 @@ public partial class MainWindow : Window
     [
         new("btn-not-printing", "", "Impressora não imprime",
             "Descubro por que a impressão não sai e corrijo o que eu puder, com a sua confirmação.",
-            () => StartAsync("Impressora não imprime")),
+            () => StartAsync("Impressora não imprime", AppComposition.CreateGuidedFlow)),
+        new("btn-share-server", "E72D", "Compartilhar impressora",
+            "Este computador tem a impressora: eu a compartilho e preparo o computador para receber conexões.",
+            () => StartAsync("Compartilhar impressora", AppComposition.CreateShareServerFlow)),
+        new("btn-share-connect", "E71B", "Conectar a uma impressora compartilhada",
+            "Este computador vai imprimir: eu conecto à impressora de outro computador e resolvo os erros no caminho.",
+            () => StartAsync("Conectar a uma impressora compartilhada", AppComposition.CreateConnectFlow)),
+        new("btn-share-restore", "E7A7", "Restaurar proteções",
+            "Desfaço os ajustes de segurança que eu fiz neste computador para o compartilhamento funcionar.",
+            () => StartAsync("Restaurar proteções", AppComposition.CreateRestoreFlow)),
         // Próximo passo do projeto. Até o fluxo existir, o cartão só ocupa o lugar dele, sem levar a nada.
         new("btn-install-drivers", "", "Instalar drivers",
             "Instalo o driver certo para a sua impressora.",
@@ -191,7 +201,7 @@ public partial class MainWindow : Window
         _closing.Cancel();
     }
 
-    private async Task StartAsync(string chosen)
+    private async Task StartAsync(string chosen, Func<IUserInteraction, IGuidedFlow> createFlow)
     {
         // Um atendimento por vez: a escolha só fica disponível de novo quando o anterior termina.
         if (_inService) return;
@@ -212,7 +222,7 @@ public partial class MainWindow : Window
             {
                 Drafts = AppComposition.Outbox is { } outbox ? partial => SaveDraft(outbox, partial) : null
             };
-            var report = await presenter.RunAsync(AppComposition.CreateGuidedFlow, new WpfGuidedScreen(_view, BoardHost), _closing.Token);
+            var report = await presenter.RunAsync(createFlow, new WpfGuidedScreen(_view, BoardHost), _closing.Token);
             ShowDelivery(report);
         }
         catch (OperationCanceledException) { /* o programa está fechando de verdade */ }
