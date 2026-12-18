@@ -98,3 +98,12 @@ export function useEnvironment() {
     staleTime: Infinity,
   });
 }
+
+/** O compartilhamento de impressora: o que a automação tentou, qual passo veio antes de cada conexão. */
+export function useSharing(period: PeriodFilter) {
+  return useQuery({
+    queryKey: [...keys.analysis, 'compartilhamento', period],
+    queryFn: async () => unwrap(await api.GET('/api/analise/compartilhamento', { params: { query: period } })),
+    placeholderData: keepPreviousData,
+  });
+}

@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import type { DiagnosticReport, JourneyAnalysis, Overview, Resolution, TicketDetail, TicketListItem, TicketPage } from '../api/client';
+import type { DiagnosticReport, JourneyAnalysis, Overview, Resolution, SharingOverview, TicketDetail, TicketListItem, TicketPage } from '../api/client';
 
 // Uma API falsa para os testes do painel: as telas fazem as mesmas chamadas, e os testes conferem o que foi pedido.
 
@@ -101,6 +101,21 @@ export const overview: Overview = {
   attention: [{ code: 'cause-never-resolved', text: 'A causa “Impressora pausada” apareceu em 3 atendimentos e a automação não resolveu nenhum.', query: 'causa=printer.paused' }],
 };
 
+export const sharing: SharingOverview = {
+  total: 6,
+  sessions: 5,
+  connected: 4,
+  connectedFirstTry: 1,
+  neededTargeted: 2,
+  neededPackage: 2,
+  pairs: [
+    { error: '0x0000011B', stepId: 'printing.share.rpc-privacy-off', tried: 3, connected: 3 },
+    { error: '0x00000035', stepId: 'printing.share.insecure-guest-on', tried: 2, connected: 0 },
+  ],
+  versions: [{ version: 1, sessions: 5, connected: 4 }],
+  servers: [{ server: 'SERVIDOR', sessions: 4, connected: 3 }],
+};
+
 export const journey: JourneyAnalysis = {
   attendances: 10,
   withoutTimeline: 2,
@@ -158,6 +173,10 @@ export const server = setupServer(
   http.get('*/api/analise/resolucao', ({ request }) => {
     requests.push({ method: 'GET', url: new URL(request.url) });
     return HttpResponse.json(resolution);
+  }),
+  http.get('*/api/analise/compartilhamento', ({ request }) => {
+    requests.push({ method: 'GET', url: new URL(request.url) });
+    return HttpResponse.json(sharing);
   }),
   http.get('*/api/clientes', () => HttpResponse.json([{ code: 'MERCADO-BOM', name: 'Mercado Bom', active: true }])),
   http.get('*/api/ambiente', () => HttpResponse.json({ version: '1.0.0', listeningOnNetwork: false, insecureHttpOnNetwork: false, repeatWindowDays: 30 })),

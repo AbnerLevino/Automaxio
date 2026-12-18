@@ -257,3 +257,50 @@ describe('Barra de período', () => {
     expect(screen.getByText('2026-11-10 a 2026-11-23')).toBeInTheDocument();
   });
 });
+
+describe('Compartilhamento (na Resolução)', () => {
+  it('mostra quantos conectaram e como: de primeira, com o comando do erro, só com o pacote', async () => {
+    renderAt('/resolucao');
+
+    const card = (await screen.findByText('Compartilhamento de impressora')).closest('.mantine-Card-root') as HTMLElement;
+    expect(within(card).getByText(/4 de 5 conectaram\. 1 de 6 atendimentos não chegaram a tentar conectar\./)).toBeInTheDocument();
+    expect(within(card).getByText('De primeira, sem ajuste: 1 de 5')).toBeInTheDocument();
+    expect(within(card).getByText('Com o comando do erro: 2 de 5')).toBeInTheDocument();
+    expect(within(card).getByText('Chegaram ao pacote completo: 2 de 5')).toBeInTheDocument();
+  });
+
+  it('mostra qual passo veio antes de cada conexão, com a ressalva de que é evidência e não prova', async () => {
+    renderAt('/resolucao');
+
+    const row = (await screen.findByText('printing.share.rpc-privacy-off')).closest('tr')!;
+    expect(within(row).getByText('0x0000011B')).toBeInTheDocument();
+    expect(within(row).getByText('3 de 3')).toBeInTheDocument();
+    const failing = screen.getByText('printing.share.insecure-guest-on').closest('tr')!;
+    expect(within(failing).getByText('0 de 2')).toBeInTheDocument();
+    expect(screen.getByText(/é evidência, não prova/)).toBeInTheDocument();
+  });
+
+  it('compara as versões da tabela e lista os servidores pelo nome', async () => {
+    renderAt('/resolucao');
+
+    expect(await screen.findByText('v1: 4 de 5 conectaram')).toBeInTheDocument();
+    expect(screen.getByText('SERVIDOR: 3 de 4 conectaram')).toBeInTheDocument();
+  });
+
+  it('sem atendimentos de compartilhamento, o cartão diz isso em vez de sumir', async () => {
+    server.use(http.get('*/api/analise/compartilhamento', () => HttpResponse.json({
+      total: 0, sessions: 0, connected: 0, connectedFirstTry: 0, neededTargeted: 0, neededPackage: 0, pairs: [], versions: [], servers: [],
+    })));
+    renderAt('/resolucao');
+
+    expect(await screen.findByText('Nenhum atendimento de compartilhamento neste recorte.')).toBeInTheDocument();
+  });
+
+  it('se a rota do compartilhamento falhar, o resto da Resolução continua inteiro', async () => {
+    server.use(http.get('*/api/analise/compartilhamento', () => HttpResponse.json({ title: 'erro' }, { status: 500 })));
+    renderAt('/resolucao');
+
+    expect(await screen.findByText('Por causa encontrada')).toBeInTheDocument();
+    expect(screen.queryByText('Compartilhamento de impressora')).not.toBeInTheDocument();
+  });
+});

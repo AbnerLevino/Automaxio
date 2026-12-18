@@ -10,6 +10,7 @@ export type TicketDetail = S['TicketDetail'];
 export type Overview = S['Overview'];
 export type JourneyAnalysis = S['JourneyAnalysis'];
 export type Resolution = S['Resolution'];
+export type SharingOverview = S['SharingOverview'];
 export type Destination = S['Destination'];
 export type StepStat = S['StepStat'];
 export type QuestionStat = S['QuestionStat'];

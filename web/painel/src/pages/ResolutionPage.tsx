@@ -1,7 +1,7 @@
-import { Alert, Anchor, Card, Group, Loader, Stack, Table, Text, Title } from '@mantine/core';
+import { Alert, Anchor, Card, Code, Group, Loader, Stack, Table, Text, Title } from '@mantine/core';
 import { Link } from 'react-router';
-import type { Resolution } from '../api/client';
-import { useResolution } from '../api/hooks';
+import type { Resolution, SharingOverview } from '../api/client';
+import { useResolution, useSharing } from '../api/hooks';
 import { category, driverStatus } from '../labels';
 import { usePeriod } from '../period';
 
@@ -29,7 +29,81 @@ export function ResolutionPage() {
           <EquipmentCards resolution={data} />
         </>
       )}
+      <SharingCard />
     </Stack>
+  );
+}
+
+/**
+ * O compartilhamento de impressora: quantos conectaram (de primeira, com o comando do erro, só com o pacote) e, por erro, qual
+ * passo veio antes de cada conexão. É o que o cérebro estuda. Contagens sempre como "X de Y"; nada de porcentagem.
+ */
+function SharingCard() {
+  const { period } = usePeriod();
+  const { data, isPending, isError } = useSharing(period);
+  if (isPending || isError) return null;   // um aviso a mais não pode atrapalhar o resto da página
+  return <SharingBody sharing={data} />;
+}
+
+function SharingBody({ sharing }: { sharing: SharingOverview }) {
+  return (
+    <Card withBorder radius="md">
+      <Title order={4} mb={4}>Compartilhamento de impressora</Title>
+      {sharing.total === 0 ? (
+        <Text size="sm" c="dimmed">Nenhum atendimento de compartilhamento neste recorte.</Text>
+      ) : (
+        <Stack gap="sm">
+          <Text size="sm" c="dimmed">
+            {sharing.connected} de {sharing.sessions} conectaram.
+            {sharing.total > sharing.sessions && ` ${sharing.total - sharing.sessions} de ${sharing.total} atendimentos não chegaram a tentar conectar.`}
+          </Text>
+          <Group gap="xl">
+            <Text size="sm">De primeira, sem ajuste: {sharing.connectedFirstTry} de {sharing.sessions}</Text>
+            <Text size="sm">Com o comando do erro: {sharing.neededTargeted} de {sharing.sessions}</Text>
+            <Text size="sm">Chegaram ao pacote completo: {sharing.neededPackage} de {sharing.sessions}</Text>
+          </Group>
+
+          {sharing.pairs.length > 0 && (
+            <div>
+              <Text size="sm" fw={600} mb={4}>Qual passo veio antes de cada conexão</Text>
+              <Table.ScrollContainer minWidth={560}>
+                <Table verticalSpacing="xs">
+                  <Table.Thead>
+                    <Table.Tr><Table.Th>Erro</Table.Th><Table.Th>Passo aplicado</Table.Th><Table.Th>Aplicado</Table.Th><Table.Th>Conectou depois</Table.Th></Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {sharing.pairs.map((p) => (
+                      <Table.Tr key={`${p.error}-${p.stepId}`}>
+                        <Table.Td>{p.error ? <Code>{p.error}</Code> : <Text size="sm" c="dimmed">sem código</Text>}</Table.Td>
+                        <Table.Td><Code>{p.stepId}</Code></Table.Td>
+                        <Table.Td>{p.tried}</Table.Td>
+                        <Table.Td>{p.connected} de {p.tried}</Table.Td>
+                      </Table.Tr>
+                    ))}
+                  </Table.Tbody>
+                </Table>
+              </Table.ScrollContainer>
+              <Text size="xs" c="dimmed" mt={4}>
+                Num ajuste aplicado junto com outros, o resultado é do conjunto: é evidência, não prova de qual deles resolveu.
+              </Text>
+            </div>
+          )}
+
+          <Group gap="xl" align="start">
+            <div>
+              <Text size="sm" fw={600}>Versão da tabela de conhecimento</Text>
+              {sharing.versions.map((v) => <Text key={v.version} size="sm">v{v.version}: {v.connected} de {v.sessions} conectaram</Text>)}
+            </div>
+            {sharing.servers.length > 0 && (
+              <div>
+                <Text size="sm" fw={600}>Servidores (pelo nome)</Text>
+                {sharing.servers.map((s) => <Text key={s.server} size="sm">{s.server}: {s.connected} de {s.sessions} conectaram</Text>)}
+              </div>
+            )}
+          </Group>
+        </Stack>
+      )}
+    </Card>
   );
 }
 

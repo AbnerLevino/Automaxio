@@ -108,10 +108,13 @@ const destinationNote: Record<TicketListItem['destination'], string> = {
   Failed: 'A execução falhou.',
 };
 
+/** As tentativas de conexão do compartilhamento são o centro desse atendimento: aparecem sem ligar as notas técnicas. */
+const isConnectAttempt = (entry: TimelineEntry) => entry.data?.type === 'connect-attempt';
+
 function TimelineCard({ report }: { report: DiagnosticReport }) {
   const [technical, setTechnical] = useState(false);
   const entries = (report.timeline ?? []).filter(
-    (e) => e.kind !== 'StepStarted' && (technical || e.kind !== 'TechnicalNote'),
+    (e) => e.kind !== 'StepStarted' && (technical || e.kind !== 'TechnicalNote' || isConnectAttempt(e)),
   );
 
   return (

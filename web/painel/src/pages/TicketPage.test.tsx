@@ -116,4 +116,22 @@ describe('Ficha do equipamento', () => {
   it('sem linha do tempo (relatório antigo) não inventa impressora', () => {
     expect(printersOf({ ...report, timeline: [] })).toEqual([]);
   });
+
+  it('as tentativas de conexão do compartilhamento aparecem sem ligar as notas técnicas', async () => {
+    server.use(http.get('*/api/chamados/7', () => HttpResponse.json({
+      ...detail(),
+      report: {
+        ...report,
+        timeline: [
+          { atUtc: report.startedAtUtc, kind: 'TechnicalNote', text: 'Consultando Win32_Printer.' },
+          { atUtc: report.startedAtUtc, kind: 'TechnicalNote', text: 'Tentativa 1 (primeira): erro 0x0000011B.',
+            data: { type: 'connect-attempt', attempt: '1', phase: 'initial', result: 'failed', table: '1', error: '0x0000011B' } },
+        ],
+      },
+    })));
+    renderAt('/atendimentos/7');
+
+    expect(await screen.findByText('Tentativa 1 (primeira): erro 0x0000011B.')).toBeInTheDocument();
+    expect(screen.queryByText('Consultando Win32_Printer.')).not.toBeInTheDocument();   // a nota comum continua atrás do botão
+  });
 });

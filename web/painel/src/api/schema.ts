@@ -86,6 +86,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analise/compartilhamento": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    de?: string;
+                    ate?: string;
+                    demo?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SharingOverview"];
+                        "application/json": components["schemas"]["SharingOverview"];
+                        "text/json": components["schemas"]["SharingOverview"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/analise/resolucao": {
         parameters: {
             query?: never;
@@ -1118,6 +1159,46 @@ export interface components {
         };
         /** @enum {unknown} */
         Severity: "Info" | "Low" | "Medium" | "High" | "Critical";
+        SharingOverview: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            sessions: number;
+            /** Format: int32 */
+            connected: number;
+            /** Format: int32 */
+            connectedFirstTry: number;
+            /** Format: int32 */
+            neededTargeted: number;
+            /** Format: int32 */
+            neededPackage: number;
+            pairs: components["schemas"]["SharingStepStat"][];
+            versions: components["schemas"]["SharingVersionStat"][];
+            servers: components["schemas"]["SharingServerStat"][];
+        };
+        SharingServerStat: {
+            server: string;
+            /** Format: int32 */
+            sessions: number;
+            /** Format: int32 */
+            connected: number;
+        };
+        SharingStepStat: {
+            error: null | string;
+            stepId: string;
+            /** Format: int32 */
+            tried: number;
+            /** Format: int32 */
+            connected: number;
+        };
+        SharingVersionStat: {
+            /** Format: int32 */
+            version: number;
+            /** Format: int32 */
+            sessions: number;
+            /** Format: int32 */
+            connected: number;
+        };
         /** @enum {unknown} */
         SourceStatus: "Consulted" | "Unavailable" | "PermissionDenied" | "Failed";
         StepStat: {
