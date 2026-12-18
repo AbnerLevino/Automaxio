@@ -89,6 +89,20 @@ public class TicketsApiTests
     }
 
     [Fact]
+    public async Task Reincidencia_nao_diferencia_maiusculas_no_nome_da_impressora()
+    {
+        using var painel = new PainelFactory();
+        await painel.SendOkAsync(Reports.Make(machine: "CAIXA-01", printer: "Elgin I9"));
+        painel.Clock.Now += TimeSpan.FromDays(1);
+        await painel.SendOkAsync(Reports.Make(machine: "CAIXA-01", printer: "ELGIN i9"));
+
+        var items = (await painel.GetAsync<TicketPage>("/api/chamados")).Items.ToDictionary(i => i.Number, i => i.RepeatCount);
+
+        Assert.Equal(0, items[1]);
+        Assert.Equal(1, items[2]);
+    }
+
+    [Fact]
     public async Task Chamado_traz_o_historico_da_mesma_maquina()
     {
         using var painel = new PainelFactory();

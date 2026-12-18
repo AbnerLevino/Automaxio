@@ -99,11 +99,13 @@ public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> optio
     public async Task<IReadOnlyList<JourneyInput>> InputsAsync(DateOnly? from, DateOnly? to, bool? demo, CancellationToken ct)
     {
         var rows = await InPeriod(db.Tickets.AsNoTracking(), from, to, demo).OrderBy(t => t.StartedAtUtc).ThenBy(t => t.Id).ToListAsync(ct);
-        var items = await ToItemsAsync(rows, ct);
-        return rows.Zip(items, (t, item) => new JourneyInput(
-            t.Id, t.AutomationResult, ReportSerializer.Deserialize(t.ReportJson),
-            new AttendanceFacts(item.CauseCode, item.CauseTitle, item.PrinterCategory, item.PrinterBrand, item.PrinterModel,
-                item.DriverStatus, item.RepeatCount))).ToList();
+        // Cada relatório é lido do JSON uma vez só: a lista (percurso) e a análise usam o mesmo objeto.
+        var reports = rows.Select(t => ReportSerializer.Deserialize(t.ReportJson)).ToList();
+        var items = await ToItemsAsync(rows, ct, reports);
+        return rows.Select((t, i) => new JourneyInput(
+            t.Id, t.AutomationResult, reports[i],
+            new AttendanceFacts(items[i].CauseCode, items[i].CauseTitle, items[i].PrinterCategory, items[i].PrinterBrand,
+                items[i].PrinterModel, items[i].DriverStatus, items[i].RepeatCount))).ToList();
     }
 
     private static IQueryable<Ticket> InPeriod(IQueryable<Ticket> query, DateOnly? from, DateOnly? to, bool? demo)
@@ -178,8 +180,12 @@ public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> optio
     public static bool Forwarded(AutomationResult result) =>
         result is AutomationResult.NotResolved or AutomationResult.Inconclusive or AutomationResult.Abandoned or AutomationResult.Failed;
 
-    /// <summary>Monta as linhas, com o nome do cliente e quantos chamados anteriores a mesma impressora teve na janela.</summary>
-    private async Task<List<TicketListItem>> ToItemsAsync(IReadOnlyList<Ticket> tickets, CancellationToken ct)
+    /// <summary>
+    /// Monta as linhas, com o nome do cliente e quantos chamados anteriores a mesma impressora teve na janela.
+    /// <paramref name="reports"/>: os relatórios já lidos, na mesma ordem (quem já os leu não paga a leitura duas vezes).
+    /// </summary>
+    private async Task<List<TicketListItem>> ToItemsAsync(
+        IReadOnlyList<Ticket> tickets, CancellationToken ct, IReadOnlyList<DiagnosticReport>? reports = null)
     {
         if (tickets.Count == 0) return [];
 
@@ -188,15 +194,22 @@ public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> optio
         var machines = tickets.Select(t => t.MachineName).Distinct().ToList();
         var neighbours = await db.Tickets.AsNoTracking()
             .Where(t => t.ReceivedAtUtc >= earliest && t.PrinterName != null && machines.Contains(t.MachineName))
-            .Select(t => new { t.Id, t.ClientCode, t.MachineName, t.PrinterName, t.ReceivedAtUtc })
+            .Select(t => new { t.ClientCode, t.MachineName, t.PrinterName, t.ReceivedAtUtc })
             .ToListAsync(ct);
 
-        return tickets.Select(t =>
+        // Os horários de chegada de cada impressora (cliente + máquina + nome), em ordem: contar "quantos vieram antes,
+        // dentro da janela" vira duas buscas binárias, em vez de comparar cada chamado com todos os outros (O(n²)).
+        var arrivals = neighbours
+            .GroupBy(o => RepeatKey(o.ClientCode, o.MachineName, o.PrinterName!))
+            .ToDictionary(g => g.Key, g => g.Select(o => o.ReceivedAtUtc).Order().ToArray());
+
+        return tickets.Select((t, i) =>
         {
-            var repeats = t.PrinterName is null ? 0 : neighbours.Count(o =>
-                o.Id != t.Id && o.ClientCode == t.ClientCode && o.MachineName == t.MachineName
-                && string.Equals(o.PrinterName, t.PrinterName, StringComparison.OrdinalIgnoreCase)
-                && o.ReceivedAtUtc <= t.ReceivedAtUtc && o.ReceivedAtUtc > t.ReceivedAtUtc - RepeatWindow);
+            var repeats = t.PrinterName is not null && arrivals.TryGetValue(RepeatKey(t.ClientCode, t.MachineName, t.PrinterName), out var times)
+                // O próprio chamado está na lista e cai dentro da janela: sai da conta.
+                ? Math.Max(0, UpperBound(times, t.ReceivedAtUtc) - UpperBound(times, t.ReceivedAtUtc - RepeatWindow) - 1)
+                : 0;
+            var report = reports?[i] ?? ReportSerializer.Deserialize(t.ReportJson);
 
             return new TicketListItem(
                 t.Id, Utc(t.ReceivedAtUtc), Utc(t.StartedAtUtc), t.ClientCode, names.GetValueOrDefault(t.ClientCode, t.ClientCode),
@@ -205,8 +218,24 @@ public sealed class TicketQueries(AppDbContext db, IOptions<PainelOptions> optio
                 t.DriverName, t.DriverVersion, t.DriverManufacturer, t.ApprovedDriverVersion, t.DriverStatus,
                 t.CauseCode, t.CauseTitle, t.AutomationResult, t.SupportStatus,
                 t.AssignedTo, t.Rating, t.Summary, repeats,
-                Destinations.Of(t.AutomationResult), JourneyAnalyzer.Summarize(ReportSerializer.Deserialize(t.ReportJson)));
+                Destinations.Of(t.AutomationResult), JourneyAnalyzer.Summarize(report));
         }).ToList();
+    }
+
+    /// <summary>A mesma impressora na mesma máquina do mesmo cliente (o nome da impressora não diferencia maiúsculas).</summary>
+    private static string RepeatKey(string client, string machine, string printer) =>
+        $"{client}\u001f{machine}\u001f{printer.ToUpperInvariant()}";
+
+    /// <summary>Posição do primeiro horário maior que <paramref name="value"/> numa lista ordenada (= quantos são menores ou iguais).</summary>
+    private static int UpperBound(DateTime[] sorted, DateTime value)
+    {
+        int low = 0, high = sorted.Length;
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (sorted[middle] <= value) low = middle + 1; else high = middle;
+        }
+        return low;
     }
 
     private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
