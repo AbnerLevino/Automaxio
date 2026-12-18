@@ -96,6 +96,10 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
         }
         Append(row);
 
+        // Teclado: o primeiro botão já nasce com o foco, então Enter responde e Tab troca de opção (sem precisar do mouse).
+        _ = row.Dispatcher.BeginInvoke(() => row.Children.OfType<Button>().FirstOrDefault(b => b.IsEnabled)?.Focus(),
+            System.Windows.Threading.DispatcherPriority.Loaded);
+
         // A pergunta pode ser retirada (janela fechando, ou tempo de espera esgotado): os botões saem da tela.
         using var registration = both.Token.Register(() => answer.TrySetCanceled(both.Token));
         ChatButton<T> chosen;

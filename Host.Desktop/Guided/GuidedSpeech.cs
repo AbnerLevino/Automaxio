@@ -50,9 +50,10 @@ public static class GuidedSpeech
     {
         var text = prompt.Text;
         if (prompt.WarnsDataLoss)
-            text += " Atenção: isso pode apagar trabalhos de impressão que ainda não saíram.";
+            text += "\n\n• Atenção: isso pode apagar trabalhos de impressão que ainda não saíram.";
         if (prompt.MayNeedAdministrator)
-            text += " Pode aparecer um aviso do Windows pedindo a aprovação de um administrador; se não for aprovado, nada será alterado.";
+            text += (prompt.WarnsDataLoss ? "\n" : "\n\n")
+                + "• Pode aparecer um aviso do Windows pedindo a aprovação de um administrador; se não for aprovado, nada será alterado.";
         return text;
     }
 

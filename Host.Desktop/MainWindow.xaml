@@ -95,7 +95,7 @@
         <ScrollViewer Grid.Row="1" x:Name="Scroll" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden" Padding="18,14">
             <Grid MinHeight="{Binding ViewportHeight, ElementName=Scroll}">
                 <StackPanel x:Name="ChatPanel" VerticalAlignment="Bottom" MaxWidth="{StaticResource ContentMaxWidth}"
-                            AutomationProperties.AutomationId="chat-log" />
+                            AutomationProperties.AutomationId="chat-log" AutomationProperties.LiveSetting="Polite" />
             </Grid>
         </ScrollViewer>
 

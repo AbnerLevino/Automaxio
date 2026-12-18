@@ -94,4 +94,14 @@ public class GuidedSpeechTests
         Assert.Contains("administrador", GuidedSpeech.For(new ActionFinished(Rec(ActionStatus.ElevationDenied)))!);
         Assert.Null(GuidedSpeech.For(new ActionFinished(Rec(ActionStatus.NotConfirmed))));
     }
+
+    [Fact]
+    public void Os_avisos_da_confirmacao_ficam_em_linhas_separadas_da_pergunta()
+    {
+        var text = GuidedSpeech.ConfirmText(new ConfirmationPrompt("a", "Limpar", "Vou limpar a fila.", ActionLevel.N3));
+
+        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("Vou limpar a fila.", lines[0]);
+        Assert.Equal(2, lines.Count(l => l.StartsWith("• ")));
+    }
 }
