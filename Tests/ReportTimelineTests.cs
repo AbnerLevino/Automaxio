@@ -39,8 +39,10 @@ public class ReportTimelineTests
         var kinds = report.Timeline.Select(e => e.Kind).ToList();
         Assert.Equal(TimelineKind.Narration, kinds[0]);
         Assert.True(kinds.IndexOf(TimelineKind.StepFinished) < kinds.IndexOf(TimelineKind.CauseFound));
-        Assert.True(kinds.IndexOf(TimelineKind.CauseFound) < kinds.IndexOf(TimelineKind.Question));
-        Assert.True(kinds.IndexOf(TimelineKind.Question) < kinds.IndexOf(TimelineKind.Action));
+        Assert.True(kinds.IndexOf(TimelineKind.Question) < kinds.IndexOf(TimelineKind.CauseFound));   // 1ª pergunta: quais impressoras analisar
+        var confirm = report.Timeline.ToList().FindIndex(e => e.Kind == TimelineKind.Question && e.Data!["type"] == "confirm");
+        Assert.True(kinds.IndexOf(TimelineKind.CauseFound) < confirm);
+        Assert.True(confirm < kinds.IndexOf(TimelineKind.Action));   // a confirmação da correção vem antes da ação
         Assert.Equal(TimelineKind.Closing, kinds[^1]);
         // Duas rodadas das sete verificações (a primeira e a conferência depois da correção), cada uma com início e fim.
         Assert.Equal(2 * 7 * 2, report.Timeline.Count(e => e.Kind is TimelineKind.StepStarted or TimelineKind.StepFinished));
@@ -59,7 +61,8 @@ public class ReportTimelineTests
 
         var question = report.Timeline.First(e => e.Kind == TimelineKind.Question);
         Assert.Equal("choose", question.Data!["type"]);
-        Assert.Contains("Impressora A | Impressora B | Não sei qual", question.Data["options"]);
+        Assert.Equal("true", question.Data["multiple"]);   // a pessoa marca uma ou mais
+        Assert.All(new[] { "Microsoft Print to PDF (virtual)", "Impressora A", "Impressora B" }, label => Assert.Contains(label, question.Data["options"]));
         var answer = report.Timeline[report.Timeline.ToList().IndexOf(question) + 1];
         Assert.Equal(TimelineKind.Answer, answer.Kind);
         Assert.Equal("Impressora A", answer.Text);
@@ -77,7 +80,7 @@ public class ReportTimelineTests
         var report = await Flow(world, user).RunAsync(new EventLog());
 
         var answers = report.Timeline.Where(e => e.Kind == TimelineKind.Answer).Select(e => e.Text).ToList();
-        Assert.Equal(["Fiz", "Continua sem funcionar"], answers);
+        Assert.Equal(["Impressora X", "Fiz", "Continua sem funcionar"], answers);   // a 1ª resposta é a escolha das impressoras
     }
 
     [Fact]
@@ -158,6 +161,8 @@ public class ReportTimelineTests
     {
         public Task<bool> ConfirmAsync(ConfirmationPrompt prompt, CancellationToken cancellationToken) => Task.FromResult(false);
         public Task<Choice?> ChooseAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken) => Task.FromResult<Choice?>(null);
+        public Task<IReadOnlyList<Choice>?> ChooseManyAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Choice>?>(options);   // marca todas: o teste quer chegar ao pedido físico
         public Task<ResolutionAnswer> AskIfResolvedAsync(string question, CancellationToken cancellationToken) => Task.FromResult(ResolutionAnswer.CannotTest);
 
         public async Task<PhysicalActionReply> RequestPhysicalActionAsync(string instruction, CancellationToken cancellationToken)

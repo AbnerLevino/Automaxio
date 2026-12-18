@@ -53,6 +53,9 @@ public sealed class WpfGuidedScreen(ChatView view, Border boardHost) : IGuidedSc
             new ChatButton<Choice?>(GuidedSpeech.Cancel, null)
         ], cancellationToken);
 
+    public Task<IReadOnlyList<Choice>?> ChooseManyAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken) =>
+        view.AskManyAsync(question, options, cancellationToken);
+
     public Task<PhysicalActionReply> RequestPhysicalAsync(string instruction, CancellationToken cancellationToken) =>
         view.AskAsync(instruction,
         [

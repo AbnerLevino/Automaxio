@@ -133,6 +133,9 @@ public sealed class GuidedPresenter(ChatPacing pacing, IReportSink sink, TimeSpa
             case ChooseItem c:
                 Complete(c.Reply, await AwaitUserAsync(t => screen.ChooseAsync(c.Question, c.Options, t), ct));
                 break;
+            case ChooseManyItem m:
+                Complete(m.Reply, await AwaitUserAsync(t => screen.ChooseManyAsync(m.Question, m.Options, t), ct));
+                break;
             case PhysicalItem p:
                 Complete(p.Reply, await AwaitUserAsync(t => screen.RequestPhysicalAsync(p.Instruction, t), ct));
                 break;

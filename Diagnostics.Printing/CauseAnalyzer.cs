@@ -25,16 +25,28 @@ public enum TargetMode
 public static class CauseAnalyzer
 {
     /// <param name="onlyPrinter">Quando o usuário escolheu a impressora, só ela é alvo. Causas do sistema todo continuam valendo.</param>
-    public static ScenarioAnalysis Analyze(PrintingSnapshot s, TargetMode mode, string? onlyPrinter = null)
+    public static ScenarioAnalysis Analyze(PrintingSnapshot s, TargetMode mode, string? onlyPrinter = null) =>
+        AnalyzeCore(s, mode, onlyPrinter is null ? null : new[] { onlyPrinter });
+
+    /// <summary>
+    /// O usuário marcou UMA OU MAIS impressoras para analisar: só elas são alvo (a causa principal é a mais grave entre todas).
+    /// Causas do sistema todo (como o serviço de impressão parado) continuam valendo.
+    /// </summary>
+    public static ScenarioAnalysis Analyze(PrintingSnapshot s, IReadOnlyCollection<string> onlyPrinters) =>
+        AnalyzeCore(s, TargetMode.DefaultOrPhysical, onlyPrinters);
+
+    private static ScenarioAnalysis AnalyzeCore(PrintingSnapshot s, TargetMode mode, IReadOnlyCollection<string>? only)
     {
         var notes = new List<string>();
         var assessments = Or(s.PrinterState.Facts);
         List<PrinterAssessment> targets;
-        if (onlyPrinter is not null)
+        if (only is not null)
         {
-            // O usuário escolheu: vale a escolha dele, mesmo que não seja a impressora padrão.
-            targets = assessments.Where(a => string.Equals(a.Printer.Name, onlyPrinter, StringComparison.OrdinalIgnoreCase)).ToList();
-            notes.Add($"Foi avaliada só a impressora escolhida: '{onlyPrinter}'.");
+            // O usuário escolheu: vale a escolha dele, mesmo que não seja a impressora padrão (ou que seja virtual).
+            targets = assessments.Where(a => only.Contains(a.Printer.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+            notes.Add(only.Count == 1
+                ? $"Foi avaliada só a impressora escolhida: '{only.First()}'."
+                : $"Foram avaliadas só as impressoras escolhidas: {string.Join(", ", only.Select(n => $"'{n}'"))}.");
         }
         else
             targets = SelectTargets(s, assessments, mode, notes);

@@ -127,6 +127,15 @@ public sealed class GuidedTimeline(TimeProvider clock)
             return choice;
         }
 
+        public async Task<IReadOnlyList<Choice>?> ChooseManyAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken)
+        {
+            timeline.Add(TimelineKind.Question, question, D("type", "choose", "multiple", "true", "options", string.Join(" | ", options.Select(o => o.Label))));
+            var chosen = await inner.ChooseManyAsync(question, options, cancellationToken);
+            timeline.Add(TimelineKind.Answer, chosen is null ? "Cancelou" : string.Join(", ", chosen.Select(c => c.Label)),
+                D("type", "choose", "multiple", "true", "answer", chosen is null ? "cancel" : string.Join(" | ", chosen.Select(c => c.Id))));
+            return chosen;
+        }
+
         public async Task<PhysicalActionReply> RequestPhysicalActionAsync(string instruction, CancellationToken cancellationToken)
         {
             timeline.Add(TimelineKind.Question, instruction, D("type", "physical"));

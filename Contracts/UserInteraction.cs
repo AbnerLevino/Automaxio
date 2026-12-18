@@ -44,4 +44,14 @@ public interface IUserInteraction : IConfirmation
     /// quem não sabe pedir texto (terminal, testes antigos) responde "cancelou", nunca inventa uma resposta.
     /// </summary>
     Task<string?> AskTextAsync(TextPrompt prompt, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+
+    /// <summary>
+    /// Pergunta "quais?": a pessoa marca uma ou mais opções. Devolve null quando cancela. Implementação padrão: quem só sabe
+    /// escolher uma (terminal, testes antigos) devolve a única escolhida, nunca inventa uma resposta.
+    /// </summary>
+    async Task<IReadOnlyList<Choice>?> ChooseManyAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken)
+    {
+        var one = await ChooseAsync(question, options, cancellationToken);
+        return one is null ? null : [one];
+    }
 }

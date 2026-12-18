@@ -161,7 +161,7 @@ public class RestartSpoolerActionTests
         Assert.Contains("Nada foi alterado", record.Summary);
         Assert.Equal(FlowResult.NotResolved, report.Closing!.Result);
         Assert.Contains("administrador", report.Closing.Message);
-        Assert.Empty(run.User.Questions);   // sem fechamento de "voltou a imprimir": nada foi feito
+        Assert.DoesNotContain(run.User.Questions, q => q.Contains("voltou"));   // sem fechamento de "voltou a imprimir": nada foi feito
         Assert.Equal(ServiceState.Stopped, run.World.Sys.Spooler.Items.Single().State);
     }
 

@@ -137,7 +137,7 @@ public class GuidedFlowTests
 
         Assert.Empty(kit.User.PhysicalRequests);
         Assert.Empty(kit.User.Confirmed);
-        Assert.Empty(kit.User.Questions);
+        Assert.Contains("Quais impressoras", Assert.Single(kit.User.Questions));   // a única pergunta é a escolha das impressoras
         Assert.Equal(FlowResult.NotResolved, report.Closing!.Result);
         Assert.Equal(ClosingBasis.None, report.Closing.Basis);
         Assert.Contains("está pausada", report.Closing.Message);
@@ -338,14 +338,56 @@ public class GuidedFlowTests
     }
 
     [Fact]
-    public async Task Com_uma_impressora_fisica_nao_pergunta_qual()
+    public async Task Com_uma_impressora_fisica_ainda_pergunta_quais_analisar_e_a_virtual_entra_marcada()
     {
         var kit = new Kit();
         kit.World.Printers(GuidedWorld.Usb("Impressora X", isDefault: true), GuidedWorld.Pdf());
 
         await kit.RunAsync();
 
-        Assert.Empty(kit.User.Questions);
+        var question = Assert.Single(kit.User.Questions);
+        Assert.Contains("Quais impressoras", question);
+        var offered = Assert.Single(kit.User.Offered);
+        Assert.Contains("Impressora X", offered);
+        Assert.Contains(offered, label => label.EndsWith("(virtual)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Marcar_so_uma_das_impressoras_analisa_so_ela()
+    {
+        var kit = new Kit();
+        kit.World.Printers(GuidedWorld.Usb("Impressora X", isDefault: true), GuidedWorld.Usb("Impressora Y"));
+        kit.User.WillChooseMany(["Impressora Y"]);
+
+        var report = await kit.RunAsync();
+
+        Assert.Contains(kit.Events.Events.OfType<Narration>(), n => n.Message.Contains("Impressora Y") && !n.Message.Contains("Impressora X"));
+        Assert.Contains(report.Limitations.Concat(report.Evidence.Select(e => e.Description)).Concat([report.Summary]), _ => true);
+    }
+
+    [Fact]
+    public async Task Marcar_varias_impressoras_analisa_todas_as_marcadas()
+    {
+        var kit = new Kit();
+        kit.World.Printers(GuidedWorld.Usb("Impressora X", isDefault: true), GuidedWorld.Usb("Impressora Y"), GuidedWorld.Usb("Impressora Z"));
+        kit.User.WillChooseMany(["Impressora X", "Impressora Z"]);
+
+        await kit.RunAsync();
+
+        Assert.Contains(kit.Events.Events.OfType<Narration>(), n => n.Message.Contains("Impressora X") && n.Message.Contains("Impressora Z") && !n.Message.Contains("Impressora Y"));
+    }
+
+    [Fact]
+    public async Task Cancelar_a_escolha_das_impressoras_encerra_sem_alterar_nada()
+    {
+        var kit = new Kit();
+        kit.World.Printers(GuidedWorld.Usb("Impressora X", isDefault: true));
+        kit.User.WillChoose((string?)null);
+
+        var report = await kit.RunAsync();
+
+        Assert.Equal(FlowResult.Cancelled, report.Closing!.Result);
+        Assert.Empty(report.Actions);
     }
 
     // ---------- sem causa e cartões ----------
@@ -368,6 +410,7 @@ public class GuidedFlowTests
     {
         var kit = new Kit();
         kit.World.Printers(GuidedWorld.Usb("Impressora X", isDefault: true, extended: 8), GuidedWorld.Pdf());
+        kit.User.WillChooseMany(["Impressora X"]);   // o PDF existe, mas a pessoa não o marcou: não foi avaliado
 
         await kit.RunAsync();
 

@@ -44,3 +44,9 @@ public sealed class TextItem(TextPrompt prompt) : PromptItem<string?>
 {
     public TextPrompt Prompt { get; } = prompt;
 }
+
+public sealed class ChooseManyItem(string question, IReadOnlyList<Choice> options) : PromptItem<IReadOnlyList<Choice>?>
+{
+    public string Question { get; } = question;
+    public IReadOnlyList<Choice> Options { get; } = options;
+}

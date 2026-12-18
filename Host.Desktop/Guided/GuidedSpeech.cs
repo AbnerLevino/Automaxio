@@ -70,6 +70,7 @@ public static class GuidedSpeech
     public const string Copied = "Resumo copiado";
     public const string CouldNotCopy = "Não consegui copiar";
     public const string Continue = "Continuar";
+    public const string SelectAll = "Marcar todas";
     public const string CopyData = "Copiar dados";
     public const string SeeMore = "Ver mais ▾";
     public const string SeeLess = "Ver menos ▴";

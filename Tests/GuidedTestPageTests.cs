@@ -30,7 +30,7 @@ public class GuidedTestPageTests
     // ---------- 1. qual impressora? ----------
 
     [Fact]
-    public async Task Com_duas_fisicas_pergunta_qual_mesmo_que_o_padrao_seja_fisico()
+    public async Task Com_duas_fisicas_pergunta_quais_mesmo_que_o_padrao_seja_fisico()
     {
         var kit = new Kit();
         kit.World.Printers(GuidedWorld.Usb("Impressora X", isDefault: true), GuidedWorld.Usb("Impressora Y"));
@@ -39,7 +39,7 @@ public class GuidedTestPageTests
         await kit.RunAsync();
 
         Assert.Single(kit.User.Questions);
-        Assert.Contains("mais de uma impressora", kit.User.Questions[0]);
+        Assert.Contains("Quais impressoras", kit.User.Questions[0]);
     }
 
     [Fact]
@@ -59,14 +59,14 @@ public class GuidedTestPageTests
     }
 
     [Fact]
-    public async Task Nao_sei_qual_avalia_todas_as_fisicas_e_acha_o_problema_de_qualquer_uma()
+    public async Task Marcar_as_duas_fisicas_avalia_as_duas_e_acha_o_problema_de_qualquer_uma()
     {
         var kit = new Kit();
         kit.World.Printers(
             GuidedWorld.Usb("Impressora X", isDefault: true),
             GuidedWorld.Usb("Impressora Y", extended: 8),
             GuidedWorld.Pdf());
-        kit.User.WillChoose("*").WillConfirm(false);
+        kit.User.WillChooseMany(["Impressora X", "Impressora Y"]).WillConfirm(false);
 
         await kit.RunAsync();
 
@@ -222,11 +222,11 @@ public class GuidedTestPageTests
     }
 
     [Fact]
-    public async Task Sem_causa_e_nao_sei_qual_nao_oferece_pagina_porque_nao_ha_uma_impressora_so()
+    public async Task Sem_causa_com_duas_fisicas_marcadas_nao_oferece_pagina_porque_nao_ha_uma_impressora_so()
     {
         var kit = new Kit();
         kit.World.Printers(GuidedWorld.Usb("Impressora X", isDefault: true), GuidedWorld.Usb("Impressora Y"));
-        kit.User.WillChoose("*");
+        kit.User.WillChooseMany(["Impressora X", "Impressora Y"]);
 
         var report = await kit.RunAsync();
 

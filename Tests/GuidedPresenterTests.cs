@@ -212,14 +212,15 @@ public class GuidedPresenterTests
     }
 
     [Fact]
-    public async Task Causa_que_a_automacao_nao_corrige_vai_para_o_suporte_sem_nenhuma_pergunta_ao_usuario()
+    public async Task Causa_que_a_automacao_nao_corrige_vai_para_o_suporte_so_com_a_pergunta_de_quais_impressoras()
     {
         var kit = new Kit();
         kit.PauseX();   // catálogo vazio: sabe corrigir, mas ainda não está disponível
 
         var report = await kit.RunAsync();
 
-        Assert.DoesNotContain(kit.Screen.Log, l => l is "confirm" or "physical" or "choose" or "resolved");
+        Assert.DoesNotContain(kit.Screen.Log, l => l is "confirm" or "physical" or "resolved");
+        Assert.Single(kit.Screen.Log, l => l == "choose");   // a única pergunta é quais impressoras analisar
         Assert.Contains(kit.Screen.Log, l => l.StartsWith("speak:Encontrei o problema"));
         Assert.Equal("conclusion:Ainda não está resolvido", kit.Screen.Log.Last(l => l.StartsWith("conclusion:")));
         Assert.Equal(FlowResult.NotResolved, report.Closing!.Result);

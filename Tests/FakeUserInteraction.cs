@@ -13,6 +13,7 @@ public sealed class FakeUserInteraction : IUserInteraction
     private readonly Queue<PhysicalActionReply> _physical = new();
     private readonly Queue<ResolutionAnswer> _resolved = new();
     private readonly Queue<string?> _texts = new();
+    private readonly Queue<string[]> _many = new();
 
     public List<ConfirmationPrompt> Confirmed { get; } = [];
     public List<string> Questions { get; } = [];
@@ -44,6 +45,19 @@ public sealed class FakeUserInteraction : IUserInteraction
     {
         Confirmed.Add(prompt);
         return Task.FromResult(Next(_confirmations, "confirmação"));
+    }
+
+    /// <summary>Quais opções marcar na próxima pergunta "quais?" (os ids). Sem isso, vale a escolha única programada, e sem nada, marca TODAS.</summary>
+    public FakeUserInteraction WillChooseMany(params string[][] selections) { foreach (var s in selections) _many.Enqueue(s); return this; }
+
+    public Task<IReadOnlyList<Choice>?> ChooseManyAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken)
+    {
+        Questions.Add(question);
+        Offered.Add([.. options.Select(o => o.Label)]);
+        if (_many.TryDequeue(out var ids)) return Task.FromResult<IReadOnlyList<Choice>?>([.. options.Where(o => ids.Contains(o.Id))]);
+        if (_choices.TryDequeue(out var one))   // compatível com os testes de uma escolha só (null = cancelou)
+            return Task.FromResult<IReadOnlyList<Choice>?>(one is null ? null : [options.Single(o => o.Id == one)]);
+        return Task.FromResult<IReadOnlyList<Choice>?>(options);   // nada programado: a pessoa marcou todas
     }
 
     public Task<Choice?> ChooseAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken)

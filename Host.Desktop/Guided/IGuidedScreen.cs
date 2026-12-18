@@ -16,6 +16,13 @@ public interface IGuidedScreen
 
     Task<bool> ConfirmAsync(ConfirmationPrompt prompt, CancellationToken cancellationToken);
     Task<Choice?> ChooseAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken);
+    /// <summary>Pergunta "quais?": a pessoa marca uma ou mais opções. Null = cancelou. Quem só sabe escolher uma devolve a única escolhida.</summary>
+    async Task<IReadOnlyList<Choice>?> ChooseManyAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken)
+    {
+        var one = await ChooseAsync(question, options, cancellationToken);
+        return one is null ? null : [one];
+    }
+
     Task<PhysicalActionReply> RequestPhysicalAsync(string instruction, CancellationToken cancellationToken);
     Task<ResolutionAnswer> AskResolvedAsync(string question, CancellationToken cancellationToken);
 

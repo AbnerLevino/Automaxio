@@ -266,6 +266,64 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
     }
 
     /// <summary>
+    /// Pergunta "quais?": o computador pergunta, aparece uma lista com caixas de seleção (e "Marcar todas"), "Continuar" só
+    /// fica ativo com pelo menos uma marcada, e a resposta vira uma bolha do usuário com os nomes escolhidos.
+    /// </summary>
+    public async Task<IReadOnlyList<Choice>?> AskManyAsync(string text, IReadOnlyList<Choice> options, CancellationToken cancellationToken = default)
+    {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(closing, cancellationToken);
+        var typing = ShowTyping();
+        await WaitAsync(pacing.Thinking(text));
+        await SpeakAsync(typing, text);
+
+        var boxes = new List<(CheckBox Box, Choice Option)>();
+        var list = new StackPanel();
+        foreach (var option in options)
+        {
+            var box = new CheckBox { Content = option.Label, Foreground = Theme.Text, FontSize = 14, Margin = new Thickness(0, 3, 0, 3) };
+            System.Windows.Automation.AutomationProperties.SetName(box, option.Label);
+            boxes.Add((box, option));
+            list.Children.Add(box);
+        }
+
+        var ok = new Button { Content = GuidedSpeech.Continue, Style = Theme.PrimaryButton, IsEnabled = false, Margin = new Thickness(0, 0, 8, 0) };
+        var all = new Button { Content = GuidedSpeech.SelectAll, Style = Theme.SecondaryButton, Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = GuidedSpeech.Cancel, Style = Theme.SecondaryButton };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(ok, "btn-many-ok");
+        System.Windows.Automation.AutomationProperties.SetAutomationId(all, "btn-many-all");
+        void Refresh() => ok.IsEnabled = boxes.Any(b => b.Box.IsChecked == true);
+        foreach (var (box, _) in boxes) { box.Checked += (_, _) => Refresh(); box.Unchecked += (_, _) => Refresh(); }
+        all.Click += (_, _) => { foreach (var (box, _) in boxes) box.IsChecked = true; };
+
+        var buttons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        foreach (var button in new[] { ok, all, cancel }) { button.Margin = new Thickness(0, 0, 8, 6); buttons.Children.Add(button); }
+        var body = new StackPanel();
+        body.Children.Add(list);
+        body.Children.Add(buttons);
+
+        var card = new Border
+        {
+            Background = Theme.Surface, BorderBrush = Theme.Border, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(16, 12, 16, 8), Margin = new Thickness(Indent, 4, 0, 12), MaxWidth = 480,
+            HorizontalAlignment = HorizontalAlignment.Left, Child = body
+        };
+        Append(card);
+
+        var done = new TaskCompletionSource<IReadOnlyList<Choice>?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ok.Click += (_, _) => done.TrySetResult([.. boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Option)]);
+        cancel.Click += (_, _) => done.TrySetResult(null);
+        using var registration = both.Token.Register(() => done.TrySetCanceled(both.Token));
+        IReadOnlyList<Choice>? chosen;
+        try { chosen = await done.Task; }
+        catch (OperationCanceledException) { Remove(card); throw; }
+
+        Remove(card);
+        AddBubble(fromComputer: false, out var reply);
+        reply.Text = chosen is null ? GuidedSpeech.Cancel : string.Join(", ", chosen.Select(c => c.Label));
+        return chosen;
+    }
+
+    /// <summary>
     /// Pede um texto: o computador pergunta, aparece uma caixa (mascarada quando é senha) com "Continuar" e "Cancelar", e a
     /// resposta vira uma bolha do usuário (a senha só como pontinhos). Aqui o texto não é guardado em lugar nenhum.
     /// </summary>

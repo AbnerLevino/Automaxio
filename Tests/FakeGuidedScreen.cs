@@ -52,6 +52,15 @@ internal sealed class FakeGuidedScreen : IGuidedScreen
         return Task.FromResult(Next(_confirm, "confirmação"));
     }
 
+    /// <summary>Pergunta "quais?": vale a escolha única programada (se houver) e, sem nada programado, a pessoa marca TODAS.</summary>
+    public Task<IReadOnlyList<Choice>?> ChooseManyAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken)
+    {
+        Log.Add("choose");
+        if (_choose.TryDequeue(out var id))
+            return Task.FromResult<IReadOnlyList<Choice>?>(id is null ? null : [options.Single(o => o.Id == id)]);
+        return Task.FromResult<IReadOnlyList<Choice>?>(options);
+    }
+
     public Task<Choice?> ChooseAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken)
     {
         Log.Add("choose");

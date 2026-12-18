@@ -24,7 +24,6 @@ public sealed class GuidedNotPrintingFlow(
 {
     private static readonly TimeSpan DefaultCollectTimeout = TimeSpan.FromSeconds(30);
     private const string Headline = "Sintoma investigado: impressora não está imprimindo.";
-    private const string AnyPrinter = "*";
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly TimeSpan _collectTimeout = collectTimeout ?? DefaultCollectTimeout;
@@ -42,8 +41,8 @@ public sealed class GuidedNotPrintingFlow(
     /// <summary>Identidade deste atendimento (vai no relatório final e no parcial).</summary>
     public Guid ReportId => _reportId;
 
-    /// <summary>Quais impressoras entram na análise: o padrão do cenário, uma escolhida, ou todas as físicas ("não sei qual").</summary>
-    private sealed record PrinterScope(string? Only = null, bool AllPhysical = false)
+    /// <summary>Quais impressoras entram na análise: o padrão do cenário (só até a pessoa escolher) ou as que ela marcou, uma ou várias.</summary>
+    private sealed record PrinterScope(IReadOnlyList<string>? Selected = null)
     {
         public static PrinterScope Default { get; } = new();
     }
@@ -97,19 +96,21 @@ public sealed class GuidedNotPrintingFlow(
         Say(events, "Vou olhar o que está acontecendo. Por enquanto só observo: não mudo nada no seu computador.");
         var (snapshot, analysis) = await AnalyzeAsync(events, PrinterScope.Default, ct);
 
-        // 1. Mais de uma impressora física: o motor não sabe qual é a do usuário, e o padrão não prova isso.
+        // 1. SEMPRE pergunta quais impressoras analisar, mesmo com uma só: a lista traz todas as filas do computador, as virtuais
+        //    (PDF...) marcadas como tal. O motor não sabe qual é a do usuário, e o padrão do Windows não prova isso.
         var scope = PrinterScope.Default;
-        var physical = PhysicalNames(snapshot);
-        if (physical.Count > 1)
+        var queues = snapshot.PrinterState.Facts ?? [];
+        if (queues.Count > 0)
         {
-            var options = physical.Select(n => new Choice(n, n)).Append(new Choice(AnyPrinter, "Não sei qual")).ToList();
-            var choice = await User.ChooseAsync("Encontrei mais de uma impressora. Qual delas está com problema?", options, ct);
-            if (choice is null)
+            var options = queues.Select(a => new Choice(a.Printer.Name, a.IsVirtual ? $"{a.Printer.Name} (virtual)" : a.Printer.Name)).ToList();
+            var chosen = await User.ChooseManyAsync("Quais impressoras você quer que eu analise? Marque uma ou mais.", options, ct);
+            if (chosen is null or { Count: 0 })
                 return Finish(started, actions, analysis, snapshot,
                     new FlowClosing(FlowResult.Cancelled, ClosingBasis.None, "Você cancelou. Nada foi alterado."), events);
 
-            scope = choice.Id == AnyPrinter ? new PrinterScope(AllPhysical: true) : new PrinterScope(Only: choice.Id);
+            scope = new PrinterScope(Selected: [.. chosen.Select(c => c.Id)]);
             analysis = Narrow(snapshot, analysis, scope);
+            Say(events, $"Certo, vou analisar: {string.Join(", ", chosen.Select(c => c.Label))}.");
         }
 
         PublishPrinterStates(events, snapshot, analysis);
@@ -232,10 +233,10 @@ public sealed class GuidedNotPrintingFlow(
         return await CloseWithUserAsync(objective, ClosingTexts.TestPage, ct);
     }
 
-    /// <summary>Em "não sei qual" ou com várias físicas avaliadas não há uma impressora só para a página de teste.</summary>
+    /// <summary>Com várias impressoras avaliadas, a página de teste só é oferecida se exatamente UMA delas é física (virtual não imprime papel).</summary>
     private static string? SoleTarget(PrintingSnapshot snapshot, ScenarioAnalysis analysis, PrinterScope scope)
     {
-        if (scope.Only is not null) return scope.Only;
+        if (scope.Selected is { Count: 1 } one) return one[0];
         var physicalTargets = analysis.TargetPrinters.Where(n => IsPhysical(snapshot, n)).ToList();
         return physicalTargets.Count == 1 ? physicalTargets[0] : null;
     }
@@ -336,12 +337,7 @@ public sealed class GuidedNotPrintingFlow(
     }
 
     private static ScenarioAnalysis Narrow(PrintingSnapshot snapshot, ScenarioAnalysis analysis, PrinterScope scope) =>
-        scope.Only is { } only ? CauseAnalyzer.Analyze(snapshot, TargetMode.DefaultOrPhysical, only)
-        : scope.AllPhysical ? CauseAnalyzer.Analyze(snapshot, TargetMode.AllPhysical)
-        : analysis;
-
-    private static List<string> PhysicalNames(PrintingSnapshot snapshot) =>
-        (snapshot.PrinterState.Facts ?? []).Where(a => !a.IsVirtual).Select(a => a.Printer.Name).ToList();
+        scope.Selected is { } selected ? CauseAnalyzer.Analyze(snapshot, selected) : analysis;
 
     private static bool IsPhysical(PrintingSnapshot snapshot, string name) =>
         snapshot.PrinterState.Facts?.Any(a => !a.IsVirtual && string.Equals(a.Printer.Name, name, StringComparison.OrdinalIgnoreCase)) == true;

@@ -16,6 +16,9 @@ public sealed class WindowInteraction(ChannelWriter<ScreenItem> queue) : IUserIn
     public Task<Choice?> ChooseAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken) =>
         AskAsync(new ChooseItem(question, options), cancellationToken);
 
+    public Task<IReadOnlyList<Choice>?> ChooseManyAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken) =>
+        AskAsync(new ChooseManyItem(question, options), cancellationToken);
+
     public Task<PhysicalActionReply> RequestPhysicalActionAsync(string instruction, CancellationToken cancellationToken) =>
         AskAsync(new PhysicalItem(instruction), cancellationToken);
 
