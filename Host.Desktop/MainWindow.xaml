@@ -18,23 +18,18 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- A aurora: manchas grandes de azul, roxo e rosa que passeiam atrás de todas as telas e se misturam
-             quando se cruzam (o movimento é montado no MainWindow.xaml.cs). Fica atrás de tudo e não recebe clique;
-             o cabeçalho e o rodapé têm fundo próprio e a cobrem.
-             Cada mancha mora num Canvas de tamanho zero preso a um canto: o Canvas não recorta o que tem dentro, então a
-             mancha pode sair do espaço dela e passear sem aparecer a "quina" do recorte que o Grid faria. -->
+        <!-- A aurora: cortinas de luz azul, roxa e rosa que cobrem a janela de ponta a ponta, inclinadas, e se misturam
+             onde se cruzam (o movimento, bem lento, é montado no MainWindow.xaml.cs). Fica atrás de tudo e não recebe
+             clique; o cabeçalho e o rodapé têm fundo próprio e a cobrem.
+             Cada cortina é um retângulo de 4000 px de altura, bem maior que qualquer tela, preso ao CENTRO da janela
+             por um Canvas de tamanho zero (o Canvas não recorta o que tem dentro): as pontas nunca aparecem, mesmo
+             inclinada e deslocada. O Canvas.Left só define onde cada cortina começa (a largura 1000 vai de -500 a +500). -->
         <Grid Grid.Row="0" Grid.RowSpan="4" ClipToBounds="True" IsHitTestVisible="False">
-            <Canvas Width="0" Height="0" HorizontalAlignment="Left" VerticalAlignment="Top">
-                <Ellipse x:Name="AuraBlue" Width="560" Height="500" Canvas.Left="-200" Canvas.Top="-60" Fill="{StaticResource Brush.AuraBlue}" />
-            </Canvas>
-            <Canvas Width="0" Height="0" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-                <Ellipse x:Name="AuraPurple" Width="580" Height="520" Canvas.Left="-380" Canvas.Top="-440" Fill="{StaticResource Brush.AuraPurple}" />
-            </Canvas>
-            <Canvas Width="0" Height="0" HorizontalAlignment="Right" VerticalAlignment="Top">
-                <Ellipse x:Name="AuraPink" Width="460" Height="420" Canvas.Left="-320" Canvas.Top="-20" Fill="{StaticResource Brush.AuraPink}" />
-            </Canvas>
             <Canvas Width="0" Height="0" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <Ellipse x:Name="AuraMix" Width="420" Height="380" Canvas.Left="-250" Canvas.Top="-130" Fill="{StaticResource Brush.AuraMix}" />
+                <Rectangle x:Name="AuraBlue" Width="1000" Height="4000" Canvas.Left="-800" Canvas.Top="-2000" Fill="{StaticResource Brush.AuraBlue}" />
+                <Rectangle x:Name="AuraPurple" Width="1000" Height="4000" Canvas.Left="-350" Canvas.Top="-2000" Fill="{StaticResource Brush.AuraPurple}" />
+                <Rectangle x:Name="AuraPink" Width="1000" Height="4000" Canvas.Left="-150" Canvas.Top="-2000" Fill="{StaticResource Brush.AuraPink}" />
+                <Rectangle x:Name="AuraMix" Width="1000" Height="4000" Canvas.Left="-500" Canvas.Top="-2000" Fill="{StaticResource Brush.AuraMix}" />
             </Canvas>
         </Grid>
 

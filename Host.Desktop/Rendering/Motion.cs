@@ -64,34 +64,35 @@ public static class Motion
     private static readonly Random Chance = new();
 
     /// <summary>
-    /// Faz uma mancha da aurora vagar ao acaso, sem parar: sorteia um ponto novo (até <paramref name="range"/> pixels
-    /// de onde ela nasceu), um tamanho e um tempo de viagem, vai até lá freando suave e, ao chegar, sorteia o próximo.
-    /// Cada trecho começa de onde o anterior parou, então não há salto; e como nada se repete, o desenho nunca volta igual.
-    /// Sem animações no Windows, fica parada.
+    /// Faz uma cortina da aurora ondular devagar, sem parar: sorteia um ângulo novo (<paramref name="angle"/> graus
+    /// em torno da inclinação base, para um lado ou para o outro), um deslocamento lateral de até
+    /// <paramref name="travel"/> pixels, uma largura e um tempo de viagem; vai até lá freando suave e, ao chegar,
+    /// sorteia o próximo. Cada trecho começa de onde o anterior parou, então não há salto; e como nada se repete,
+    /// o desenho nunca volta igual. Só o ângulo e o X se movem (a cortina é comprida: subir e descer não mudaria nada).
+    /// Sem animações no Windows, fica parada na inclinação base.
     /// </summary>
-    public static void Roam(FrameworkElement element, Size range, (double Min, double Max) scale, (double Min, double Max) seconds)
+    public static void Drift(FrameworkElement element, double baseAngle, double angle, double travel,
+        (double Min, double Max) width, (double Min, double Max) seconds)
     {
-        if (!Enabled) return;
-
         var grow = new ScaleTransform();
+        var turn = new RotateTransform(baseAngle);
         var move = new TranslateTransform();
         element.RenderTransformOrigin = new Point(0.5, 0.5);
-        element.RenderTransform = new TransformGroup { Children = { grow, move } };
+        element.RenderTransform = new TransformGroup { Children = { grow, turn, move } };
+        if (!Enabled) return;
         Next();
 
         void Next()
         {
             var length = TimeSpan.FromSeconds(Between(seconds.Min, seconds.Max));
             var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
-            var size = Between(scale.Min, scale.Max);
 
             // Sem "From": cada animação parte do valor em que a anterior está agora.
-            var x = new DoubleAnimation(Between(-range.Width, range.Width), length) { EasingFunction = ease };
+            var x = new DoubleAnimation(Between(-travel, travel), length) { EasingFunction = ease };
             x.Completed += (_, _) => Next();
             move.BeginAnimation(TranslateTransform.XProperty, x);
-            move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(Between(-range.Height, range.Height), length) { EasingFunction = ease });
-            grow.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(size, length) { EasingFunction = ease });
-            grow.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(size * Between(0.85, 1.15), length) { EasingFunction = ease });
+            turn.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(baseAngle + Between(-angle, angle), length) { EasingFunction = ease });
+            grow.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(Between(width.Min, width.Max), length) { EasingFunction = ease });
         }
 
         static double Between(double min, double max) => min + Chance.NextDouble() * (max - min);

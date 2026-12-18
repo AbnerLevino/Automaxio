@@ -57,12 +57,12 @@ public partial class MainWindow : Window
         _tray = new TrayIcon(BringBack);
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this);
 
-        // Cada mancha vaga ao acaso pela janela, mudando de tamanho e de ritmo a cada trecho: elas se cruzam em
-        // lugares diferentes toda vez e as cores se misturam sem repetir o desenho.
-        Motion.Roam(AuraBlue, new Size(320, 380), (0.85, 1.45), (3.5, 7));
-        Motion.Roam(AuraPurple, new Size(340, 380), (0.85, 1.4), (4, 8));
-        Motion.Roam(AuraPink, new Size(320, 400), (0.8, 1.5), (3, 6.5));
-        Motion.Roam(AuraMix, new Size(280, 320), (0.8, 1.4), (3, 6));
+        // Cada cortina ondula bem devagar (de 25 a 50 s por trecho): muda de inclinação, de lugar e de largura ao
+        // acaso. Elas se cruzam em lugares diferentes toda vez e as cores se misturam sem repetir o desenho.
+        Motion.Drift(AuraBlue, 18, 14, 380, (0.9, 1.7), (26, 46));
+        Motion.Drift(AuraPurple, -24, 16, 420, (0.9, 1.6), (30, 50));
+        Motion.Drift(AuraPink, 34, 14, 400, (0.8, 1.6), (25, 42));
+        Motion.Drift(AuraMix, -8, 18, 360, (1.0, 1.8), (28, 48));
 
         if (AppComposition.DemoName is { } demo)
         {

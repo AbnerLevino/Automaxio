@@ -35,27 +35,38 @@
     <SolidColorBrush x:Key="Brush.Glass" Color="#D9101A2E" />
     <SolidColorBrush x:Key="Brush.GlassBorder" Color="#33FFFFFF" />
 
-    <!-- Aurora atrás da conversa: azul, roxo e rosa que vão sumindo para as bordas (o centro forte, a borda transparente).
-         No fundo escuro elas brilham; por isso a opacidade é um pouco menor que seria no claro. -->
-    <RadialGradientBrush x:Key="Brush.AuraBlue">
-        <GradientStop Color="#8C2F6FE0" Offset="0" />
-        <GradientStop Color="#402F6FE0" Offset="0.5" />
+    <!-- Aurora atrás da conversa: azul, roxo e rosa em CORTINAS de luz (faixas compridas que atravessam a janela de
+         ponta a ponta). Cada faixa é um gradiente na horizontal: transparente nas laterais, mais forte no meio, com
+         um degrau intermediário para a borda sumir sem linha marcada. No fundo escuro elas brilham; por isso a
+         opacidade é moderada. -->
+    <LinearGradientBrush x:Key="Brush.AuraBlue" StartPoint="0,0.5" EndPoint="1,0.5">
+        <GradientStop Color="#002F6FE0" Offset="0" />
+        <GradientStop Color="#302F6FE0" Offset="0.25" />
+        <GradientStop Color="#782F6FE0" Offset="0.5" />
+        <GradientStop Color="#302F6FE0" Offset="0.75" />
         <GradientStop Color="#002F6FE0" Offset="1" />
-    </RadialGradientBrush>
-    <RadialGradientBrush x:Key="Brush.AuraPurple">
-        <GradientStop Color="#8C8B5CF6" Offset="0" />
-        <GradientStop Color="#408B5CF6" Offset="0.5" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Brush.AuraPurple" StartPoint="0,0.5" EndPoint="1,0.5">
+        <GradientStop Color="#008B5CF6" Offset="0" />
+        <GradientStop Color="#308B5CF6" Offset="0.25" />
+        <GradientStop Color="#788B5CF6" Offset="0.5" />
+        <GradientStop Color="#308B5CF6" Offset="0.75" />
         <GradientStop Color="#008B5CF6" Offset="1" />
-    </RadialGradientBrush>
-    <RadialGradientBrush x:Key="Brush.AuraPink">
-        <GradientStop Color="#80EC4899" Offset="0" />
-        <GradientStop Color="#38EC4899" Offset="0.5" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Brush.AuraPink" StartPoint="0,0.5" EndPoint="1,0.5">
+        <GradientStop Color="#00EC4899" Offset="0" />
+        <GradientStop Color="#2CEC4899" Offset="0.25" />
+        <GradientStop Color="#6CEC4899" Offset="0.5" />
+        <GradientStop Color="#2CEC4899" Offset="0.75" />
         <GradientStop Color="#00EC4899" Offset="1" />
-    </RadialGradientBrush>
-    <RadialGradientBrush x:Key="Brush.AuraMix">
-        <GradientStop Color="#666366F1" Offset="0" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Brush.AuraMix" StartPoint="0,0.5" EndPoint="1,0.5">
+        <GradientStop Color="#006366F1" Offset="0" />
+        <GradientStop Color="#286366F1" Offset="0.25" />
+        <GradientStop Color="#606366F1" Offset="0.5" />
+        <GradientStop Color="#286366F1" Offset="0.75" />
         <GradientStop Color="#006366F1" Offset="1" />
-    </RadialGradientBrush>
+    </LinearGradientBrush>
 
     <!-- Estados (o mesmo significado em toda a janela), em tons claros para ler sobre o escuro -->
     <SolidColorBrush x:Key="Brush.Good" Color="#4ADE80" />
