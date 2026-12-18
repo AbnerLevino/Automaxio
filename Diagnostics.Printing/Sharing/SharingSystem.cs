@@ -85,6 +85,13 @@ public sealed class SharingStepRunner(
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
+    /// <summary>
+    /// Este valor do registro é um dos que os passos mudam? A restauração roda como administrador e lê o diário de um arquivo:
+    /// só pode gravar onde um passo conhecido grava, senão um arquivo adulterado viraria escrita em qualquer chave.
+    /// </summary>
+    public static bool IsKnownRegistryValue(string? key, string? name) =>
+        RegistrySteps.Values.Any(v => string.Equals(v.Key, key, StringComparison.OrdinalIgnoreCase) && string.Equals(v.Name, name, StringComparison.Ordinal));
+
     public async Task<StepResult> ApplyAsync(string stepId, CancellationToken cancellationToken)
     {
         if (!table.Steps.TryGetValue(stepId, out var step) || !step.Implemented)
@@ -177,6 +184,12 @@ public static class SharingRestorer
 
         foreach (var entry in journal.Entries.Reverse())
         {
+            if (!IsKnown(entry))
+            {
+                failures.Add($"entrada desconhecida no diário ({entry.StepId}): ignorei e descartei, por segurança.");
+                continue;
+            }
+
             try
             {
                 switch (entry.Kind)
@@ -200,6 +213,15 @@ public static class SharingRestorer
         if (restored > 0) await system.RestartSpoolerAsync(ct);   // as chaves de impressão só valem de novo depois disso
         return new Result(restored, failures);
     }
+
+    private static bool IsKnown(JournalEntry entry) => entry.Kind switch
+    {
+        "dword" => SharingStepRunner.IsKnownRegistryValue(entry.Key, entry.Name),
+        "guest" => true,
+        "user" => string.Equals(entry.Name, SharingStepRunner.SupportAccountName, StringComparison.OrdinalIgnoreCase),
+        "credential" => !string.IsNullOrWhiteSpace(entry.Target),
+        _ => false
+    };
 
     public static string Name(KnowledgeTable table, string stepId) => table.Steps.TryGetValue(stepId, out var s) ? s.Name : stepId;
 }
