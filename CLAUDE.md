@@ -21,7 +21,7 @@ Motor de diagnóstico e correção assistida de impressoras no Windows, mais um 
 | `Server.Api` (ASP.NET Core, Controllers) | API do painel, SQLite/EF Core (migrations em `Data/Migrations`), catálogo dos 36 modelos homologados em `Catalog/printers.json`, SignalR `/hubs/chamados`. **`Analysis/`**: `JourneyAnalyzer` (passos e perguntas), `OverviewAnalyzer`, `ResolutionAnalyzer`, `AttentionRules`, `CauseNames`; rotas `GET /api/analise/{visao-geral,jornada,resolucao}` (leem os relatórios guardados, sem tabela nova) |
 | `web/painel` | React + TypeScript + Mantine. **Quatro seções de análise**: Visão geral, Jornada, Resolução, Atendimentos (+ ficha). Período e Real/Demonstração na URL (`de`, `ate`, `demo`). Tipos gerados da API (`npm run api:tipos`). Fundo de aurora em `components/Aurora` |
 | `Tools.DemoSeeder` | Enche o painel com atendimentos de demonstração (fluxo real sobre o `DemoPrintingProvider`, perfis de resposta incluindo desistências em pontos diferentes, 14 dias, semente fixa = sem duplicar) |
-| `Tests`, `Server.Tests`, `web/painel` (Vitest+MSW) | 512 + 107 + 46 testes |
+| `Tests`, `Server.Tests`, `web/painel` (Vitest+MSW) | 521 + 126 + 58 testes (2026-12-18) |
 
 ## Comandos
 ```powershell
@@ -49,6 +49,19 @@ Fases **P1 a P6 e a fase 7 feitas** (datas pelo atendimento, `Tools.DemoSeeder`,
 Dev: a porta 5180 pode estar ocupada; subir com `Painel__HttpPort=5181` e `Painel__HttpsPort=7181` (variáveis de ambiente, sem mexer em arquivo). `npm run api:tipos` usa a 5180: com outra porta, rodar `npx openapi-typescript http://localhost:5181/openapi/v1.json -o src/api/schema.ts`. Servidor rodando trava as DLLs: parar antes de `dotnet build/test`.
 
 Janela redesenhada em 2026-11-24 (tema em `Host.Desktop/Theme.xaml`, modo escuro com aurora; telas boas-vindas → "Com o que eu posso ajudar?" → conversa; design em `docs/superpowers/specs/2026-11-24-boas-vindas-e-escolha-design.md`). As opções da tela de escolha ficam em `HelpOptions` no `MainWindow.xaml.cs`.
+
+## Rodada de 2026-12-18 (melhorias na janela e no painel) e próximo plano
+Feito e testado (commits `d85b9d2` a `HEAD`, sem push):
+- **Janela:** aviso na boas-vindas quando `DesktopConfig.Problem` existe; protocolo (8 primeiros caracteres do `reportId`) e botão "Copiar resumo" no fechamento que vai ao suporte (`ReportToChat.SupportNote`, sem nome de máquina); avisos da confirmação em linhas próprias; foco no primeiro botão e `LiveSetting` no log (**não testado com leitor de tela real**).
+- **Servidor:** reincidência por busca binária (`TicketQueries.ToItemsAsync`; era O(n²): 4 mil atendimentos, Visão geral 1,6 s → 0,25 s) e cada JSON lido uma vez em `InputsAsync`; `CauseStat.WithoutCorrection`; `Overview.Previous` (período anterior de mesmo tamanho, `PeriodMath`); `GET /api/chamados/exportar` (CSV `;` com BOM, sem texto livre, apóstrofo contra injeção de fórmula, até 5 mil linhas).
+- **Painel:** avisos de chegada em rajada com debounce de 1,5 s (`createBatcher`); Resolução com coluna "Sem correção tentada" e bloco "O que automatizar a seguir"; Visão geral compara com o período anterior (só contagens); link "Exportar CSV".
+- Vídeo e post: `docs/DEMO-E-POST.md` (rascunho; confirmar com a Data System antes de divulgar; dúvida aberta sobre "a etiqueta" do vídeo).
+
+**Achado:** das causas, só *spooler parado* e *fila pausada* têm ação implementada. `SetPrinterOnline`, `CancelStuckJobs` e `SetDefaultPrinter` são só ids em `ScenarioModel.cs`; essas causas caem em `HandOffToSupport`. O `DriverCheck` coleta o driver, mas o `CauseAnalyzer` nunca gera causa de driver.
+
+**Plano das automações que faltam (uma por vez; cada uma: brainstorming → ação com pré-condição e verificação → testes → cenário de demonstração → conferir o painel):**
+1. `SetPrinterOnline` (fila offline). 2. `SetDefaultPrinter` (sem padrão/padrão virtual). 3. `CancelStuckJobs` (aviso de perda de dados, N3). 4. Causa de driver no `CauseAnalyzer`. 5. "Instalar drivers" (cartão "Em breve"). O autor quer **escrever pelo menos uma delas** (sugestão: `SetPrinterOnline`, a mais parecida com `ResumePrinterAction`), com o Claude ensinando e revisando.
+Fica para depois: login no painel, SQL Server, exe único/assinatura, relatório 1.5, retenção de comentários, remover código de suporte sem uso.
 
 ## Distribuição em exe único (brainstorm aberto, 2026-12-09)
 O gestor (Caio) quer a janela como **um arquivo só, sem instalar**, colocado nos PCs dos clientes pelo time de equipamentos do suporte; na prática o projeto pode virar **processo oficial da Data System**. O canal de acesso (AnyDesk etc.) é só a porta de entrada: o desenho **não pode depender dele**. Nada foi implementado; falta aprovar o desenho.
