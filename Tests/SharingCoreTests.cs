@@ -139,11 +139,14 @@ public class KnowledgeTableTests
     [Fact]
     public void Json_minimo_valido_carrega() => Assert.Equal(1, KnowledgeTable.Parse(Minimal).Version);
 
-    [Theory]
-    [InlineData("\"steps\": { \"a\"", "\"steps\": { \"b\": { \"name\": \"B\", \"side\": \"client\", \"risk\": \"Low\", \"command\": \"c\", \"what\": \"w\", \"why\": \"y\", \"lowers\": \"l\", \"undo\": \"u\", \"implemented\": true }, \"a\"", "duas")]   // não deve falhar: passo extra é permitido
-    public void Passo_extra_e_permitido(string from, string to, string _)
+    [Fact]
+    public void Passo_que_nenhuma_regra_usa_e_permitido_no_catalogo()
     {
-        Assert.Equal(1, KnowledgeTable.Parse(Minimal.Replace(from, to)).Version);
+        const string extra = "\"b\": { \"name\": \"B\", \"side\": \"client\", \"risk\": \"Low\", \"command\": \"c\", \"what\": \"w\", \"why\": \"y\", \"lowers\": \"l\", \"undo\": \"u\", \"implemented\": false }, ";
+
+        var table = KnowledgeTable.Parse(Minimal.Replace("\"steps\": { \"a\"", "\"steps\": { " + extra + "\"a\""));
+
+        Assert.Equal(2, table.Steps.Count);
     }
 
     [Fact]
