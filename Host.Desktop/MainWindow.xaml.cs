@@ -48,6 +48,10 @@ public partial class MainWindow : Window
             null)
     ];
 
+    /// <summary>O texto do aviso de configuração: o atendimento funciona, mas o suporte não recebe o relatório.</summary>
+    public static string ConfigWarningMessage(string problem) =>
+        $"⚠ O envio ao suporte não está funcionando: {problem.TrimEnd('.', ' ')}. Você pode usar o assistente, mas o suporte não receberá o relatório. Avise quem instalou o programa.";
+
     private enum Screen { Welcome, Choice, Chat }
 
     public MainWindow()
@@ -72,6 +76,12 @@ public partial class MainWindow : Window
             _view.AddBubble(fromComputer: true, out var warning);
             warning.Text = $"⚠ MODO DEMONSTRAÇÃO: os dados abaixo são FALSOS (cenário \"{demo}\"). Nada do seu computador é lido.";
             warning.FontWeight = FontWeights.SemiBold;
+        }
+        // Instalação mal configurada não pode falhar em silêncio: o usuário (e quem instala) vê na primeira tela.
+        if (AppComposition.Config.Problem is { } problem)
+        {
+            ConfigWarningText.Text = ConfigWarningMessage(problem);
+            ConfigWarning.Visibility = Visibility.Visible;
         }
         _view.AddBubble(fromComputer: true, out var greeting);
         greeting.Text = "Olá! Vou investigar o que está acontecendo com a sua impressora.";

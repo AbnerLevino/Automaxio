@@ -70,6 +70,10 @@
                 <TextBlock Text="Assistente de impressão. Eu verifico o que está acontecendo e só altero algo com a sua confirmação."
                            FontSize="15" Foreground="{StaticResource Brush.TextMuted}" TextWrapping="Wrap" TextAlignment="Center"
                            LineHeight="22" Margin="0,10,0,0" />
+                <Border x:Name="ConfigWarning" Visibility="Collapsed" Background="{StaticResource Brush.WarningSoft}" CornerRadius="10"
+                        Padding="12,8" Margin="0,20,0,0" AutomationProperties.AutomationId="config-warning">
+                    <TextBlock x:Name="ConfigWarningText" FontSize="12" Foreground="{StaticResource Brush.Warning}" TextWrapping="Wrap" />
+                </Border>
                 <Button x:Name="StartButton" AutomationProperties.AutomationId="btn-start" Style="{StaticResource Button.Primary}"
                         Content="Iniciar verificação" FontSize="15" Padding="36,12" HorizontalAlignment="Center" Margin="0,32,0,0"
                         Click="OnStartClick" />
