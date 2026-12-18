@@ -134,7 +134,7 @@ public abstract class SharingFlowBase(string diagnosticId, IUserInteraction user
 /// </summary>
 public sealed class GuidedShareServerFlow(
     IPrintSystemProvider system, IPrinterSharing sharing, INetworkInfo network, KnowledgeTable table,
-    ISharingStepRunner stepRunner, IActionRunner actionRunner, IUserInteraction user, TimeProvider? clock = null)
+    ISharingStepRunner stepRunner, IActionRunner actionRunner, IActionCatalog catalog, IUserInteraction user, TimeProvider? clock = null)
     : SharingFlowBase("printing.share-server", user, clock)
 {
     protected override async Task<FlowOutcome> RunCoreAsync(IProgress<GuidedEvent> events, CancellationToken ct)
@@ -216,9 +216,31 @@ public sealed class GuidedShareServerFlow(
         Timeline.Add(TimelineKind.TechnicalNote, $"Servidor preparado: {computer}, compartilhamento \"{shareName}\".",
             GuidedTimeline.D("type", "share-server", "computer", computer, "share", shareName, "windows", network.WindowsVersion));
 
-        return Done(FlowResult.Resolved, ClosingBasis.ObjectiveVerification,
-            $"A impressora \"{printer}\" está compartilhada como \"{shareName}\". Abra a janela do outro computador e escolha \"Conectar a uma impressora compartilhada\".",
-            $"Servidor de impressão preparado: \"{printer}\" compartilhada como \"{shareName}\".", OverallStatus.NoProblemDetected);
+        // 5. SEMPRE um teste: antes de conectar o outro computador, a impressora precisa imprimir AQUI. Página de teste se possível;
+        //    senão (virtual, recusou ou falhou), a pessoa imprime qualquer coisa.
+        var pageSent = false;
+        if (catalog.Find(PrinterActionIds.PrintTestPage) is { } testPage)
+        {
+            var record = await actionRunner.RunAsync(testPage, new ActionTarget(printer), User, ct);
+            AddAction(record);
+            if (record.Status != ActionStatus.NotConfirmed) events.Report(new ActionFinished(record));
+            pageSent = record.Status is ActionStatus.Resolved or ActionStatus.Inconclusive;
+        }
+        var answer = await User.AskIfResolvedAsync(pageSent
+            ? "A página de teste saiu na impressora?"
+            : "Faça um teste de impressão aqui (imprima um documento qualquer nessa impressora). Saiu na impressora?", ct);
+
+        var shared = $"A impressora \"{printer}\" está compartilhada como \"{shareName}\".";
+        const string next = " Abra a janela do outro computador e escolha \"Conectar a uma impressora compartilhada\".";
+        var summary = $"Servidor de impressão preparado: \"{printer}\" compartilhada como \"{shareName}\".";
+        return answer switch
+        {
+            ResolutionAnswer.Worked => Done(FlowResult.Resolved, ClosingBasis.UserAnswer,
+                shared + (pageSent ? " Você confirmou que a página de teste saiu." : " Você confirmou que a impressão de teste saiu.") + next, summary, OverallStatus.NoProblemDetected),
+            ResolutionAnswer.StillNotWorking => Done(FlowResult.NotResolved, ClosingBasis.UserAnswer,
+                shared + " Mas o teste de impressão aqui não saiu: confira a impressora antes de conectar o outro computador.", summary, OverallStatus.ProblemConfirmed),
+            _ => Done(FlowResult.Resolved, ClosingBasis.ObjectiveVerification, shared + " Você não conseguiu verificar a impressão." + next, summary, OverallStatus.NoProblemDetected)
+        };
     }
 
     private const string UseSuggestedName = "use";
@@ -312,26 +334,31 @@ public sealed class GuidedConnectFlow(
                     summary, OverallStatus.ProblemConfirmed);
         }
 
-        // 3. Conectou: a página de teste deixa a pessoa ver o papel sair.
+        // 3. Conectou: SEMPRE um teste para a pessoa fazer. A página de teste deixa ver o papel sair; se ela não puder ser enviada
+        //    (ou a pessoa recusar), o teste é manual: imprimir qualquer documento nessa impressora.
         Say(events, "Conectei! A impressora já está instalada neste computador.");
-        if (catalog.Find(PrinterActionIds.PrintTestPage) is { } testPage)
+        var pageSent = await SendTestPageAsync(unc, events, ct);
+        var answer = await User.AskIfResolvedAsync(pageSent
+            ? "A página de teste saiu na impressora?"
+            : "Faça um teste de impressão por conta própria (imprima um documento qualquer nessa impressora). Saiu na impressora?", ct);
+        return answer switch
         {
-            var record = await actionRunner.RunAsync(testPage, new ActionTarget(queueNameFor(unc)), User, ct);
-            AddAction(record);
-            if (record.Status != ActionStatus.NotConfirmed) events.Report(new ActionFinished(record));
-            if (record.Status is ActionStatus.Resolved or ActionStatus.Inconclusive)
-            {
-                var answer = await User.AskIfResolvedAsync("A página de teste saiu na impressora?", ct);
-                return answer switch
-                {
-                    ResolutionAnswer.Worked => Done(FlowResult.Resolved, ClosingBasis.UserAnswer, "Você confirmou que a página de teste saiu.", summary, OverallStatus.NoProblemDetected),
-                    ResolutionAnswer.StillNotWorking => Done(FlowResult.NotResolved, ClosingBasis.UserAnswer,
-                        "A impressora conectou, mas você informou que a página de teste não saiu. Procure o suporte.", summary, OverallStatus.ProblemConfirmed),
-                    _ => Done(FlowResult.Resolved, ClosingBasis.ObjectiveVerification, "A impressora conectou, mas você não conseguiu verificar a impressão.", summary, OverallStatus.NoProblemDetected)
-                };
-            }
-        }
-        return Done(FlowResult.Resolved, ClosingBasis.ObjectiveVerification, "A impressora conectou. O teste de impressão não foi feito.", summary, OverallStatus.NoProblemDetected);
+            ResolutionAnswer.Worked => Done(FlowResult.Resolved, ClosingBasis.UserAnswer,
+                pageSent ? "Você confirmou que a página de teste saiu." : "Você confirmou que a impressão de teste saiu.", summary, OverallStatus.NoProblemDetected),
+            ResolutionAnswer.StillNotWorking => Done(FlowResult.NotResolved, ClosingBasis.UserAnswer,
+                "A impressora conectou, mas você informou que o teste de impressão não saiu. Procure o suporte.", summary, OverallStatus.ProblemConfirmed),
+            _ => Done(FlowResult.Resolved, ClosingBasis.ObjectiveVerification, "A impressora conectou, mas você não conseguiu verificar a impressão.", summary, OverallStatus.NoProblemDetected)
+        };
+    }
+
+    /// <summary>Tenta enviar a página de teste. true = foi enviada (a pessoa só precisa dizer se saiu); false = não foi possível ou ela recusou.</summary>
+    private async Task<bool> SendTestPageAsync(string unc, IProgress<GuidedEvent> events, CancellationToken ct)
+    {
+        if (catalog.Find(PrinterActionIds.PrintTestPage) is not { } testPage) return false;
+        var record = await actionRunner.RunAsync(testPage, new ActionTarget(queueNameFor(unc)), User, ct);
+        AddAction(record);
+        if (record.Status != ActionStatus.NotConfirmed) events.Report(new ActionFinished(record));
+        return record.Status is ActionStatus.Resolved or ActionStatus.Inconclusive;
     }
 
     /// <summary>Cada tentativa vira uma linha do tempo estruturada (o que o cérebro estuda), uma fala simples e o resultado dos passos.</summary>
