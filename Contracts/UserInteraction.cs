@@ -38,4 +38,10 @@ public interface IUserInteraction : IConfirmation
 
     /// <summary>Fechamento humano: só a resposta do usuário (ou a verificação objetiva) define o texto final.</summary>
     Task<ResolutionAnswer> AskIfResolvedAsync(string question, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Pede um texto (o endereço do servidor, uma senha). Devolve null quando a pessoa cancela. Implementação padrão:
+    /// quem não sabe pedir texto (terminal, testes antigos) responde "cancelou", nunca inventa uma resposta.
+    /// </summary>
+    Task<string?> AskTextAsync(TextPrompt prompt, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
 }

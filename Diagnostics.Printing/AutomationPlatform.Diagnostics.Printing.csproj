@@ -8,6 +8,11 @@
     <InternalsVisibleTo Include="AutomationPlatform.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- O catálogo de conhecimento do compartilhamento vai dentro do programa (um arquivo só, sem nada ao lado). -->
+    <EmbeddedResource Include="Sharing\knowledge.json" LogicalName="knowledge.json" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
