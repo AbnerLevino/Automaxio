@@ -34,7 +34,7 @@
         </Grid>
 
         <!-- Cabeçalho (telas 2 e 3): ícone, nome e a promessa do assistente. O selo só aparece no modo demonstração. -->
-        <Border Grid.Row="0" x:Name="Header" Visibility="Collapsed" Background="{StaticResource Brush.BrandDark}" Padding="18,14"
+        <Border Grid.Row="0" x:Name="Header" Visibility="Collapsed" Background="{StaticResource Brush.Header}" Padding="18,14"
                 BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,0,1">
             <DockPanel>
                 <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" Background="{StaticResource Brush.Primary}"
@@ -47,9 +47,9 @@
                     <TextBlock Text="Demonstração" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}" />
                 </Border>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="Automaxion" Foreground="White" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="Automaxion" Foreground="{StaticResource Brush.Text}" FontSize="18" FontWeight="SemiBold" />
                     <TextBlock Text="Assistente de impressão · só altero algo com a sua confirmação"
-                               Foreground="{StaticResource Brush.BrandDarkText}" FontSize="12" Margin="0,1,0,0" TextWrapping="Wrap" />
+                               Foreground="{StaticResource Brush.HeaderText}" FontSize="12" Margin="0,1,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -66,7 +66,7 @@
                     <TextBlock Text="&#xE749;" FontFamily="Segoe MDL2 Assets" FontSize="44" Foreground="White"
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
-                <TextBlock Text="Automaxion" FontSize="32" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" Margin="0,20,0,0" />
+                <TextBlock Text="Automaxion" FontSize="32" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" HorizontalAlignment="Center" Margin="0,20,0,0" />
                 <TextBlock Text="Assistente de impressão. Eu verifico o que está acontecendo e só altero algo com a sua confirmação."
                            FontSize="15" Foreground="{StaticResource Brush.TextMuted}" TextWrapping="Wrap" TextAlignment="Center"
                            LineHeight="22" Margin="0,10,0,0" />
@@ -83,7 +83,7 @@
         <!-- 2. Escolha da ajuda: os cartões são montados no código, a partir da lista de opções. -->
         <ScrollViewer Grid.Row="1" Grid.RowSpan="3" x:Name="ChoicePanel" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden" Padding="18,22">
             <StackPanel MaxWidth="{StaticResource ContentMaxWidth}">
-                <TextBlock Text="Com o que eu posso ajudar?" FontSize="20" FontWeight="SemiBold" Foreground="White" />
+                <TextBlock Text="Com o que eu posso ajudar?" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" />
                 <TextBlock Text="Escolha uma opção. Eu começo a verificar na hora."
                            FontSize="13" Foreground="{StaticResource Brush.TextMuted}" Margin="0,4,0,16" />
                 <StackPanel x:Name="ChoiceList" AutomationProperties.AutomationId="choice-list" />
@@ -91,7 +91,7 @@
         </ScrollViewer>
 
         <!-- 3. Conversa. O registro fica colado na base da área: a mensagem nova nasce embaixo e empurra as anteriores
-             para cima. Sem barra de rolagem visível (a clara do Windows destoa do tema escuro); a roda do mouse rola. -->
+             para cima. Sem barra de rolagem visível (a do Windows destoa do tema); a roda do mouse rola. -->
         <ScrollViewer Grid.Row="1" x:Name="Scroll" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden" Padding="18,14">
             <Grid MinHeight="{Binding ViewportHeight, ElementName=Scroll}">
                 <StackPanel x:Name="ChatPanel" VerticalAlignment="Bottom" MaxWidth="{StaticResource ContentMaxWidth}"
@@ -101,7 +101,7 @@
 
         <!-- O quadro de impressoras e etapas fica FIXO aqui embaixo e só muda de conteúdo. Aparece quando o fluxo começa. -->
         <Border Grid.Row="2" x:Name="BoardHost" Visibility="Collapsed" Background="{StaticResource Brush.Glass}" Padding="16,12"
-                BorderBrush="{StaticResource Brush.GlassBorder}" BorderThickness="1" CornerRadius="14" Margin="18,0,18,14"
+                BorderBrush="{StaticResource Brush.GlassBorder}" BorderThickness="1" CornerRadius="8" Margin="18,0,18,14"
                 MaxWidth="{StaticResource ContentMaxWidth}" MaxHeight="300" />
 
         <Border Grid.Row="3" x:Name="Footer" Visibility="Collapsed" Background="{StaticResource Brush.Surface}" Padding="18,12"

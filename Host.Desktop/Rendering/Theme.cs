@@ -9,7 +9,7 @@ namespace AutomationPlatform.Host.Desktop.Rendering;
 /// </summary>
 public static class Theme
 {
-    public static Brush Brand => Get("Brush.BrandDark");
+    public static Brush Header => Get("Brush.Header");
     public static Brush Primary => Get("Brush.Primary");
     public static Brush PrimarySoft => Get("Brush.PrimarySoft");
     public static Brush PrimaryBorder => Get("Brush.PrimaryBorder");

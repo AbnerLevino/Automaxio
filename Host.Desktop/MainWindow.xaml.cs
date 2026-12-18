@@ -59,7 +59,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _view = new ChatView(Scroll, ChatPanel, AppComposition.Pacing, _closing.Token);
         _tray = new TrayIcon(BringBack);
-        SourceInitialized += (_, _) => DarkTitleBar.Apply(this);
+        SourceInitialized += (_, _) => LightTitleBar.Apply(this);
 
         // Cada cortina ondula bem devagar (de 25 a 50 s por trecho): muda de inclinação, de lugar e de largura ao
         // acaso. Elas se cruzam em lugares diferentes toda vez e as cores se misturam sem repetir o desenho.

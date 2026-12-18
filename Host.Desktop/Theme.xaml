@@ -1,80 +1,83 @@
 <!--
-    Tema da janela, em MODO ESCURO: as cores, os cantos e os estilos ficam todos aqui, num lugar só.
+    Tema da janela, em MODO CLARO: o mesmo do painel web (Mantine, tema claro). Fundo branco, azul "blue" do Mantine
+    como cor principal, cinzas do Mantine para borda e texto apagado, e a aurora pastel por trás de "vidro" branco.
+    As cores, os cantos e os estilos ficam todos aqui, num lugar só.
     O XAML usa {StaticResource ...}; o código C# usa a classe Theme (Rendering/Theme.cs), que lê as mesmas chaves.
-    Fundo azul-noite, para a aurora brilhar e as falas (vidro escuro com texto claro) não sumirem nela.
     Os nomes das chaves dizem o PAPEL da cor (superfície, texto, principal), não a cor: trocar de tema é trocar valores aqui.
+    Os valores vêm da paleta do Mantine (blue[0..8], gray[0..9], green[8], red[8], yellow[9]) para a janela e o site parecerem um produto só.
+    Exceção consciente: o texto apagado usa gray[7] (o site usa gray[6]), porque sobre a aurora colorida o cinza do site fica fraco para ler.
 -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=System.Runtime">
 
-    <!-- Marca -->
-    <SolidColorBrush x:Key="Brush.BrandDark" Color="#0A1426" />
-    <SolidColorBrush x:Key="Brush.BrandDarkText" Color="#8FA3C2" />
-    <SolidColorBrush x:Key="Brush.Primary" Color="#2D62C0" />
-    <SolidColorBrush x:Key="Brush.PrimaryHover" Color="#3A73D6" />
-    <SolidColorBrush x:Key="Brush.PrimaryPressed" Color="#2554A6" />
-    <SolidColorBrush x:Key="Brush.PrimarySoft" Color="#1A2A47" />
-    <SolidColorBrush x:Key="Brush.PrimarySoftHover" Color="#22365A" />
-    <SolidColorBrush x:Key="Brush.PrimaryBorder" Color="#3D5A8E" />
-    <SolidColorBrush x:Key="Brush.PrimaryText" Color="#A9C5F5" />
-    <SolidColorBrush x:Key="Brush.FocusRing" Color="#A9C5F5" />
+    <!-- Marca: o azul do site (Mantine blue) -->
+    <SolidColorBrush x:Key="Brush.Header" Color="#CCFFFFFF" />
+    <SolidColorBrush x:Key="Brush.HeaderText" Color="#495057" />
+    <SolidColorBrush x:Key="Brush.Primary" Color="#228BE6" />
+    <SolidColorBrush x:Key="Brush.PrimaryHover" Color="#1C7ED6" />
+    <SolidColorBrush x:Key="Brush.PrimaryPressed" Color="#1971C2" />
+    <SolidColorBrush x:Key="Brush.PrimarySoft" Color="#E7F5FF" />
+    <SolidColorBrush x:Key="Brush.PrimarySoftHover" Color="#D0EBFF" />
+    <SolidColorBrush x:Key="Brush.PrimaryBorder" Color="#74C0FC" />
+    <SolidColorBrush x:Key="Brush.PrimaryText" Color="#1C7ED6" />
+    <SolidColorBrush x:Key="Brush.FocusRing" Color="#339AF0" />
 
     <!-- Superfícies e texto -->
-    <SolidColorBrush x:Key="Brush.Background" Color="#070D1A" />
-    <SolidColorBrush x:Key="Brush.Surface" Color="#111A2C" />
-    <SolidColorBrush x:Key="Brush.SurfaceAlt" Color="#18233A" />
-    <SolidColorBrush x:Key="Brush.Border" Color="#26344F" />
-    <SolidColorBrush x:Key="Brush.Text" Color="#E8EDF6" />
-    <SolidColorBrush x:Key="Brush.TextMuted" Color="#A3B2CB" />
-    <SolidColorBrush x:Key="Brush.TextSubtle" Color="#6B7C99" />
+    <SolidColorBrush x:Key="Brush.Background" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Brush.Surface" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Brush.SurfaceAlt" Color="#F8F9FA" />
+    <SolidColorBrush x:Key="Brush.Border" Color="#DEE2E6" />
+    <SolidColorBrush x:Key="Brush.Text" Color="#000000" />
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="#495057" />
+    <SolidColorBrush x:Key="Brush.TextSubtle" Color="#ADB5BD" />
     <SolidColorBrush x:Key="Brush.OnPrimary" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="Brush.Disabled" Color="#1C2740" />
+    <SolidColorBrush x:Key="Brush.Disabled" Color="#E9ECEF" />
 
-    <!-- Vidro escuro: as falas e o quadro deixam a aurora aparecer por trás, sem perder a leitura do texto claro. -->
-    <SolidColorBrush x:Key="Brush.Glass" Color="#D9101A2E" />
-    <SolidColorBrush x:Key="Brush.GlassBorder" Color="#33FFFFFF" />
+    <!-- Vidro branco: como os cartões e o cabeçalho do site (branco a 60-70%), a aurora aparece por trás. -->
+    <SolidColorBrush x:Key="Brush.Glass" Color="#B3FFFFFF" />
+    <SolidColorBrush x:Key="Brush.GlassBorder" Color="#DEE2E6" />
 
-    <!-- Aurora atrás da conversa: azul, roxo e rosa em CORTINAS de luz (faixas compridas que atravessam a janela de
-         ponta a ponta). Cada faixa é um gradiente na horizontal: transparente nas laterais, mais forte no meio, com
-         um degrau intermediário para a borda sumir sem linha marcada. No fundo escuro elas brilham; por isso a
-         opacidade é moderada. -->
+    <!-- Aurora atrás da conversa: a mesma do site, azul, roxo e rosa em CORTINAS de luz (faixas compridas que
+         atravessam a janela de ponta a ponta). Cada faixa é um gradiente na horizontal: transparente nas laterais,
+         mais forte no meio, com um degrau intermediário para a borda sumir sem linha marcada. No fundo branco ela é
+         pastel: a força (0,2) é a mesma do site no tema claro. -->
     <LinearGradientBrush x:Key="Brush.AuraBlue" StartPoint="0,0.5" EndPoint="1,0.5">
         <GradientStop Color="#002F6FE0" Offset="0" />
-        <GradientStop Color="#302F6FE0" Offset="0.25" />
-        <GradientStop Color="#782F6FE0" Offset="0.5" />
-        <GradientStop Color="#302F6FE0" Offset="0.75" />
+        <GradientStop Color="#142F6FE0" Offset="0.25" />
+        <GradientStop Color="#332F6FE0" Offset="0.5" />
+        <GradientStop Color="#142F6FE0" Offset="0.75" />
         <GradientStop Color="#002F6FE0" Offset="1" />
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="Brush.AuraPurple" StartPoint="0,0.5" EndPoint="1,0.5">
         <GradientStop Color="#008B5CF6" Offset="0" />
-        <GradientStop Color="#308B5CF6" Offset="0.25" />
-        <GradientStop Color="#788B5CF6" Offset="0.5" />
-        <GradientStop Color="#308B5CF6" Offset="0.75" />
+        <GradientStop Color="#148B5CF6" Offset="0.25" />
+        <GradientStop Color="#338B5CF6" Offset="0.5" />
+        <GradientStop Color="#148B5CF6" Offset="0.75" />
         <GradientStop Color="#008B5CF6" Offset="1" />
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="Brush.AuraPink" StartPoint="0,0.5" EndPoint="1,0.5">
         <GradientStop Color="#00EC4899" Offset="0" />
-        <GradientStop Color="#2CEC4899" Offset="0.25" />
-        <GradientStop Color="#6CEC4899" Offset="0.5" />
-        <GradientStop Color="#2CEC4899" Offset="0.75" />
+        <GradientStop Color="#12EC4899" Offset="0.25" />
+        <GradientStop Color="#2BEC4899" Offset="0.5" />
+        <GradientStop Color="#12EC4899" Offset="0.75" />
         <GradientStop Color="#00EC4899" Offset="1" />
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="Brush.AuraMix" StartPoint="0,0.5" EndPoint="1,0.5">
         <GradientStop Color="#006366F1" Offset="0" />
-        <GradientStop Color="#286366F1" Offset="0.25" />
-        <GradientStop Color="#606366F1" Offset="0.5" />
-        <GradientStop Color="#286366F1" Offset="0.75" />
+        <GradientStop Color="#0F6366F1" Offset="0.25" />
+        <GradientStop Color="#266366F1" Offset="0.5" />
+        <GradientStop Color="#0F6366F1" Offset="0.75" />
         <GradientStop Color="#006366F1" Offset="1" />
     </LinearGradientBrush>
 
-    <!-- Estados (o mesmo significado em toda a janela), em tons claros para ler sobre o escuro -->
-    <SolidColorBrush x:Key="Brush.Good" Color="#4ADE80" />
-    <SolidColorBrush x:Key="Brush.Problem" Color="#F87171" />
-    <SolidColorBrush x:Key="Brush.Warning" Color="#FBBF24" />
-    <SolidColorBrush x:Key="Brush.WarningSoft" Color="#3A2C0C" />
-    <SolidColorBrush x:Key="Brush.Neutral" Color="#94A3B8" />
-    <SolidColorBrush x:Key="Brush.Star" Color="#FBBF24" />
+    <!-- Estados (o mesmo significado em toda a janela), em tons escuros o bastante para ler sobre o branco -->
+    <SolidColorBrush x:Key="Brush.Good" Color="#2F9E44" />
+    <SolidColorBrush x:Key="Brush.Problem" Color="#E03131" />
+    <SolidColorBrush x:Key="Brush.Warning" Color="#E67700" />
+    <SolidColorBrush x:Key="Brush.WarningSoft" Color="#FFF9DB" />
+    <SolidColorBrush x:Key="Brush.Neutral" Color="#868E96" />
+    <SolidColorBrush x:Key="Brush.Star" Color="#FAB005" />
 
     <!-- Largura máxima da conversa, do quadro e do botão: com a janela maximizada, o conteúdo fica centralizado
          em vez de esticar de ponta a ponta (a resposta do usuário ficaria longe demais da pergunta). -->
@@ -155,7 +158,7 @@
         </Setter>
     </Style>
 
-    <!-- Cartão de opção (tela "Com o que eu posso ajudar?"): vidro escuro clicável inteiro; acende a borda ao passar o mouse. -->
+    <!-- Cartão de opção (tela "Com o que eu posso ajudar?"): vidro branco clicável inteiro; acende a borda ao passar o mouse. -->
     <Style x:Key="Button.Card" TargetType="Button">
         <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
         <Setter Property="Background" Value="{StaticResource Brush.Glass}" />
@@ -169,7 +172,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Shell" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="14" Padding="{TemplateBinding Padding}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}"
                             SnapsToDevicePixels="True">
                         <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
                     </Border>
