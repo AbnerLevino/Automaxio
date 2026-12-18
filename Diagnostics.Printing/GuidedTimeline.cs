@@ -141,6 +141,18 @@ public sealed class GuidedTimeline(TimeProvider clock)
             return reply;
         }
 
+        /// <summary>
+        /// A pergunta vai para a linha do tempo, mas o que a pessoa digitou NÃO: pode ser uma senha, ou o endereço de um
+        /// computador do cliente. O relatório só sabe que ela respondeu (ou cancelou).
+        /// </summary>
+        public async Task<string?> AskTextAsync(TextPrompt prompt, CancellationToken cancellationToken)
+        {
+            timeline.Add(TimelineKind.Question, prompt.Question, D("type", "text"));
+            var text = await inner.AskTextAsync(prompt, cancellationToken);
+            timeline.Add(TimelineKind.Answer, text is null ? "Cancelou" : "(informado)", D("type", "text", "answer", text is null ? "cancel" : "given"));
+            return text;
+        }
+
         public async Task<ResolutionAnswer> AskIfResolvedAsync(string question, CancellationToken cancellationToken)
         {
             timeline.Add(TimelineKind.Question, question, D("type", "resolved"));

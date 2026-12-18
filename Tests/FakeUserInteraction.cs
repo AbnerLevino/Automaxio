@@ -12,10 +12,13 @@ public sealed class FakeUserInteraction : IUserInteraction
     private readonly Queue<string?> _choices = new();
     private readonly Queue<PhysicalActionReply> _physical = new();
     private readonly Queue<ResolutionAnswer> _resolved = new();
+    private readonly Queue<string?> _texts = new();
 
     public List<ConfirmationPrompt> Confirmed { get; } = [];
     public List<string> Questions { get; } = [];
     public List<string> PhysicalRequests { get; } = [];
+    /// <summary>As perguntas de texto feitas. O que a pessoa digitou fica só na fila de respostas.</summary>
+    public List<TextPrompt> TextPrompts { get; } = [];
 
     /// <summary>Roda quando chega um pedido de ação física: o teste usa para "consertar" o computador falso, como o usuário faria.</summary>
     public Action? OnPhysicalAction { get; set; }
@@ -25,6 +28,15 @@ public sealed class FakeUserInteraction : IUserInteraction
     public FakeUserInteraction WillChoose(params string?[] ids) { foreach (var i in ids) _choices.Enqueue(i); return this; }
     public FakeUserInteraction WillDoPhysical(params PhysicalActionReply[] replies) { foreach (var r in replies) _physical.Enqueue(r); return this; }
     public FakeUserInteraction WillAnswerResolved(params ResolutionAnswer[] answers) { foreach (var a in answers) _resolved.Enqueue(a); return this; }
+
+    /// <summary>O texto digitado; null = a pessoa cancelou.</summary>
+    public FakeUserInteraction WillType(params string?[] texts) { foreach (var t in texts) _texts.Enqueue(t); return this; }
+
+    public Task<string?> AskTextAsync(TextPrompt prompt, CancellationToken cancellationToken)
+    {
+        TextPrompts.Add(prompt);
+        return Task.FromResult(Next(_texts, "texto"));
+    }
 
     public Task<bool> ConfirmAsync(ConfirmationPrompt prompt, CancellationToken cancellationToken)
     {

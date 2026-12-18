@@ -1,4 +1,5 @@
 using AutomationPlatform.Contracts;
+using AutomationPlatform.Diagnostics.Printing.Sharing;
 
 namespace AutomationPlatform.Diagnostics.Printing;
 
@@ -19,7 +20,7 @@ public sealed class GuidedNotPrintingFlow(
     IActionRunner runner,
     IUserInteraction user,
     TimeProvider? clock = null,
-    TimeSpan? collectTimeout = null)
+    TimeSpan? collectTimeout = null) : IGuidedFlow
 {
     private static readonly TimeSpan DefaultCollectTimeout = TimeSpan.FromSeconds(30);
     private const string Headline = "Sintoma investigado: impressora não está imprimindo.";

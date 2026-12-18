@@ -14,6 +14,8 @@ public static class PrinterActionIds
     public const string SetPrinterOnline = "printing.printer.set-online";
     public const string CancelStuckJobs = "printing.queue.cancel-stuck";
     public const string SetDefaultPrinter = "printing.default.set";
+    /// <summary>Liga o compartilhamento de uma impressora (servidor do compartilhamento; mesmo id do catálogo do compartilhamento).</summary>
+    public const string SharePrinter = "printing.share.enable";
 }
 
 /// <summary>Códigos estáveis das causas, para testes e para as fases seguintes.</summary>
