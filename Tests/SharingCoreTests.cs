@@ -187,7 +187,8 @@ public class KnowledgeTableV3Tests
     {
         using var stream = typeof(KnowledgeTable).Assembly.GetManifestResourceStream("knowledge.json")!;
         using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
+        // No Windows o git (core.autocrlf) entrega o arquivo com CRLF; os trechos abaixo usam \n.
+        return reader.ReadToEnd().ReplaceLineEndings("\n");
     }
 
     /// <summary>Estraga UM trecho do catálogo real e devolve o JSON (falha o teste se o trecho não existir).</summary>
