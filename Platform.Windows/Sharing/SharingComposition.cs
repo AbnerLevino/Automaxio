@@ -10,7 +10,7 @@ namespace AutomationPlatform.Platform.Windows.Sharing;
 public sealed record SharingParts(
     KnowledgeTable Table, INextStepPolicy Policy, ISharingSystem System, IUndoJournal Journal, ISharedPrinterNetwork Network,
     IPrinterSharing Sharing, INetworkInfo Info, IPrintSystemProvider Printing, IPrinterControl Control, Func<string, string> QueueNameFor,
-    Func<bool> IsAdministrator);
+    Func<bool> IsAdministrator, INetworkProbe Probe);
 
 public static class SharingComposition
 {
@@ -22,7 +22,7 @@ public static class SharingComposition
             table, new RulesTablePolicy(table), new WindowsSharingSystem(), new FileUndoJournal(FileUndoJournal.DefaultPath),
             new Win32SharedPrinterNetwork(), new WmiPrinterSharing(), new WindowsNetworkInfo(),
             new WmiPrintSystemProvider(), new WmiPrinterControl(), unc => unc,
-            () => new Elevation.WindowsElevationProbe().IsElevated);
+            () => new Elevation.WindowsElevationProbe().IsElevated, new WindowsNetworkProbe());
     }
 
     /// <summary>
@@ -35,9 +35,11 @@ public static class SharingComposition
         var table = KnowledgeTable.Default;
         var system = new InMemorySharingSystem();
         var printing = DemoPrintingProvider.Create("tudo-ok")!;
+        var sharing = new DemoPrinterSharing("HP LaserJet (demo)", "Epson de Rede (demo)", "Microsoft Print to PDF");
         return new SharingParts(
-            table, new RulesTablePolicy(table), system, new InMemoryUndoJournal(), new DemoSharingNetwork(system, scenario),
-            new DemoPrinterSharing("HP LaserJet (demo)", "Epson de Rede (demo)", "Microsoft Print to PDF"), new FixedNetworkInfo(), printing, printing, _ => "HP LaserJet (demo)",
-            () => true);   // a demonstração não muda nada de verdade: não precisa de administrador
+            table, new RulesTablePolicy(table), system, new InMemoryUndoJournal(), new DemoSharingNetwork(system, scenario, sharing),
+            sharing, new FixedNetworkInfo(), printing, printing, _ => "HP LaserJet (demo)",
+            () => true,   // a demonstração não muda nada de verdade: não precisa de administrador
+            new DemoNetworkProbe());
     }
 }

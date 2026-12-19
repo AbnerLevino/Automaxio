@@ -102,6 +102,38 @@ public abstract class SharingFlowBase(string diagnosticId, IUserInteraction user
         StartedAtUtc = Clock.GetUtcNow(), CompletedAtUtc = Clock.GetUtcNow(), Status = status, Confirmed = true, Summary = summary
     };
 
+    /// <summary>
+    /// Se o computador está em um domínio, as políticas da empresa podem desfazer os ajustes: avisa e para, a não ser que o
+    /// técnico mande continuar.
+    /// </summary>
+    protected async Task StopIfDomainAsync(INetworkProbe probe, CancellationToken ct)
+    {
+        if (probe.IsDomainJoined() != true) return;
+        var choice = await User.ChooseAsync(
+            "Este computador está em um domínio: a rede é gerenciada por política, e os ajustes podem ser desfeitos. O que faço?",
+            [new Choice("stop", "Parar (recomendado)"), new Choice("go", "Sou o técnico: continuar mesmo assim")], ct);
+        if (choice?.Id != "go")
+            throw new StopFlow(Done(FlowResult.NotResolved, ClosingBasis.None,
+                "Parei porque este computador está em um domínio. Nada foi alterado: fale com quem administra a rede.",
+                "Computador em domínio: nada foi alterado.", OverallStatus.Inconclusive));
+    }
+
+    /// <summary>Antes de cada passo mostra o título com o "Ver mais"; depois registra o que aconteceu.</summary>
+    protected sealed class ExplainingRunner(
+        SharingFlowBase flow, ISharingStepRunner inner, KnowledgeTable table, IProgress<GuidedEvent> events, ActionStatus whenApplied)
+        : ISharingStepRunner
+    {
+        public async Task<StepResult> ApplyAsync(string stepId, CancellationToken ct)
+        {
+            var step = table.Step(stepId);
+            events.Report(new StepExplained($"Aplicando: {step.Name}", step.Note));
+            var result = await inner.ApplyAsync(stepId, ct);
+            flow.AddAction(flow.StepRecord(step, result.Applied ? whenApplied : ActionStatus.ExecutionFailed, result.Detail));
+            if (!result.Applied) Say(events, $"Não consegui aplicar \"{step.Name}\": {result.Detail}");
+            return result;
+        }
+    }
+
     protected static void Say(IProgress<GuidedEvent> events, string message) => events.Report(new Narration(message));
 
     private DiagnosticReport Report(
@@ -136,155 +168,6 @@ public abstract class SharingFlowBase(string diagnosticId, IUserInteraction user
     /// <summary>"• Nome (risco)" para a lista de passos que a pessoa vai aprovar.</summary>
     protected static string Bullet(SharingStep step) =>
         $"• {step.Name}{step.Risk switch { StepRisk.High => " (reduz bastante a proteção)", StepRisk.Medium => " (reduz um pouco a proteção)", _ => "" }}";
-}
-
-/// <summary>
-/// O fluxo do COMPUTADOR QUE TEM A IMPRESSORA: escolhe a impressora, liga o compartilhamento, prepara este computador para
-/// receber conexões (pacote do servidor, com uma confirmação listando tudo) e mostra o que o técnico leva ao outro computador.
-/// </summary>
-public sealed class GuidedShareServerFlow(
-    IPrintSystemProvider system, IPrinterSharing sharing, INetworkInfo network, KnowledgeTable table,
-    ISharingStepRunner stepRunner, IActionRunner actionRunner, IActionCatalog catalog, IUserInteraction user, TimeProvider? clock = null,
-    Func<bool>? isAdministrator = null)
-    : SharingFlowBase("printing.share-server", user, clock)
-{
-    protected override async Task<FlowOutcome> RunCoreAsync(IProgress<GuidedEvent> events, CancellationToken ct)
-    {
-        Say(events, "Vou preparar este computador para compartilhar a impressora com os outros da rede.");
-        if (isAdministrator is not null && !isAdministrator())
-            return AdministratorRequired("compartilhar a impressora e liberar a rede (firewall, serviços e a proteção por senha)");
-
-        // 1. A impressora: SEMPRE a lista, mesmo com uma física só (as virtuais, como o PDF, também aparecem e vêm marcadas).
-        //    Ficam de fora só as conexões com impressoras de outros computadores (\servidor\nome): não há o que compartilhar nelas.
-        var states = await system.GetPrinterStatesAsync(ct);
-        if (!states.IsConsulted)
-            return Done(FlowResult.Inconclusive, ClosingBasis.None, "Não consegui listar as impressoras deste computador.", "Não foi possível listar as impressoras.", OverallStatus.Inconclusive);
-
-        var queues = states.Items.Where(p => !p.Name.StartsWith(@"\\", StringComparison.Ordinal)).ToList();
-        if (queues.Count == 0)
-            return Done(FlowResult.Inconclusive, ClosingBasis.None,
-                "Não encontrei nenhuma impressora instalada neste computador. Ligue a impressora, espere o Windows instalá-la e comece de novo.",
-                "Nenhuma impressora encontrada.", OverallStatus.Inconclusive);
-
-        var options = queues.Select(q => new Choice(q.Name, PrinterClassifier.IsVirtualPort(q.PortName) ? $"{q.Name} (virtual)" : q.Name)).ToList();
-        var chosen = await User.ChooseAsync("Qual impressora você quer compartilhar?", options, ct);
-        if (chosen is null) return Done(FlowResult.Cancelled, ClosingBasis.None, "Você cancelou. Nada foi alterado.", "Atendimento cancelado.", OverallStatus.NotEvaluated);
-        var printer = chosen.Id;
-
-        // 2. O compartilhamento.
-        var state = await sharing.GetAsync(printer, ct);
-        if (state is null)
-            return Done(FlowResult.Inconclusive, ClosingBasis.None, $"Não encontrei a impressora \"{printer}\".", "Impressora não encontrada.", OverallStatus.Inconclusive);
-
-        var shareName = state.ShareName is { Length: > 0 } existing ? existing : SharingAddress.SuggestShareName(printer);
-        if (state.Shared)
-            Say(events, $"A impressora \"{printer}\" já está compartilhada como \"{shareName}\".");
-        else
-        {
-            shareName = await AskShareNameAsync(shareName, events, ct);
-            var record = await actionRunner.RunAsync(new SharePrinterAction(sharing, shareName), new ActionTarget(printer), User, ct);
-            AddAction(record);
-            events.Report(new ActionFinished(record));
-            switch (record.Status)
-            {
-                case ActionStatus.NotConfirmed:
-                    return Done(FlowResult.Cancelled, ClosingBasis.None, "Você preferiu não compartilhar agora. Nada foi alterado.", "Compartilhamento não confirmado.", OverallStatus.NotEvaluated);
-                case ActionStatus.Resolved: break;
-                default:
-                    return Done(FlowResult.NotResolved, ClosingBasis.None, record.Summary, "Não consegui ligar o compartilhamento.", OverallStatus.ProblemConfirmed);
-            }
-        }
-
-        // 3. O pacote do servidor: uma confirmação com a lista inteira.
-        string? password = null;
-        var pack = table.ServerPackage.Select(table.Step).ToList();
-        var prompt = new ConfirmationPrompt("share-server-pack", "Liberar o compartilhamento na rede",
-            "Quer que eu libere o compartilhamento na rede deste computador? Vou fazer, um por um:\n" + string.Join("\n", pack.Select(Bullet))
-            + "\nEstes ajustes valem para todos os tipos de rede, inclusive a pública. Cada um tem um \"Ver mais\" explicando o que faz, e dá para desfazer depois em \"Restaurar proteções\".", ActionLevel.N1);
-        if (await User.ConfirmAsync(prompt, ct))
-        {
-            foreach (var step in pack)
-            {
-                events.Report(new StepExplained($"Aplicando: {step.Name}", step.Note));
-                var result = await stepRunner.ApplyAsync(step.Id, ct);
-                AddAction(StepRecord(step, result.Applied ? ActionStatus.Resolved : ActionStatus.ExecutionFailed, result.Detail));
-                Say(events, result.Applied ? $"Feito: {step.Name}." : $"Não consegui: {step.Name}. {Capitalize(result.Detail)}");
-                if (result.Secret is not null) password = result.Secret;
-            }
-        }
-        else Say(events, "Certo, não apliquei esses ajustes. Se a conexão falhar, a janela do outro computador diz o que falta.");
-
-        // 4. O que o técnico leva ao outro computador. O IP e a senha só aparecem na tela: o relatório não os guarda.
-        var computer = network.ComputerName;
-        var lines = new List<string> { $"Computador: {computer}" };
-        if (network.Addresses.Count > 0) lines.Add($"Endereço (IP): {string.Join(" ou ", network.Addresses)}");
-        lines.Add($@"Compartilhamento: \\{computer}\{shareName}");
-        if (password is not null)
-        {
-            lines.Add($"Usuário: {SharingStepRunner.SupportAccountName}");
-            lines.Add($"Senha: {password}   (aparece só agora: anote ou copie)");
-        }
-        events.Report(new InfoCard("Dados para conectar o outro computador", lines, string.Join(Environment.NewLine, lines)));
-
-        Timeline.Add(TimelineKind.TechnicalNote, $"Servidor preparado: {computer}, compartilhamento \"{shareName}\".",
-            GuidedTimeline.D("type", "share-server", "computer", computer, "share", shareName, "windows", network.WindowsVersion));
-
-        // 5. SEMPRE um teste: antes de conectar o outro computador, a impressora precisa imprimir AQUI. Página de teste se possível;
-        //    senão (virtual, recusou ou falhou), a pessoa imprime qualquer coisa.
-        var pageSent = false;
-        if (catalog.Find(PrinterActionIds.PrintTestPage) is { } testPage)
-        {
-            var record = await actionRunner.RunAsync(testPage, new ActionTarget(printer), User, ct);
-            AddAction(record);
-            if (record.Status != ActionStatus.NotConfirmed) events.Report(new ActionFinished(record));
-            pageSent = record.Status is ActionStatus.Resolved or ActionStatus.Inconclusive;
-        }
-        var answer = await User.AskIfResolvedAsync(pageSent
-            ? "A página de teste saiu na impressora?"
-            : "Faça um teste de impressão aqui (imprima um documento qualquer nessa impressora). Saiu na impressora?", ct);
-
-        var shared = $"A impressora \"{printer}\" está compartilhada como \"{shareName}\".";
-        const string next = " Abra a janela do outro computador e escolha \"Conectar a uma impressora compartilhada\".";
-        var summary = $"Servidor de impressão preparado: \"{printer}\" compartilhada como \"{shareName}\".";
-        return answer switch
-        {
-            ResolutionAnswer.Worked => Done(FlowResult.Resolved, ClosingBasis.UserAnswer,
-                shared + (pageSent ? " Você confirmou que a página de teste saiu." : " Você confirmou que a impressão de teste saiu.") + next, summary, OverallStatus.NoProblemDetected),
-            ResolutionAnswer.StillNotWorking => Done(FlowResult.NotResolved, ClosingBasis.UserAnswer,
-                shared + " Mas o teste de impressão aqui não saiu: confira a impressora antes de conectar o outro computador.", summary, OverallStatus.ProblemConfirmed),
-            _ => Done(FlowResult.Resolved, ClosingBasis.ObjectiveVerification, shared + " Você não conseguiu verificar a impressão." + next, summary, OverallStatus.NoProblemDetected)
-        };
-    }
-
-    private const string UseSuggestedName = "use";
-    private const string TypeOtherName = "other";
-
-    /// <summary>
-    /// Sugere o nome do compartilhamento e deixa a pessoa trocá-lo (abre um campo para digitar). Nome que o Windows não aceita pede de novo,
-    /// até três vezes; depois fica o sugerido. Cancelar encerra sem alterar nada.
-    /// </summary>
-    private async Task<string> AskShareNameAsync(string suggested, IProgress<GuidedEvent> events, CancellationToken ct)
-    {
-        var choice = await User.ChooseAsync($"Vou compartilhar com o nome \"{suggested}\". Quer usar esse nome?",
-            [new Choice(UseSuggestedName, "Usar esse nome"), new Choice(TypeOtherName, "Digitar outro nome")], ct);
-        if (choice is null)
-            throw new StopFlow(Done(FlowResult.Cancelled, ClosingBasis.None, "Você cancelou. Nada foi alterado.", "Atendimento cancelado.", OverallStatus.NotEvaluated));
-        if (choice.Id == UseSuggestedName) return suggested;
-
-        for (var tries = 0; tries < 3; tries++)
-        {
-            var typed = await User.AskTextAsync(new TextPrompt(
-                "Digite o nome do compartilhamento (letras, números, espaço, ponto e hífen; até 80 caracteres):", suggested), ct);
-            if (typed is null)
-                throw new StopFlow(Done(FlowResult.Cancelled, ClosingBasis.None, "Você cancelou. Nada foi alterado.", "Atendimento cancelado.", OverallStatus.NotEvaluated));
-            if (SharingAddress.TryShareName(typed, out var name)) return name;
-            Say(events, "Esse nome não vale: o Windows não aceita \\ / : * ? \" < > | [ ] ; = , + nem nome terminado em ponto.");
-        }
-        Say(events, $"Vou usar o nome sugerido: {suggested}.");
-        return suggested;
-    }
-
-    private static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 }
 
 /// <summary>
@@ -323,7 +206,7 @@ public sealed class GuidedConnectFlow(
 
         // 2. O ciclo.
         var share = target.Share;
-        var runner = new ExplainingRunner(this, createRunner(target.Server, AskCredentialAsync), table, events);
+        var runner = new ExplainingRunner(this, createRunner(target.Server, AskCredentialAsync), table, events, ActionStatus.Inconclusive);
         var connector = new Connector(this, target.Server, net, () => share, s => share = s);
         var progress = new SynchronousProgress<ConnectAttempt>(attempt => OnAttempt(attempt, events));
         var loop = new ConnectionLoop(connector, runner, policy, new Approval(this, table, isAdministrator), table.Version, progress);
@@ -434,24 +317,6 @@ public sealed class GuidedConnectFlow(
                 setShare(chosen);
             }
             return await net.ConnectAsync($@"\\{server}\{getShare()}", ct);
-        }
-    }
-
-    /// <summary>Antes de cada passo mostra o título com o "Ver mais"; depois registra o que aconteceu.</summary>
-    private sealed class ExplainingRunner(GuidedConnectFlow flow, ISharingStepRunner inner, KnowledgeTable table, IProgress<GuidedEvent> events) : ISharingStepRunner
-    {
-        public async Task<StepResult> ApplyAsync(string stepId, CancellationToken ct)
-        {
-            var step = table.Step(stepId);
-            events.Report(new StepExplained($"Aplicando: {step.Name}", step.Note));
-            var result = await inner.ApplyAsync(stepId, ct);
-            if (result.Applied) flow.AddAction(flow.StepRecord(step, ActionStatus.Inconclusive, result.Detail));   // o resultado vem da próxima tentativa
-            else
-            {
-                flow.AddAction(flow.StepRecord(step, ActionStatus.ExecutionFailed, result.Detail));
-                Say(events, $"Não consegui aplicar \"{step.Name}\": {result.Detail}");
-            }
-            return result;
         }
     }
 

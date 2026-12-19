@@ -144,7 +144,9 @@ public sealed class InMemorySharingSystem : ISharingSystem
 /// os passos mudaram), então o ciclo inteiro roda de verdade, com erros que dependem do que a automação já fez.
 /// Cenários: <c>conecta</c> (de primeira), <c>rodada2</c> (um erro, um ajuste), <c>pacote</c> (três erros, cai no pacote) e <c>falha</c> (nunca conecta).
 /// </summary>
-public sealed class DemoSharingNetwork(InMemorySharingSystem system, string scenario) : ISharedPrinterNetwork
+/// <param name="local">O compartilhamento deste computador falso: é o que a lista devolve quando perguntam por ele mesmo.</param>
+public sealed class DemoSharingNetwork(
+    InMemorySharingSystem system, string scenario, DemoPrinterSharing? local = null, string localName = "SERVIDOR-DEMO") : ISharedPrinterNetwork
 {
     public const string DefaultPrinter = "ELGIN-I7";
     public static readonly IReadOnlyList<string> Scenarios = ["conecta", "rodada2", "pacote", "falha"];
@@ -154,7 +156,9 @@ public sealed class DemoSharingNetwork(InMemorySharingSystem system, string scen
     private const string LanmanKey = @"HKLM\SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters";
 
     public Task<ShareListResult> ListPrintersAsync(string server, CancellationToken cancellationToken) =>
-        Task.FromResult(scenario == "falha" ? new ShareListResult([], 0x35) : new ShareListResult([DefaultPrinter]));
+        local is not null && server.Equals(localName, StringComparison.OrdinalIgnoreCase)
+            ? Task.FromResult(new ShareListResult(local.SharedNames))
+            : Task.FromResult(scenario == "falha" ? new ShareListResult([], 0x35) : new ShareListResult([DefaultPrinter]));
 
     public Task<ConnectionResult> ConnectAsync(string uncPath, CancellationToken cancellationToken) => Task.FromResult(scenario switch
     {
@@ -174,6 +178,8 @@ public sealed class DemoSharingNetwork(InMemorySharingSystem system, string scen
 public sealed class DemoPrinterSharing(params string[] printers) : IPrinterSharing
 {
     private readonly Dictionary<string, ShareState> _state = printers.ToDictionary(p => p, _ => new ShareState(false, null), StringComparer.OrdinalIgnoreCase);
+
+    public IReadOnlyList<string> SharedNames => _state.Values.Where(s => s.Shared).Select(s => s.ShareName!).ToList();
 
     public Task<ShareState?> GetAsync(string printerName, CancellationToken cancellationToken) =>
         Task.FromResult(_state.TryGetValue(printerName, out var state) ? state : null);

@@ -48,7 +48,7 @@ public sealed record SharingTarget(string Server, string? Share, bool IsIp)
 /// </summary>
 public static partial class SharingAddress
 {
-    [GeneratedRegex(@"^[A-Za-z0-9]([A-Za-z0-9.\-]{0,251}[A-Za-z0-9])?$")]
+    [GeneratedRegex(@"^[A-Za-z0-9]([A-Za-z0-9._\-]{0,251}[A-Za-z0-9])?$")]
     private static partial Regex HostPattern();
 
     [GeneratedRegex(@"^[A-Za-z0-9 _.\-()]{1,80}$")]

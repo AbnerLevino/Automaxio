@@ -120,7 +120,8 @@ public class SharingAdministratorWarningTests
         var journal = new InMemoryUndoJournal();
         var flow = new GuidedShareServerFlow(
             demo, new DemoPrinterSharing(Printer), new FixedNetworkInfo(), table, new SharingStepRunner(system, journal, table),
-            new RemediationPipeline(new InMemoryAuditLog()), new ActionCatalog([]), user, isAdministrator: () => false);
+            new RemediationPipeline(new InMemoryAuditLog()), new ActionCatalog([]), new DemoNetworkProbe(), system, journal,
+            new DemoSharingNetwork(system, "conecta"), user, isAdministrator: () => false);
 
         var report = await flow.RunAsync(new CollectedEvents());
 
@@ -136,14 +137,17 @@ public class SharingAdministratorWarningTests
     [Fact]
     public async Task Servidor_como_administrador_segue_normalmente()
     {
-        var user = new FakeUserInteraction().WillChoose(Printer, "use").WillConfirm(true, false, true).WillAnswerResolved(ResolutionAnswer.Worked);
+        var user = new FakeUserInteraction().WillChoose(Printer, "use", "no-password", "done").WillConfirm(true, true, true)
+            .WillAnswerResolved(ResolutionAnswer.Worked);
         var table = KnowledgeTable.Default;
         var demo = DemoPrintingProvider.Create("tudo-ok")!;
         var system = new InMemorySharingSystem();
+        var journal = new InMemoryUndoJournal();
+        var sharing = new DemoPrinterSharing(Printer, "Epson de Rede (demo)", "Microsoft Print to PDF");
         var flow = new GuidedShareServerFlow(
-            demo, new DemoPrinterSharing(Printer, "Epson de Rede (demo)", "Microsoft Print to PDF"), new FixedNetworkInfo(), table,
-            new SharingStepRunner(system, new InMemoryUndoJournal(), table), new RemediationPipeline(new InMemoryAuditLog()),
-            new ActionCatalog([new PrintTestPageAction(demo, demo)]), user, isAdministrator: () => true);
+            demo, sharing, new FixedNetworkInfo(), table, new SharingStepRunner(system, journal, table),
+            new RemediationPipeline(new InMemoryAuditLog()), new ActionCatalog([new PrintTestPageAction(demo, demo)]),
+            new DemoNetworkProbe(), system, journal, new DemoSharingNetwork(system, "conecta", sharing), user, isAdministrator: () => true);
 
         var report = await flow.RunAsync(new CollectedEvents());
 
