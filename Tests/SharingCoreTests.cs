@@ -132,7 +132,7 @@ public class KnowledgeTableTests
 
     private const string Minimal = """
         { "version": 1,
-          "steps": { "a": { "name": "A", "side": "client", "risk": "Low", "command": "c", "what": "w", "why": "y", "lowers": "l", "undo": "u", "implemented": true } },
+          "steps": { "a": { "name": "A", "side": "client", "risk": "Low", "command": "c", "what": "w", "why": "y", "lowers": "l", "undo": "u", "mode": "both", "effect": "immediate", "safeDirection": "none", "confidence": "seed", "implemented": true } },
           "rules": [ { "error": "0x5", "steps": ["a"] } ], "clientPackage": ["a"], "serverPackage": [] }
         """;
 
@@ -142,7 +142,7 @@ public class KnowledgeTableTests
     [Fact]
     public void Passo_que_nenhuma_regra_usa_e_permitido_no_catalogo()
     {
-        const string extra = "\"b\": { \"name\": \"B\", \"side\": \"client\", \"risk\": \"Low\", \"command\": \"c\", \"what\": \"w\", \"why\": \"y\", \"lowers\": \"l\", \"undo\": \"u\", \"implemented\": false }, ";
+        const string extra = "\"b\": { \"name\": \"B\", \"side\": \"client\", \"risk\": \"Low\", \"command\": \"c\", \"what\": \"w\", \"why\": \"y\", \"lowers\": \"l\", \"undo\": \"u\", \"mode\": \"both\", \"effect\": \"immediate\", \"safeDirection\": \"none\", \"confidence\": \"seed\", \"implemented\": false }, ";
 
         var table = KnowledgeTable.Parse(Minimal.Replace("\"steps\": { \"a\"", "\"steps\": { " + extra + "\"a\""));
 
@@ -177,6 +177,96 @@ public class KnowledgeTableTests
         Assert.Throws<InvalidDataException>(() => KnowledgeTable.Parse("{ nao e json"));
         Assert.Throws<InvalidDataException>(() => KnowledgeTable.Parse(Minimal.Replace("\"version\": 1", "\"version\": 0")));
     }
+}
+
+public class KnowledgeTableV3Tests
+{
+    private static readonly KnowledgeTable Table = KnowledgeTable.Default;
+
+    // Ids da versão 2: nenhum pode sumir (diários e relatórios antigos apontam para eles).
+    private static readonly string[] VersionTwoIds =
+    [
+        "printing.share.enable", "printing.share.guest-account-on", "printing.share.support-account", "printing.share.rpc-privacy-off",
+        "printing.share.rpc-protocols", "printing.share.rpc-named-pipe", "printing.share.point-and-print-off",
+        "printing.share.insecure-guest-on", "printing.share.smb-signing-off", "printing.share.credential-save", "printing.spooler.restart",
+        "printing.share.network-private", "printing.share.use-ip", "printing.share.clear-connections", "printing.share.driver-manual",
+        "printing.share.local-token-filter", "printing.share.network-discovery-all", "printing.share.file-printer-sharing-all",
+        "printing.share.password-protection-off"
+    ];
+
+    private static readonly string Json = ReadEmbedded();
+
+    private static string ReadEmbedded()
+    {
+        using var stream = typeof(KnowledgeTable).Assembly.GetManifestResourceStream("knowledge.json")!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>Estraga UM trecho do catálogo real e devolve o JSON (falha o teste se o trecho não existir).</summary>
+    private static string Broken(string from, string to)
+    {
+        var at = Json.IndexOf(from, StringComparison.Ordinal);
+        Assert.True(at >= 0, from);
+        return Json[..at] + to + Json[(at + from.Length)..];
+    }
+
+    [Fact]
+    public void Versao_tres_mantem_os_ids_antigos_e_traz_os_dois_novos()
+    {
+        Assert.Equal(3, Table.Version);
+        Assert.All(VersionTwoIds, id => Assert.True(Table.Steps.ContainsKey(id), id));
+        Assert.False(Table.Step("printing.share.password-protection-on").Implemented);   // o executor vem na fase do servidor
+        Assert.False(Table.Step("printing.share.server-smb-signing-off").Implemented);
+    }
+
+    [Fact]
+    public void Lados_do_rpc_seguem_a_documentacao()
+    {
+        Assert.Equal(["printing.share.rpc-protocols", "printing.share.rpc-privacy-off"], Table.Step("printing.share.rpc-named-pipe").Requires);
+        Assert.Equal("server", Table.FindError(0x11B)!.Side);
+        Assert.Empty(Table.FindError(0x11B)!.ClientGroups);
+    }
+
+    [Fact]
+    public void Lado_do_52E_depende_do_modo_do_servidor()
+    {
+        var error = Table.FindError(0x52E)!;
+
+        Assert.Equal("server", error.SideByMode["no-password"]);
+        Assert.Equal("client", error.SideByMode["account"]);
+    }
+
+    [Fact]
+    public void Grupos_tem_um_G3_por_modo_e_o_cliente_vai_do_menor_para_o_maior_risco()
+    {
+        Assert.Equal(["no-password", "account"], Table.Groups.Where(g => g.Id == "G3").Select(g => g.Mode));
+        Assert.Equal(["K1", "K2", "K3", "K4"], Table.Groups.Where(g => g.Side == "client").Select(g => g.Id));
+        var k4 = Table.Groups.Single(g => g.Id == "K4");
+        Assert.Equal("client-requires-signing", k4.When["printing.share.smb-signing-off"]);
+        Assert.False(k4.When.ContainsKey("printing.share.insecure-guest-on"));
+    }
+
+    [Fact]
+    public void Codigo_de_status_com_o_bit_alto_e_reconhecido() =>
+        Assert.NotNull(Table.FindError(unchecked((int)0xC000A000)));
+
+    [Theory]
+    [InlineData("\"mode\": \"both\"", "\"mode\": \"ambos\"")]
+    [InlineData("\"effect\": \"immediate\"", "\"effect\": \"reboot\"")]
+    [InlineData("\"safeDirection\": \"off\"", "\"safeDirection\": \"value:x\"")]
+    [InlineData("\"confidence\": \"doc\"", "\"confidence\": \"certeza\"")]
+    [InlineData("\"side\": \"server\",\n      \"sensor\"", "\"sensor\"")]
+    [InlineData("\"windows-error\"", "\"palpite\"")]
+    [InlineData("\"client-requires-signing\"", "\"as-vezes\"")]
+    [InlineData("\"K4\"\n      ]", "\"G2\"\n      ]")]
+    public void Valor_invalido_no_catalogo_falha_ao_carregar(string from, string to) =>
+        Assert.Throws<InvalidDataException>(() => KnowledgeTable.Parse(Broken(from, to)));
+
+    [Fact]
+    public void Requires_que_aponta_para_passo_do_cliente_falha() =>
+        Assert.Throws<InvalidDataException>(() => KnowledgeTable.Parse(Broken(
+            "\"requires\": [\n        \"printing.share.rpc-protocols\"", "\"requires\": [\n        \"printing.share.credential-save\"")));
 }
 
 public class RulesTablePolicyTests

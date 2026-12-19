@@ -14,6 +14,30 @@ public static class CatalogDoc
 
     private static string SideText(string side) => side switch { "client" => "cliente (o computador que vai imprimir)", "server" => "servidor (o computador que tem a impressora)", _ => "os dois" };
 
+    private static string ModeText(string mode) => mode switch { "no-password" => "sem senha", "account" => "conta de impressão", _ => "os dois" };
+
+    private static string EffectText(string effect) => effect switch
+    {
+        "spooler-restart" => "depois de reiniciar o serviço de impressão",
+        "server-service-restart" => "depois de reiniciar o serviço Servidor",
+        _ => "na hora"
+    };
+
+    private static string SafeText(string direction) => direction switch
+    {
+        "off" => "desligado",
+        "absent" => "removido",
+        "previous" => "o estado de antes",
+        "none" => "não se desfaz",
+        _ => $"valor {direction["value:".Length..]}"
+    };
+
+    private static string ConfidenceText(string confidence, string? note)
+    {
+        var text = confidence switch { "doc" => "documentação da Microsoft", "field" => "relato de técnicos", _ => "semente (a validar no ensaio)" };
+        return note is null ? text : $"{text} ({note.Replace("seed", "semente").Replace("field", "relato de técnicos").Replace("doc ", "documentação ").TrimEnd('.')})";
+    }
+
     public static string Render(KnowledgeTable table)
     {
         var md = new StringBuilder();
@@ -59,6 +83,16 @@ public static class CatalogDoc
         foreach (var id in table.ServerPackage) Line($"1. `{id}`");
         Line();
 
+        Line("## Grupos (versão 3 do catálogo)");
+        Line();
+        Line("**Ainda não usados pela automação**: valem as regras e os pacotes acima até a próxima fase. Cada grupo terá no máximo um reinício no fim.");
+        Line();
+        Line("| Grupo | Lado | Modo | Passos |");
+        Line("|---|---|---|---|");
+        foreach (var group in table.Groups)
+            Line($"| {group.Id} | {(group.Side == "client" ? "cliente" : "servidor")} | {ModeText(group.Mode)} | {string.Join(", ", group.Steps.Select(id => $"`{id}`" + (group.When.TryGetValue(id, out var w) ? w == "client-requires-signing" ? " (se o cliente exige assinatura)" : " (se o servidor exige assinatura na entrada)" : "")))} |");
+        Line();
+
         Line("## Comandos");
         foreach (var step in table.Steps.Values)
         {
@@ -70,7 +104,12 @@ public static class CatalogDoc
             Line($"- **Lado:** {SideText(step.Side)}");
             Line($"- **Risco:** {RiskText(step.Risk)}");
             Line($"- **A automação executa:** {(step.Implemented ? "sim" : "não, só documentado (o técnico faz à mão)")}");
+            Line($"- **Modo do servidor:** {ModeText(step.Mode)}");
             Line($"- **Comando equivalente:** `{step.Command}`");
+            Line($"- **Passa a valer:** {EffectText(step.Effect)}");
+            Line($"- **Desfazer só pode levar a:** {SafeText(step.SafeDirection)}");
+            if (step.Requires.Count > 0) Line($"- **Exige no servidor:** {string.Join(", ", step.Requires.Select(id => $"`{id}`"))}");
+            Line($"- **Confiança:** {ConfidenceText(step.Confidence, step.ConfidenceNote)}");
             Line($"- **O que faz:** {step.Note.What}");
             Line($"- **Por que:** {step.Note.Why}");
             Line($"- **O que reduz:** {step.Note.Lowers}");
@@ -85,6 +124,8 @@ public static class CatalogDoc
             Line($"### `{SharingTimeline.FormatError(error.Code)}` {error.Name}");
             Line();
             Line($"- **Significado:** {error.Meaning}");
+            Line($"- **Lado:** {(error.SideByMode.Count == 0 ? SideText(error.Side) : string.Join("; ", error.SideByMode.Select(p => $"modo {ModeText(p.Key)}: {SideText(p.Value)}")))}");
+            if (error.ClientGroups.Count > 0) Line($"- **Grupos do cliente:** {string.Join(", ", error.ClientGroups)}");
             Line("- **Causas comuns:**");
             foreach (var cause in error.Causes) Line($"  - {cause}");
             Line("- **Correções (independente do risco):**");
@@ -93,7 +134,7 @@ public static class CatalogDoc
                 var step = table.Step(fix);
                 Line($"  - [`{fix}`](#{Anchor(fix)}) {step.Name}: risco **{RiskText(step.Risk)}**, {(step.Implemented ? "a automação executa" : "só documentado")}. `{step.Command}`");
             }
-            Line($"- **Confiança:** {error.Confidence}");
+            Line($"- **Confiança:** {ConfidenceText(error.Confidence, error.ConfidenceNote)}");
         }
         return md.ToString();
     }
