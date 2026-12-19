@@ -28,6 +28,7 @@ O banco guarda, de cada comando, **o comando, a descrição e o risco**; e de ca
 | [`printing.share.insecure-guest-on`](#printingshareinsecure-guest-on) Aceitar conexão de convidado (sem senha) | cliente | alto | sim |
 | [`printing.share.smb-signing-off`](#printingsharesmb-signing-off) Não exigir assinatura de pacotes na rede (SMB) | cliente | alto | sim |
 | [`printing.share.credential-save`](#printingsharecredential-save) Guardar a credencial do servidor no Windows | cliente | baixo | sim |
+| [`printing.server.restart`](#printingserverrestart) Reiniciar o serviço Servidor | servidor | baixo | sim |
 | [`printing.spooler.restart`](#printingspoolerrestart) Reiniciar o serviço de impressão | ambos | baixo | sim |
 | [`printing.share.network-private`](#printingsharenetwork-private) Marcar a rede como privada | ambos | médio | não (só documentado) |
 | [`printing.share.use-ip`](#printingshareuse-ip) Conectar pelo IP em vez do nome | cliente | baixo | não (só documentado) |
@@ -257,6 +258,23 @@ Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente*
 - **Por que:** Sem credencial salva o Windows pede usuário e senha a cada conexão, e erros como 0x0000052E (senha inválida) aparecem.
 - **O que reduz:** Fica uma credencial guardada neste usuário do Windows (a senha fica com o Windows; o programa não a registra).
 - **Como desfazer:** Botão Restaurar proteções (a credencial é apagada).
+
+### `printing.server.restart`
+
+**Reiniciar o serviço Servidor**
+
+- **Lado:** servidor (o computador que tem a impressora)
+- **Risco:** baixo
+- **A automação executa:** sim
+- **Modo do servidor:** os dois
+- **Comando equivalente:** `Restart-Service LanmanServer`
+- **Passa a valer:** na hora
+- **Desfazer só pode levar a:** não se desfaz
+- **Confiança:** semente (a validar no ensaio)
+- **O que faz:** Reinicia o serviço que atende as conexões de rede deste computador, para ele ler as mudanças de compartilhamento.
+- **Por que:** Algumas configurações de compartilhamento só valem depois que o serviço Servidor é reiniciado.
+- **O que reduz:** Nada, mas derruba por um instante as conexões que outros computadores têm abertas com este (inclusive pastas compartilhadas).
+- **Como desfazer:** Não precisa desfazer.
 
 ### `printing.spooler.restart`
 

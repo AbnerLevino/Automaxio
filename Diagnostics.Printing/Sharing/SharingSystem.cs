@@ -179,6 +179,9 @@ public sealed class SharingStepRunner(
             return stepId switch
             {
                 "printing.spooler.restart" => await RestartSpoolerAsync(),
+                "printing.server.restart" => await system.RestartServerServiceAsync(CancellationToken.None)
+                    ? new StepResult(true, "serviço Servidor reiniciado.")
+                    : new StepResult(false, "não consegui reiniciar o serviço Servidor."),
                 "printing.share.guest-account-on" => EnableGuest(stepId),
                 "printing.share.support-account" => CreateSupportAccount(stepId),
                 "printing.share.clear-connections" => ClearConnections(),

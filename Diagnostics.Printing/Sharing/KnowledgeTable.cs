@@ -219,7 +219,7 @@ public sealed class KnowledgeTable
             foreach (var id in g.Steps)
             {
                 if (!steps.TryGetValue(id, out var step)) throw new InvalidDataException($"{where}: o passo {id} não existe.");
-                if (id == SpoolerRestart) throw new InvalidDataException($"{where}: o reinício vem do 'effect', não entra na lista.");
+                if (id is SpoolerRestart or "printing.server.restart") throw new InvalidDataException($"{where}: o reinício vem do 'effect', não entra na lista.");
                 if (step.Side != side && step.Side != "both") throw new InvalidDataException($"{where}: o passo {id} não vale para este lado.");
                 if (step.Mode != mode && step.Mode != "both") throw new InvalidDataException($"{where}: o passo {id} não vale neste modo.");
             }

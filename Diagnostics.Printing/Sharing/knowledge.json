@@ -161,6 +161,21 @@
       "confidence": "doc",
       "implemented": true
     },
+    "printing.server.restart": {
+      "name": "Reiniciar o serviço Servidor",
+      "side": "server",
+      "risk": "Low",
+      "command": "Restart-Service LanmanServer",
+      "what": "Reinicia o serviço que atende as conexões de rede deste computador, para ele ler as mudanças de compartilhamento.",
+      "why": "Algumas configurações de compartilhamento só valem depois que o serviço Servidor é reiniciado.",
+      "lowers": "Nada, mas derruba por um instante as conexões que outros computadores têm abertas com este (inclusive pastas compartilhadas).",
+      "undo": "Não precisa desfazer.",
+      "mode": "both",
+      "effect": "immediate",
+      "safeDirection": "none",
+      "confidence": "seed",
+      "implemented": true
+    },
     "printing.spooler.restart": {
       "name": "Reiniciar o serviço de impressão",
       "side": "both",
