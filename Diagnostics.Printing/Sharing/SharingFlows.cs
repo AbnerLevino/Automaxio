@@ -126,8 +126,9 @@ public abstract class SharingFlowBase(string diagnosticId, IUserInteraction user
         public async Task<StepResult> ApplyAsync(string stepId, CancellationToken ct)
         {
             var step = table.Step(stepId);
-            events.Report(new StepExplained($"Aplicando: {step.Name}", step.Note));
             var result = await inner.ApplyAsync(stepId, ct);
+            events.Report(new StepExplained(result.Applied ? $"Aplicado: {step.Name}" : $"Não apliquei: {step.Name}", step.Note)
+                { Transcript = result.Transcript(step.Note.Equivalent) });
             flow.AddAction(flow.StepRecord(step, result.Applied ? whenApplied : ActionStatus.ExecutionFailed, result.Detail));
             if (!result.Applied) Say(events, $"Não consegui aplicar \"{step.Name}\": {result.Detail}");
             return result;

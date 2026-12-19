@@ -187,7 +187,6 @@ public sealed class GuidedShareServerFlow(
         {
             var result = await GroupRunner.ApplyAsync(runner, table, group, ct);
             applied.AddRange(result.Applied.Where(id => !applied.Contains(id)));
-            foreach (var id in result.Applied) Say(events, $"Feito: {table.Step(id).Name}.");
             password = result.Secret ?? password;
         }
         return password;

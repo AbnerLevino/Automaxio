@@ -17,7 +17,18 @@ public interface ISharedPrinterConnector
 
 /// <summary>Como terminou um passo. <see cref="Secret"/> (a senha gerada) é para a tela mostrar uma vez: NUNCA vai para relatório nem para log.</summary>
 /// <param name="Changed">false = já estava assim: nada mudou, então nada precisa ser reiniciado por causa dele.</param>
-public sealed record StepResult(bool Applied, string Detail, string? Secret = null, bool Changed = true);
+public sealed record StepResult(bool Applied, string Detail, string? Secret = null, bool Changed = true)
+{
+    /// <summary>O valor lido antes e depois do passo, quando há um valor para comparar.</summary>
+    public string? Before { get; init; }
+    public string? After { get; init; }
+
+    /// <summary>"> comando" e o que foi conferido, para o "Ver mais".</summary>
+    public string Transcript(string? equivalent) =>
+        $"> {equivalent}\n" + (!Applied ? $"falhou: {Detail}"
+            : Before is null || After is null ? Detail
+            : $"antes: {Before}   depois: {After}   conferido");
+}
 
 /// <summary>Aplica um passo do catálogo, pelo id. Só ids do catálogo; nunca texto livre.</summary>
 public interface ISharingStepRunner

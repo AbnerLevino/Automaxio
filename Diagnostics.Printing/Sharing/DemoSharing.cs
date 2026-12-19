@@ -142,6 +142,7 @@ public sealed class InMemorySharingSystem : ISharingSystem
 /// <summary>
 /// A rede falsa da demonstração: decide se a conexão funciona olhando o estado do <see cref="InMemorySharingSystem"/> (o que
 /// os passos mudaram), então o ciclo inteiro roda de verdade, com erros que dependem do que a automação já fez.
+/// Os cenários com o nome da situação (<c>445-fechada</c>, <c>dominio</c>...) ajustam também a sondagem falsa.
 /// Cenários: <c>conecta</c> (de primeira), <c>rodada2</c> (bloqueio de Convidado, um grupo), <c>pacote</c> (erro desconhecido,
 /// cai no pacote) e <c>falha</c> (problema no servidor: nunca conecta).
 /// </summary>
@@ -150,7 +151,16 @@ public sealed class DemoSharingNetwork(
     InMemorySharingSystem system, string scenario, DemoPrinterSharing? local = null, string localName = "SERVIDOR-DEMO") : ISharedPrinterNetwork
 {
     public const string DefaultPrinter = "ELGIN-I7";
-    public static readonly IReadOnlyList<string> Scenarios = ["conecta", "rodada2", "pacote", "falha"];
+    public static readonly IReadOnlyList<string> Scenarios = 
+    [
+        "conecta", "rodada2", "pacote", "falha", "servidor-modo-conta", "cliente-24h2-convidado", "erro-lado-servidor",
+        "445-fechada", "dominio", "named-pipe-sem-servidor-preparado"
+    ];
+
+    private int _attempts;
+
+    /// <summary>Erra na primeira tentativa e conecta na seguinte: é o técnico que foi arrumar o computador da impressora.</summary>
+    private ConnectionResult FailsOnce(int code) => ++_attempts == 1 ? ConnectionResult.Failed(code) : ConnectionResult.Ok;
 
     private const string LanmanKey = @"HKLM\SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters";
 
@@ -164,9 +174,11 @@ public sealed class DemoSharingNetwork(
 
     public Task<ConnectionResult> ConnectAsync(string uncPath, CancellationToken cancellationToken) => Task.FromResult(scenario switch
     {
-        "conecta" => ConnectionResult.Ok,
+        "conecta" or "servidor-modo-conta" or "445-fechada" or "dominio" => ConnectionResult.Ok,
+        "erro-lado-servidor" => FailsOnce(0x43),
+        "named-pipe-sem-servidor-preparado" => FailsOnce(0x709),
         _ when scenario != "falha" && system.GetDword(LanmanKey, "AllowInsecureGuestAuth") == 1 => ConnectionResult.Ok,
-        "rodada2" => ConnectionResult.Failed(0x4F8),
+        "rodada2" or "cliente-24h2-convidado" => ConnectionResult.Failed(0x4F8),
         "pacote" => ConnectionResult.Failed(UnknownError),
         _ => ConnectionResult.Failed(0x35)
     });

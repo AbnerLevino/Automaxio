@@ -127,6 +127,16 @@ public class SharingStepRunnerTests
     }
 
     [Fact]
+    public async Task O_terminal_mostra_o_comando_e_o_antes_e_depois_conferidos()
+    {
+        var (runner, _, _) = Build();
+
+        var result = await runner.ApplyAsync("printing.share.rpc-privacy-off", default);
+
+        Assert.Equal("> reg add x\nantes: (não existia)   depois: 0   conferido", result.Transcript("reg add x"));
+    }
+
+    [Fact]
     public async Task Passo_que_ja_estava_feito_diz_que_nada_mudou()
     {
         var (runner, _, _) = Build();

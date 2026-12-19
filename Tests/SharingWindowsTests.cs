@@ -235,6 +235,12 @@ public class SharingCompositionTests
     [InlineData("rodada2")]
     [InlineData("pacote")]
     [InlineData("falha")]
+    [InlineData("servidor-modo-conta")]
+    [InlineData("cliente-24h2-convidado")]
+    [InlineData("erro-lado-servidor")]
+    [InlineData("445-fechada")]
+    [InlineData("dominio")]
+    [InlineData("named-pipe-sem-servidor-preparado")]
     public void Todo_cenario_de_demonstracao_monta(string scenario)
     {
         var parts = SharingComposition.CreateDemo(scenario);

@@ -155,6 +155,19 @@ public class GuidedConnectFlowTests
         Assert.All(p.Journal.Entries, e => Assert.Contains(e.Kind, new[] { "firewall", "service" }));
     }
 
+    [Theory]
+    [InlineData("erro-lado-servidor", 0x43)]
+    [InlineData("named-pipe-sem-servidor-preparado", 0x709)]
+    public async Task Demonstracao_de_erro_no_servidor_orienta_e_conecta_depois_de_tentar_de_novo(string scenario, int error)
+    {
+        var p = Build(scenario, Typed("SERVIDOR", Unknown, "retry").WillConfirm(true, true).WillAnswerResolved(ResolutionAnswer.Worked));
+
+        var report = await p.Flow.RunAsync(p.Log);
+
+        Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
+        Assert.Equal(error, Attempts(report).First().ErrorCode);
+    }
+
     private sealed class Hanging : ISharedPrinterNetwork
     {
         public Task<ShareListResult> ListPrintersAsync(string server, CancellationToken cancellationToken) =>

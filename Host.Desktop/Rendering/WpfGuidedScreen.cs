@@ -80,7 +80,7 @@ public sealed class WpfGuidedScreen(ChatView view, Border boardHost) : IGuidedSc
     {
         await view.WaitAsync(view.Pacing.Reading(_previousSpeech));
         _previousSpeech = step.Title;
-        await view.ShowExplanationAsync(step.Title, step.Note);
+        await view.ShowExplanationAsync(step.Title, step.Note, step.Transcript);
     }
 
     public async Task ShowInfoCardAsync(InfoCard card, CancellationToken cancellationToken)

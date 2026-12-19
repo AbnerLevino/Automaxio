@@ -48,12 +48,15 @@ public sealed class DemoNetworkProbe : INetworkProbe
     public bool Notebook { get; set; }
     public bool NameWorks { get; set; } = true;
     public bool PortWorks { get; set; } = true;
+    /// <summary>Quantas consultas de porta ainda respondem "fechada" antes de voltar ao normal.</summary>
+    public int ClosedPortChecks { get; set; }
 
     public bool? IsDomainJoined() => Domain;
     public WindowsInfo Windows() => Info;
     public bool IsNotebook() => Notebook;
     public Task<bool> NameResolvesAsync(string host, CancellationToken cancellationToken) => Task.FromResult(NameWorks);
-    public Task<bool> PortOpenAsync(string host, int port, CancellationToken cancellationToken) => Task.FromResult(PortWorks);
+    public Task<bool> PortOpenAsync(string host, int port, CancellationToken cancellationToken) =>
+        Task.FromResult(ClosedPortChecks-- <= 0 && PortWorks);
 }
 
 /// <summary>O que o cliente sabe na hora de classificar um erro.</summary>

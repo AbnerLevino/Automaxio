@@ -217,11 +217,12 @@ public sealed class SharingStepRunner(
     private StepResult SetRegistry(string stepId, string key, string name, int value)
     {
         var before = system.GetDword(key, name);
-        if (before == value) return new StepResult(true, "já estava assim.", Changed: false);
+        var was = before?.ToString() ?? "(não existia)";
+        if (before == value) return new StepResult(true, "já estava assim.", Changed: false) { Before = was, After = was };
 
         Change(new JournalEntry(stepId, "dword", key, name, before, null, _clock.GetUtcNow()) { Applied = value }, () => system.SetDword(key, name, value));
         return system.GetDword(key, name) == value
-            ? new StepResult(true, "ajuste feito e conferido.")
+            ? new StepResult(true, "ajuste feito e conferido.") { Before = was, After = value.ToString() }
             : new StepResult(false, "gravei, mas ao ler de novo o valor não é o esperado.");
     }
 
@@ -230,12 +231,12 @@ public sealed class SharingStepRunner(
         switch (system.IsGuestEnabled())
         {
             case null: return new StepResult(false, "não encontrei a conta Convidado neste computador.");
-            case true: return new StepResult(true, "a conta Convidado já estava ativa.", Changed: false);
+            case true: return new StepResult(true, "a conta Convidado já estava ativa.", Changed: false) { Before = "ativa", After = "ativa" };
         }
 
         Change(new JournalEntry(stepId, "guest", null, null, 0, null, _clock.GetUtcNow()) { Applied = 1 }, () => system.SetGuestEnabled(true));
         return system.IsGuestEnabled() == true
-            ? new StepResult(true, "conta Convidado ativada e conferida.")
+            ? new StepResult(true, "conta Convidado ativada e conferida.") { Before = "desativada", After = "ativa" }
             : new StepResult(false, "tentei ativar, mas a conta continua desativada.");
     }
 
@@ -298,7 +299,7 @@ public sealed class SharingStepRunner(
 
         return system.GetFirewallGroupProfiles(group) == AllProfiles
             ? new StepResult(true, before == AllProfiles ? "já estava ligado em todos os tipos de rede." : "ligado em todos os tipos de rede e conferido.",
-                Changed: changed || before != AllProfiles)
+                Changed: changed || before != AllProfiles) { Before = SharingHistory.Profiles(before), After = SharingHistory.Profiles(AllProfiles) }
             : new StepResult(false, "configurei, mas ao ler de novo o firewall não mostra o grupo ligado nas três redes.");
     }
 

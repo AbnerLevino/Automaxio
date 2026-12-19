@@ -35,11 +35,13 @@ public static class SharingComposition
         var table = KnowledgeTable.Default;
         var system = new InMemorySharingSystem();
         var printing = DemoPrintingProvider.Create("tudo-ok")!;
+        var probe = new DemoNetworkProbe { Domain = scenario == "dominio", ClosedPortChecks = scenario == "445-fechada" ? 1 : 0 };
+        if (scenario == "servidor-modo-conta") system.CreateUser(SharingStepRunner.SupportAccountName, "demonstracao");
         var sharing = new DemoPrinterSharing("HP LaserJet (demo)", "Epson de Rede (demo)", "Microsoft Print to PDF");
         return new SharingParts(
             table, system, new InMemoryUndoJournal(), new DemoSharingNetwork(system, scenario, sharing),
             sharing, new FixedNetworkInfo(), printing, printing, _ => "HP LaserJet (demo)",
             () => true,   // a demonstração não muda nada de verdade: não precisa de administrador
-            new DemoNetworkProbe());
+            probe);
     }
 }
