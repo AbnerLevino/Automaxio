@@ -169,35 +169,3 @@ public abstract class SharingFlowBase(string diagnosticId, IUserInteraction user
     protected static string Bullet(SharingStep step) =>
         $"• {step.Name}{step.Risk switch { StepRisk.High => " (reduz bastante a proteção)", StepRisk.Medium => " (reduz um pouco a proteção)", _ => "" }}";
 }
-
-/// <summary>"Restaurar proteções": desfaz, na ordem inversa, o que o diário guardou, depois de uma confirmação com a lista.</summary>
-public sealed class GuidedRestoreFlow(
-    IUndoJournal journal, ISharingSystem system, KnowledgeTable table, IUserInteraction user, TimeProvider? clock = null,
-    Func<bool>? isAdministrator = null, IPrinterSharing? sharing = null)
-    : SharingFlowBase("printing.share-restore", user, clock)
-{
-    protected override async Task<FlowOutcome> RunCoreAsync(IProgress<GuidedEvent> events, CancellationToken ct)
-    {
-        var entries = journal.Entries.Where(e => e.IsActive && SharingRestorer.CanUndo(table, e)).ToList();
-        if (entries.Count > 0 && isAdministrator is not null && !isAdministrator())
-            return AdministratorRequired("restaurar essas configurações");
-
-        if (entries.Count == 0)
-            return Done(FlowResult.Resolved, ClosingBasis.ObjectiveVerification, "Não há nenhuma mudança minha para desfazer neste computador.", "Nada a restaurar.", OverallStatus.NoProblemDetected);
-
-        var prompt = new ConfirmationPrompt("share-restore", "Restaurar proteções",
-            $"Fiz {entries.Count} mudança(s) neste computador. Quer que eu desfaça?\n"
-            + string.Join("\n", entries.Select(e => "• " + SharingRestorer.Name(table, e.StepId)))
-            + "\nA impressora já conectada pode deixar de funcionar.", ActionLevel.N1);
-        if (!await User.ConfirmAsync(prompt, ct))
-            return Done(FlowResult.Cancelled, ClosingBasis.None, "Você preferiu não desfazer agora. Nada foi alterado.", "Restauração não confirmada.", OverallStatus.NotEvaluated);
-
-        var result = await SharingRestorer.RestoreAsync(journal, system, table, ct, sharing);
-        Timeline.Add(TimelineKind.TechnicalNote, $"Proteções restauradas: {result.Restored} mudança(s).", GuidedTimeline.D("type", "share-restore", "restored", result.Restored.ToString()));
-        return result.Failures.Count == 0
-            ? Done(FlowResult.Resolved, ClosingBasis.ObjectiveVerification, $"Desfiz {result.Restored} mudança(s).", "Proteções restauradas.", OverallStatus.NoProblemDetected)
-            : Done(FlowResult.NotResolved, ClosingBasis.None,
-                $"Desfiz {result.Restored} mudança(s), mas {result.Failures.Count} não deu: {string.Join("; ", result.Failures)}. O histórico mostra a situação de cada uma.",
-                "Restauração parcial.", OverallStatus.ProblemConfirmed);
-    }
-}

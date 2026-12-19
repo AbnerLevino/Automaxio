@@ -474,7 +474,12 @@ public class GuidedRestoreFlowTests
         var journal = new InMemoryUndoJournal();
         await new SharingStepRunner(system, journal, KnowledgeTable.Default).ApplyAsync("printing.share.guest-account-on", default);
 
-        var report = await Build(system, journal, new FakeUserInteraction().WillConfirm(true)).RunAsync(new CollectedEvents());
+        var events = new CollectedEvents();
+        var report = await Build(system, journal, new FakeUserInteraction().WillChoose("all").WillConfirm(true)).RunAsync(events);
+
+        var card = events.Events.OfType<InfoCard>().First();
+        Assert.Contains("Convidado desativado → ativo · ativa", Assert.Single(card.Lines));
+        Assert.Contains("desfeita em", events.Events.OfType<InfoCard>().Last().Lines[0]);
 
         Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
         Assert.False(system.IsGuestEnabled());
@@ -488,11 +493,32 @@ public class GuidedRestoreFlowTests
         var journal = new InMemoryUndoJournal();
         await new SharingStepRunner(system, journal, KnowledgeTable.Default).ApplyAsync("printing.share.guest-account-on", default);
 
-        var report = await Build(system, journal, new FakeUserInteraction().WillConfirm(false)).RunAsync(new CollectedEvents());
+        var user = new FakeUserInteraction().WillChoose("all", "exit").WillConfirm(false);
+        var report = await Build(system, journal, user).RunAsync(new CollectedEvents());
 
         Assert.Equal(FlowResult.Cancelled, FlowAssert.Closed(report).Result);
         Assert.True(system.IsGuestEnabled());
         Assert.Single(journal.Entries);
+    }
+}
+
+public class SharingHistoryFlowTests
+{
+    [Fact]
+    public async Task Desfaz_so_a_linha_escolhida()
+    {
+        var system = new InMemorySharingSystem();
+        var journal = new InMemoryUndoJournal();
+        var runner = new SharingStepRunner(system, journal, KnowledgeTable.Default);
+        await runner.ApplyAsync("printing.share.guest-account-on", default);
+        await runner.ApplyAsync("printing.share.rpc-privacy-off", default);
+        var user = new FakeUserInteraction().WillChoose(journal.Entries[0].Id.ToString(), "exit").WillConfirm(true);
+
+        var report = await new GuidedRestoreFlow(journal, system, KnowledgeTable.Default, user).RunAsync(new CollectedEvents());
+
+        Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
+        Assert.False(system.IsGuestEnabled());
+        Assert.True(journal.Entries[1].IsActive);
     }
 }
 

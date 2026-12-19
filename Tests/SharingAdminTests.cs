@@ -159,7 +159,7 @@ public class SharingAdministratorWarningTests
     {
         var journal = new InMemoryUndoJournal();
         journal.Add(new JournalEntry("printing.share.rpc-privacy-off", "dword", @"HKLM\SYSTEM\CurrentControlSet\Control\Print", "RpcAuthnLevelPrivacyEnabled", null, null, DateTimeOffset.UnixEpoch));
-        var flow = new GuidedRestoreFlow(journal, new InMemorySharingSystem(), KnowledgeTable.Default, new FakeUserInteraction(), isAdministrator: () => false);
+        var flow = new GuidedRestoreFlow(journal, new InMemorySharingSystem(), KnowledgeTable.Default, new FakeUserInteraction().WillChoose("all"), isAdministrator: () => false);
 
         var report = await flow.RunAsync(new CollectedEvents());
 
