@@ -11,7 +11,7 @@ dotnet test        # no Fedora o projeto Tests não roda: esta é a primeira exe
 dotnet publish Host.Desktop -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:AutomaxionAdmin=true
 ```
 
-Antes das máquinas reais, ver a janela com dados falsos: `dotnet run --project Host.Desktop -- --demo compartilhar-conecta` (e `-rodada2`, `-pacote`, `-falha`).
+Antes das máquinas reais, ver a janela com dados falsos: `dotnet run --project Host.Desktop -- --demo compartilhar-conecta` (e os demais cenários listados no `CLAUDE.md`).
 
 ## 1. O que anotar de cada máquina
 Edição e build do Windows, rede (cabo ou Wi-Fi), antivírus. Ideal: uma combinação com cliente 24H2 Pro e outra com Windows 10.
@@ -47,3 +47,8 @@ Comparar `secedit.inf` e `registro.txt`: o botão muda só o `forceguest`?
 - Se quem aprovou o UAC for outra conta, a impressora aparece para o usuário do cliente?
 
 Anotar todo código de erro novo: ele entra no `knowledge.json`.
+
+## 6. Com uma máquina só (Windows 11)
+Dá para fazer: `dotnet test`; todas as demonstrações; o preparo real do servidor (cenários 1 e 5), coletando o estado antes, depois e após restaurar; o "Histórico" (cenário 10 para esse lado).
+Fica para a empresa: tudo que depende de um cliente (2 a 9).
+**Atenção:** o preparo do servidor reduz proteções de verdade. Desfaça pelo Histórico no fim e compare o estado; não faça em computador em domínio nem em rede pública.
