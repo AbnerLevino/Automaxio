@@ -14,7 +14,7 @@ public sealed record SharingParts(
 
 public static class SharingComposition
 {
-    /// <summary>Sobre o Windows de verdade. O diário fica em <c>%LOCALAPPDATA%\Automaxion</c>.</summary>
+    /// <summary>Sobre o Windows de verdade. O histórico fica em <c>%ProgramData%\Automaxion</c>.</summary>
     public static SharingParts Create()
     {
         var table = KnowledgeTable.Default;

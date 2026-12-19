@@ -291,7 +291,7 @@ public class GuidedShareServerFlowTests
         Assert.Equal(0, p.System.GetFirewallGroupProfiles(SharingStepRunner.FileAndPrinterSharingGroup));
         Assert.Null(p.System.GetDword(@"HKLM\SYSTEM\CurrentControlSet\Control\Lsa", "forceguest"));
         Assert.False(p.System.IsGuestEnabled());
-        Assert.Empty(p.Journal.Entries);
+        Assert.DoesNotContain(p.Journal.Entries, e => e.IsActive);
     }
 
     [Fact]
@@ -474,7 +474,7 @@ public class GuidedRestoreFlowTests
 
         Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
         Assert.False(system.IsGuestEnabled());
-        Assert.Empty(journal.Entries);
+        Assert.NotNull(Assert.Single(journal.Entries).UndoneAtUtc);   // a linha fica, marcada como desfeita
     }
 
     [Fact]

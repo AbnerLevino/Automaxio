@@ -92,7 +92,7 @@ public static class AppComposition
 
     /// <summary>"Restaurar proteções": desfaz o que o diário guardou.</summary>
     public static GuidedRestoreFlow CreateRestoreFlow(IUserInteraction user) =>
-        new(Sharing.Journal, Sharing.System, Sharing.Table, user, isAdministrator: Sharing.IsAdministrator);
+        new(Sharing.Journal, Sharing.System, Sharing.Table, user, isAdministrator: Sharing.IsAdministrator, sharing: Sharing.Sharing);
 
     public static DiagnosticRegistry CreateRegistry() =>
         PrintingDemoName is null

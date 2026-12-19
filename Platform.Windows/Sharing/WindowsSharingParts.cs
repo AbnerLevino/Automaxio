@@ -85,6 +85,21 @@ public sealed class WmiPrinterSharing : IPrinterSharing
         catch (ManagementException ex) { return new ControlResult(false, $"{ex.ErrorCode}: {ex.Message}", AccessDenied: ex.ErrorCode == ManagementStatus.AccessDenied); }
     }, cancellationToken);
 
+    // A validar no ensaio.
+    public Task<ControlResult> DisableAsync(string printerName, CancellationToken cancellationToken) => Task.Run(() =>
+    {
+        try
+        {
+            using var printer = Find(printerName);
+            if (printer is null) return new ControlResult(false, $"não encontrei a impressora '{printerName}'.");
+            printer["Shared"] = false;
+            printer.Put();
+            return new ControlResult(true);
+        }
+        catch (UnauthorizedAccessException ex) { return new ControlResult(false, ex.Message, AccessDenied: true); }
+        catch (ManagementException ex) { return new ControlResult(false, $"{ex.ErrorCode}: {ex.Message}", AccessDenied: ex.ErrorCode == ManagementStatus.AccessDenied); }
+    }, cancellationToken);
+
     private static ManagementObject? Find(string printerName)
     {
         using var searcher = new ManagementObjectSearcher($"SELECT * FROM Win32_Printer WHERE Name = '{Escape(printerName)}'");
@@ -111,8 +126,8 @@ public sealed class WindowsNetworkInfo : INetworkInfo
 }
 
 /// <summary>
-/// O diário das mudanças em um arquivo (<c>%LOCALAPPDATA%\Automaxion\diario-de-alteracoes.json</c>), para o "Restaurar proteções"
-/// funcionar depois de fechar o programa. Grava por arquivo temporário e troca, como a caixa de saída. O arquivo guarda só valores
+/// O histórico das mudanças em um arquivo (<c>%ProgramData%\Automaxion\historico-compartilhamento.json</c>), o mesmo qualquer
+/// que seja a conta que aprovou o UAC, para o "Restaurar proteções" funcionar depois de fechar o programa. Grava por arquivo temporário e troca, como a caixa de saída. O arquivo guarda só valores
 /// do registro, nomes e se a conta Convidado estava ativa: nunca senha. A restauração só aceita entradas que o catálogo conhece.
 /// </summary>
 public sealed class FileUndoJournal(string path) : IUndoJournal
@@ -121,7 +136,7 @@ public sealed class FileUndoJournal(string path) : IUndoJournal
     private readonly object _lock = new();
 
     public static string DefaultPath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Automaxion", "diario-de-alteracoes.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Automaxion", "historico-compartilhamento.json");
 
     public IReadOnlyList<JournalEntry> Entries
     {
@@ -142,7 +157,12 @@ public sealed class FileUndoJournal(string path) : IUndoJournal
     {
         if (!File.Exists(path)) return [];
         try { return JsonSerializer.Deserialize<List<JournalEntry>>(File.ReadAllText(path), Options) ?? []; }
-        catch (JsonException) { return []; }   // arquivo estragado: melhor não restaurar nada do que restaurar errado
+        catch (JsonException)
+        {
+            // Arquivo estragado: não restaura nada a partir dele, e o guarda à parte para a próxima gravação não apagá-lo.
+            File.Move(path, $"{path}.corrompido-{DateTime.UtcNow:yyyyMMddHHmmssfff}");
+            return [];
+        }
     }
 
     private void Save(IReadOnlyList<JournalEntry> entries)

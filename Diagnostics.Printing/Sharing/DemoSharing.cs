@@ -157,6 +157,13 @@ public sealed class DemoPrinterSharing(params string[] printers) : IPrinterShari
         _state[printerName] = new ShareState(true, shareName);
         return Task.FromResult(new ControlResult(true));
     }
+
+    public Task<ControlResult> DisableAsync(string printerName, CancellationToken cancellationToken)
+    {
+        if (!_state.ContainsKey(printerName)) return Task.FromResult(new ControlResult(false, "impressora não encontrada."));
+        _state[printerName] = new ShareState(false, null);
+        return Task.FromResult(new ControlResult(true));
+    }
 }
 
 /// <summary>Dados deste computador, fixos (testes e demonstração).</summary>

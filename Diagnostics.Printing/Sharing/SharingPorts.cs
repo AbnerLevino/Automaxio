@@ -12,6 +12,8 @@ public interface IPrinterSharing
     /// <summary>null = o Windows não encontrou a impressora.</summary>
     Task<ShareState?> GetAsync(string printerName, CancellationToken cancellationToken);
     Task<ControlResult> EnableAsync(string printerName, string shareName, CancellationToken cancellationToken);
+    /// <summary>Desliga o compartilhamento (é como o histórico desfaz o passo de compartilhar).</summary>
+    Task<ControlResult> DisableAsync(string printerName, CancellationToken cancellationToken);
 }
 
 /// <summary>Dados deste computador para o cartão do servidor e para o relatório.</summary>

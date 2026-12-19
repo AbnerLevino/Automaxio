@@ -192,7 +192,7 @@ public class SharingRestorerTests
 
         Assert.Equal(4, result.Restored);
         Assert.Empty(result.Failures);
-        Assert.Empty(journal.Entries);
+        Assert.DoesNotContain(journal.Entries, e => e.IsActive);
         Assert.Equal(1, system.GetDword(PrintKey, "RpcAuthnLevelPrivacyEnabled"));   // voltou ao valor de antes
         Assert.False(system.IsGuestEnabled());
         Assert.False(system.UserExists(SharingStepRunner.SupportAccountName));

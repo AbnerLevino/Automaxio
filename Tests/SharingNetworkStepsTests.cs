@@ -100,7 +100,7 @@ public class SharingNetworkStepsTests
         Assert.Equal(2, system.GetFirewallGroupProfiles(Discovery));     // voltou a só a privada, não a nenhuma
         Assert.Equal(3, system.GetServiceStartMode("FDResPub"));          // manual como era
         Assert.Equal(4, system.GetServiceStartMode("SSDPSRV"));           // desativado como era
-        Assert.Empty(journal.Entries);
+        Assert.DoesNotContain(journal.Entries, e => e.IsActive);
     }
 
     [Theory]
@@ -118,7 +118,7 @@ public class SharingNetworkStepsTests
 
         Assert.Equal(0, result.Restored);
         Assert.Contains("desconhecida", Assert.Single(result.Failures));
-        Assert.Empty(journal.Entries);   // a entrada suspeita é descartada
+        Assert.NotNull(Assert.Single(journal.Entries).Refusal);   // a linha suspeita fica registrada como recusada
     }
 
     [Fact]

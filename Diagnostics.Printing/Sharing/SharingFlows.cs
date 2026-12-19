@@ -494,12 +494,12 @@ public sealed class GuidedConnectFlow(
 /// <summary>"Restaurar proteções": desfaz, na ordem inversa, o que o diário guardou, depois de uma confirmação com a lista.</summary>
 public sealed class GuidedRestoreFlow(
     IUndoJournal journal, ISharingSystem system, KnowledgeTable table, IUserInteraction user, TimeProvider? clock = null,
-    Func<bool>? isAdministrator = null)
+    Func<bool>? isAdministrator = null, IPrinterSharing? sharing = null)
     : SharingFlowBase("printing.share-restore", user, clock)
 {
     protected override async Task<FlowOutcome> RunCoreAsync(IProgress<GuidedEvent> events, CancellationToken ct)
     {
-        var entries = journal.Entries;
+        var entries = journal.Entries.Where(e => e.IsActive).ToList();
         if (entries.Count > 0 && isAdministrator is not null && !isAdministrator())
             return AdministratorRequired("restaurar essas configurações");
 
@@ -513,12 +513,12 @@ public sealed class GuidedRestoreFlow(
         if (!await User.ConfirmAsync(prompt, ct))
             return Done(FlowResult.Cancelled, ClosingBasis.None, "Você preferiu não desfazer agora. Nada foi alterado.", "Restauração não confirmada.", OverallStatus.NotEvaluated);
 
-        var result = await SharingRestorer.RestoreAsync(journal, system, table, ct);
+        var result = await SharingRestorer.RestoreAsync(journal, system, table, ct, sharing);
         Timeline.Add(TimelineKind.TechnicalNote, $"Proteções restauradas: {result.Restored} mudança(s).", GuidedTimeline.D("type", "share-restore", "restored", result.Restored.ToString()));
         return result.Failures.Count == 0
             ? Done(FlowResult.Resolved, ClosingBasis.ObjectiveVerification, $"Desfiz {result.Restored} mudança(s).", "Proteções restauradas.", OverallStatus.NoProblemDetected)
             : Done(FlowResult.NotResolved, ClosingBasis.None,
-                $"Desfiz {result.Restored} mudança(s), mas {result.Failures.Count} não deu: {string.Join("; ", result.Failures)}. Elas continuam no diário.",
+                $"Desfiz {result.Restored} mudança(s), mas {result.Failures.Count} não deu: {string.Join("; ", result.Failures)}. O histórico mostra a situação de cada uma.",
                 "Restauração parcial.", OverallStatus.ProblemConfirmed);
     }
 }
