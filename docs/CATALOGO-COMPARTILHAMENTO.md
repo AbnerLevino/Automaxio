@@ -31,14 +31,14 @@ O banco guarda, de cada comando, **o comando, a descrição e o risco**; e de ca
 | [`printing.spooler.restart`](#printingspoolerrestart) Reiniciar o serviço de impressão | ambos | baixo | sim |
 | [`printing.share.network-private`](#printingsharenetwork-private) Marcar a rede como privada | ambos | médio | não (só documentado) |
 | [`printing.share.use-ip`](#printingshareuse-ip) Conectar pelo IP em vez do nome | cliente | baixo | não (só documentado) |
-| [`printing.share.clear-connections`](#printingshareclear-connections) Apagar conexões antigas com o servidor | cliente | baixo | não (só documentado) |
+| [`printing.share.clear-connections`](#printingshareclear-connections) Apagar conexões antigas com o servidor | cliente | baixo | sim |
 | [`printing.share.driver-manual`](#printingsharedriver-manual) Instalar o driver da impressora à mão no cliente | cliente | baixo | não (só documentado) |
 | [`printing.share.local-token-filter`](#printingsharelocal-token-filter) Liberar administrador local pela rede | servidor | alto | não (só documentado) |
 | [`printing.share.network-discovery-all`](#printingsharenetwork-discovery-all) Ligar a descoberta de rede em todos os tipos de rede (inclui rede pública) | ambos | alto | sim |
 | [`printing.share.file-printer-sharing-all`](#printingsharefile-printer-sharing-all) Ligar o compartilhamento de arquivos e impressoras em todos os tipos de rede (inclui rede pública) | ambos | alto | sim |
 | [`printing.share.password-protection-off`](#printingsharepassword-protection-off) Desligar a proteção por senha do compartilhamento | servidor | alto | sim |
-| [`printing.share.password-protection-on`](#printingsharepassword-protection-on) Ligar a proteção por senha do compartilhamento | servidor | baixo | não (só documentado) |
-| [`printing.share.server-smb-signing-off`](#printingshareserver-smb-signing-off) Não exigir assinatura SMB nas conexões que chegam (servidor) | servidor | alto | não (só documentado) |
+| [`printing.share.password-protection-on`](#printingsharepassword-protection-on) Ligar a proteção por senha do compartilhamento | servidor | baixo | sim |
+| [`printing.share.server-smb-signing-off`](#printingshareserver-smb-signing-off) Não exigir assinatura SMB nas conexões que chegam (servidor) | servidor | alto | sim |
 
 ## Como a automação decide
 
@@ -315,7 +315,7 @@ Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente*
 
 - **Lado:** cliente (o computador que vai imprimir)
 - **Risco:** baixo
-- **A automação executa:** não, só documentado (o técnico faz à mão)
+- **A automação executa:** sim
 - **Modo do servidor:** os dois
 - **Comando equivalente:** `net use \\<servidor> /delete`
 - **Passa a valer:** na hora
@@ -417,7 +417,7 @@ Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente*
 
 - **Lado:** servidor (o computador que tem a impressora)
 - **Risco:** baixo
-- **A automação executa:** não, só documentado (o técnico faz à mão)
+- **A automação executa:** sim
 - **Modo do servidor:** conta de impressão
 - **Comando equivalente:** `reg add "HKLM\SYSTEM\CurrentControlSet\Control\Lsa" /v forceguest /t REG_DWORD /d 0 /f`
 - **Passa a valer:** depois de reiniciar o serviço Servidor
@@ -434,7 +434,7 @@ Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente*
 
 - **Lado:** servidor (o computador que tem a impressora)
 - **Risco:** alto
-- **A automação executa:** não, só documentado (o técnico faz à mão)
+- **A automação executa:** sim
 - **Modo do servidor:** sem senha
 - **Comando equivalente:** `Set-SmbServerConfiguration -RequireSecuritySignature $false -Force`
 - **Passa a valer:** depois de reiniciar o serviço Servidor
@@ -496,7 +496,7 @@ Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente*
   - Um lado exige a assinatura SMB e o outro não assina.
 - **Correções (independente do risco):**
   - [`printing.share.smb-signing-off`](#printingsharesmb-signing-off) Não exigir assinatura de pacotes na rede (SMB): risco **alto**, a automação executa. `Set-SmbClientConfiguration -RequireSecuritySignature $false -Force`
-  - [`printing.share.server-smb-signing-off`](#printingshareserver-smb-signing-off) Não exigir assinatura SMB nas conexões que chegam (servidor): risco **alto**, só documentado. `Set-SmbServerConfiguration -RequireSecuritySignature $false -Force`
+  - [`printing.share.server-smb-signing-off`](#printingshareserver-smb-signing-off) Não exigir assinatura SMB nas conexões que chegam (servidor): risco **alto**, a automação executa. `Set-SmbServerConfiguration -RequireSecuritySignature $false -Force`
 - **Confiança:** documentação da Microsoft
 
 ### `0x00000040` O nome de rede especificado não está mais disponível
@@ -521,7 +521,7 @@ Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente*
 - **Causas comuns:**
   - Já existe uma conexão com o servidor, aberta com outra conta.
 - **Correções (independente do risco):**
-  - [`printing.share.clear-connections`](#printingshareclear-connections) Apagar conexões antigas com o servidor: risco **baixo**, só documentado. `net use \\<servidor> /delete`
+  - [`printing.share.clear-connections`](#printingshareclear-connections) Apagar conexões antigas com o servidor: risco **baixo**, a automação executa. `net use \\<servidor> /delete`
   - [`printing.share.credential-save`](#printingsharecredential-save) Guardar a credencial do servidor no Windows: risco **baixo**, a automação executa. `cmdkey /add:<servidor> /user:<servidor>\<conta> /pass:<senha>`
 - **Confiança:** relato de técnicos
 
@@ -535,7 +535,7 @@ Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente*
   - Modo conta: a senha está errada ou a credencial guardada é antiga.
 - **Correções (independente do risco):**
   - [`printing.share.guest-account-on`](#printingshareguest-account-on) Ativar a conta Convidado: risco **médio**, a automação executa. `net user Convidado /active:yes`
-  - [`printing.share.clear-connections`](#printingshareclear-connections) Apagar conexões antigas com o servidor: risco **baixo**, só documentado. `net use \\<servidor> /delete`
+  - [`printing.share.clear-connections`](#printingshareclear-connections) Apagar conexões antigas com o servidor: risco **baixo**, a automação executa. `net use \\<servidor> /delete`
   - [`printing.share.credential-save`](#printingsharecredential-save) Guardar a credencial do servidor no Windows: risco **baixo**, a automação executa. `cmdkey /add:<servidor> /user:<servidor>\<conta> /pass:<senha>`
 - **Confiança:** documentação da Microsoft (documentação para o modo sem senha)
 
@@ -547,7 +547,7 @@ Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente*
 - **Causas comuns:**
   - A senha guardada ou digitada não é a atual da conta de impressão.
 - **Correções (independente do risco):**
-  - [`printing.share.clear-connections`](#printingshareclear-connections) Apagar conexões antigas com o servidor: risco **baixo**, só documentado. `net use \\<servidor> /delete`
+  - [`printing.share.clear-connections`](#printingshareclear-connections) Apagar conexões antigas com o servidor: risco **baixo**, a automação executa. `net use \\<servidor> /delete`
   - [`printing.share.credential-save`](#printingsharecredential-save) Guardar a credencial do servidor no Windows: risco **baixo**, a automação executa. `cmdkey /add:<servidor> /user:<servidor>\<conta> /pass:<senha>`
 - **Confiança:** semente (a validar no ensaio)
 

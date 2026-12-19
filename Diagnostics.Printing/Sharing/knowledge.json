@@ -219,7 +219,7 @@
       "effect": "immediate",
       "safeDirection": "none",
       "confidence": "doc",
-      "implemented": false
+      "implemented": true
     },
     "printing.share.driver-manual": {
       "name": "Instalar o driver da impressora à mão no cliente",
@@ -312,7 +312,7 @@
       "safeDirection": "none",
       "confidence": "doc",
       "confidenceNote": "seed: se precisa reiniciar o serviço Servidor.",
-      "implemented": false
+      "implemented": true
     },
     "printing.share.server-smb-signing-off": {
       "name": "Não exigir assinatura SMB nas conexões que chegam (servidor)",
@@ -328,7 +328,7 @@
       "safeDirection": "value:1",
       "confidence": "doc",
       "confidenceNote": "doc para o comportamento; seed para a chave do registro e para o reinício do serviço.",
-      "implemented": false
+      "implemented": true
     }
   },
   "rules": [

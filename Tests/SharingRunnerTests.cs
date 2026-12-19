@@ -102,15 +102,40 @@ public class SharingStepRunnerTests
     }
 
     [Fact]
-    public async Task Conta_que_ja_existe_nao_e_recriada_nem_ganha_outra_senha()
+    public async Task Conta_que_ja_existe_ganha_senha_nova_e_nao_vira_conta_criada_no_historico()
     {
-        var (runner, system, _) = Build();
+        var (runner, system, journal) = Build();
         system.CreateUser(SharingStepRunner.SupportAccountName, "x");
 
         var result = await runner.ApplyAsync("printing.share.support-account", default);
 
-        Assert.False(result.Applied);
-        Assert.Null(result.Secret);
+        Assert.True(result.Applied);
+        Assert.NotNull(result.Secret);
+        Assert.Equal(1, system.PasswordResets);
+        Assert.Empty(journal.Entries);   // desfazer não pode apagar uma conta que já existia
+    }
+
+    [Fact]
+    public async Task Limpar_conexoes_so_conta_como_mudanca_quando_fechou_alguma()
+    {
+        var (runner, system, journal) = Build("SERVIDOR");
+        system.OpenConnections = 2;
+
+        Assert.True((await runner.ApplyAsync("printing.share.clear-connections", default)).Changed);
+        Assert.False((await runner.ApplyAsync("printing.share.clear-connections", default)).Changed);
+        Assert.Empty(journal.Entries);
+    }
+
+    [Fact]
+    public async Task Passo_que_ja_estava_feito_diz_que_nada_mudou()
+    {
+        var (runner, _, _) = Build();
+        await runner.ApplyAsync("printing.share.password-protection-on", default);
+
+        var again = await runner.ApplyAsync("printing.share.password-protection-on", default);
+
+        Assert.True(again.Applied);
+        Assert.False(again.Changed);
     }
 
     [Fact]

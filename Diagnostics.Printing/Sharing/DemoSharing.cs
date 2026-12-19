@@ -58,6 +58,33 @@ public sealed class InMemorySharingSystem : ISharingSystem
         _users.Remove(name);
     }
 
+    public void SetUserPassword(string name, string password)
+    {
+        Guard();
+        PasswordResets++;
+    }
+
+    public int PasswordResets { get; private set; }
+    /// <summary>Quantas conexões antigas este computador falso tem abertas.</summary>
+    public int OpenConnections { get; set; }
+    public int ServerServiceRestarts { get; private set; }
+    public bool SpoolerRunning { get; set; } = true;
+    public bool IsSpoolerRunning() => SpoolerRunning;
+
+    public int ClearConnections(string server)
+    {
+        Guard();
+        var closed = OpenConnections;
+        OpenConnections = 0;
+        return closed;
+    }
+
+    public Task<bool> RestartServerServiceAsync(CancellationToken cancellationToken)
+    {
+        ServerServiceRestarts++;
+        return Task.FromResult(true);
+    }
+
     public void WriteCredential(string target, string userName, string password)
     {
         Guard();

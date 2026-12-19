@@ -22,6 +22,15 @@ public interface ISharingSystem
     /// <summary>Cria uma conta local COMUM (sem administrador).</summary>
     void CreateUser(string name, string password);
     void DeleteUser(string name);
+    /// <summary>Troca a senha de uma conta local que já existe.</summary>
+    void SetUserPassword(string name, string password);
+
+    /// <summary>Fecha as conexões que este computador tem abertas com o servidor. Devolve quantas fechou.</summary>
+    int ClearConnections(string server);
+
+    /// <summary>Reinicia o serviço Servidor (compartilhamento). Derruba as conexões abertas com este computador.</summary>
+    Task<bool> RestartServerServiceAsync(CancellationToken cancellationToken);
+    bool IsSpoolerRunning();
 
     void WriteCredential(string target, string userName, string password);
     void DeleteCredential(string target);
@@ -95,6 +104,7 @@ public sealed class SharingStepRunner(
     private const string RpcPolicyKey = @"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Printers\RPC";
     private const string PointAndPrintKey = @"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Printers\PointAndPrint";
     private const string LsaKey = @"HKLM\SYSTEM\CurrentControlSet\Control\Lsa";
+    private const string LanmanServerKey = @"HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters";
 
     /// <summary>Os grupos de regras do firewall pelo identificador do Windows (não muda com o idioma): Descoberta de Rede e Compartilhamento de Arquivo e Impressora.</summary>
     public const string NetworkDiscoveryGroup = "@FirewallAPI.dll,-32752";
@@ -119,6 +129,16 @@ public sealed class SharingStepRunner(
         _ => false
     };
 
+    /// <summary>A ativação de rede deste passo já está feita (todos os perfis e serviços automáticos)? Só leitura.</summary>
+    public static bool IsNetworkStepActive(ISharingSystem system, string stepId)
+    {
+        var (group, services) = stepId == "printing.share.network-discovery-all"
+            ? (NetworkDiscoveryGroup, DiscoveryServices)
+            : (FileAndPrinterSharingGroup, SharingServices);
+        return system.GetFirewallGroupProfiles(group) == AllProfiles
+            && services.All(s => system.GetServiceStartMode(s) is null or Automatic);
+    }
+
     public static bool IsKnownFirewallGroup(string? group) => group is NetworkDiscoveryGroup or FileAndPrinterSharingGroup;
 
     public static bool IsKnownService(string? service) =>
@@ -134,7 +154,9 @@ public sealed class SharingStepRunner(
         ["printing.share.rpc-protocols"] = (RpcPolicyKey, "RpcProtocols", 7),
         ["printing.share.point-and-print-off"] = (PointAndPrintKey, "RestrictDriverInstallationToAdministrators", 0),
         // Equivale a "Desativar compartilhamento protegido por senha": o acesso pela rede passa a ser como Convidado. A confirmar no ensaio real.
-        ["printing.share.password-protection-off"] = (LsaKey, "forceguest", 1)
+        ["printing.share.password-protection-off"] = (LsaKey, "forceguest", 1),
+        ["printing.share.password-protection-on"] = (LsaKey, "forceguest", 0),
+        ["printing.share.server-smb-signing-off"] = (LanmanServerKey, "RequireSecuritySignature", 0)
     };
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -159,6 +181,7 @@ public sealed class SharingStepRunner(
                 "printing.spooler.restart" => await RestartSpoolerAsync(),
                 "printing.share.guest-account-on" => EnableGuest(stepId),
                 "printing.share.support-account" => CreateSupportAccount(stepId),
+                "printing.share.clear-connections" => ClearConnections(),
                 "printing.share.credential-save" => await SaveCredentialAsync(stepId, cancellationToken),
                 "printing.share.network-discovery-all" => EnableFirewallGroup(stepId, NetworkDiscoveryGroup, DiscoveryServices),
                 "printing.share.file-printer-sharing-all" => EnableFirewallGroup(stepId, FileAndPrinterSharingGroup, SharingServices),
@@ -191,7 +214,7 @@ public sealed class SharingStepRunner(
     private StepResult SetRegistry(string stepId, string key, string name, int value)
     {
         var before = system.GetDword(key, name);
-        if (before == value) return new StepResult(true, "já estava assim.");
+        if (before == value) return new StepResult(true, "já estava assim.", Changed: false);
 
         Change(new JournalEntry(stepId, "dword", key, name, before, null, _clock.GetUtcNow()) { Applied = value }, () => system.SetDword(key, name, value));
         return system.GetDword(key, name) == value
@@ -204,7 +227,7 @@ public sealed class SharingStepRunner(
         switch (system.IsGuestEnabled())
         {
             case null: return new StepResult(false, "não encontrei a conta Convidado neste computador.");
-            case true: return new StepResult(true, "a conta Convidado já estava ativa.");
+            case true: return new StepResult(true, "a conta Convidado já estava ativa.", Changed: false);
         }
 
         Change(new JournalEntry(stepId, "guest", null, null, 0, null, _clock.GetUtcNow()) { Applied = 1 }, () => system.SetGuestEnabled(true));
@@ -215,10 +238,14 @@ public sealed class SharingStepRunner(
 
     private StepResult CreateSupportAccount(string stepId)
     {
-        if (system.UserExists(SupportAccountName))
-            return new StepResult(false, $"a conta {SupportAccountName} já existe; use a senha que foi mostrada quando ela foi criada.");
-
         var password = PasswordGenerator.Create();
+        if (system.UserExists(SupportAccountName))
+        {
+            // Redefinir a senha não é "criar a conta": não entra no histórico, senão o desfazer apagaria uma conta que já existia.
+            system.SetUserPassword(SupportAccountName, password);
+            return new StepResult(true, $"a conta {SupportAccountName} já existia: gerei uma senha nova.", Secret: password);
+        }
+
         Change(new JournalEntry(stepId, "user", null, SupportAccountName, null, null, _clock.GetUtcNow()), () => system.CreateUser(SupportAccountName, password));
         return system.UserExists(SupportAccountName)
             ? new StepResult(true, $"conta comum {SupportAccountName} criada.", Secret: password)
@@ -233,6 +260,14 @@ public sealed class SharingStepRunner(
         Change(new JournalEntry(stepId, "credential", null, null, null, server, _clock.GetUtcNow()),
             () => system.WriteCredential(server, $@"{server}\{credential.UserName}", credential.Password));
         return new StepResult(true, "credencial guardada no Windows.");
+    }
+
+    // Fechar conexões não se desfaz (o catálogo marca "none"), então não vira linha do histórico.
+    private StepResult ClearConnections()
+    {
+        if (server is null) return new StepResult(false, "não há servidor para limpar conexões.");
+        var closed = system.ClearConnections(server);
+        return new StepResult(true, closed == 0 ? "não havia conexões antigas." : $"fechei {closed} conexão(ões) antiga(s).", Changed: closed > 0);
     }
 
     /// <summary>
@@ -251,6 +286,7 @@ public sealed class SharingStepRunner(
             system.StartService(service);
         }
 
+        var changed = services.Any(s => journal.Entries.Any(e => e.IsActive && e.StepId == stepId && e.Name == s));
         var before = system.GetFirewallGroupProfiles(group);
         if (before != AllProfiles)
         {
@@ -258,7 +294,8 @@ public sealed class SharingStepRunner(
         }
 
         return system.GetFirewallGroupProfiles(group) == AllProfiles
-            ? new StepResult(true, before == AllProfiles ? "já estava ligado em todos os tipos de rede." : "ligado em todos os tipos de rede e conferido.")
+            ? new StepResult(true, before == AllProfiles ? "já estava ligado em todos os tipos de rede." : "ligado em todos os tipos de rede e conferido.",
+                Changed: changed || before != AllProfiles)
             : new StepResult(false, "configurei, mas ao ler de novo o firewall não mostra o grupo ligado nas três redes.");
     }
 
@@ -334,6 +371,7 @@ public static class SharingRestorer
                     || !string.Equals(value.Key, entry.Key, StringComparison.OrdinalIgnoreCase) || value.Name != entry.Name) return Unknown;
 
                 // "absent" = o seguro é o padrão do Windows. "value:N" = só volta a N (ou ao padrão, se o valor não existia).
+                if (step.SafeDirection == "none") return "este passo não se desfaz: voltar atrás reduziria a proteção.";
                 if (step.SafeDirection == "absent" || entry.Previous is null) { system.DeleteValue(value.Key, value.Name); return null; }
                 if (step.SafeDirection != $"value:{entry.Previous}") return Unsafe;
                 system.SetDword(value.Key, value.Name, entry.Previous.Value);

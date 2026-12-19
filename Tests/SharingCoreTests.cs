@@ -216,8 +216,8 @@ public class KnowledgeTableV3Tests
     {
         Assert.Equal(3, Table.Version);
         Assert.All(VersionTwoIds, id => Assert.True(Table.Steps.ContainsKey(id), id));
-        Assert.False(Table.Step("printing.share.password-protection-on").Implemented);   // o executor vem na fase do servidor
-        Assert.False(Table.Step("printing.share.server-smb-signing-off").Implemented);
+        Assert.True(Table.Step("printing.share.password-protection-on").Implemented);
+        Assert.True(Table.Step("printing.share.server-smb-signing-off").Implemented);
     }
 
     [Fact]

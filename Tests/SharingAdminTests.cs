@@ -99,6 +99,10 @@ public class SharingDeniedWritesTests
         public int? GetServiceStartMode(string service) => _inner.GetServiceStartMode(service);
         public void SetServiceStartMode(string service, int mode) => _inner.SetServiceStartMode(service, mode);
         public void StartService(string service) => _inner.StartService(service);
+        public void SetUserPassword(string name, string password) => _inner.SetUserPassword(name, password);
+        public int ClearConnections(string server) => _inner.ClearConnections(server);
+        public Task<bool> RestartServerServiceAsync(CancellationToken cancellationToken) => _inner.RestartServerServiceAsync(cancellationToken);
+        public bool IsSpoolerRunning() => _inner.IsSpoolerRunning();
     }
 }
 
