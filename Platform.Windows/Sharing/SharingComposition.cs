@@ -8,7 +8,7 @@ namespace AutomationPlatform.Platform.Windows.Sharing;
 /// <param name="IsAdministrator">O programa está com poder de administrador? Os fluxos avisam logo quando não, em vez de deixar cada passo falhar.</param>
 /// <param name="QueueNameFor">O nome da fila local de uma impressora conectada (<c>\\servidor\nome</c>); na demonstração, uma fila falsa que existe.</param>
 public sealed record SharingParts(
-    KnowledgeTable Table, INextStepPolicy Policy, ISharingSystem System, IUndoJournal Journal, ISharedPrinterNetwork Network,
+    KnowledgeTable Table, ISharingSystem System, IUndoJournal Journal, ISharedPrinterNetwork Network,
     IPrinterSharing Sharing, INetworkInfo Info, IPrintSystemProvider Printing, IPrinterControl Control, Func<string, string> QueueNameFor,
     Func<bool> IsAdministrator, INetworkProbe Probe);
 
@@ -19,7 +19,7 @@ public static class SharingComposition
     {
         var table = KnowledgeTable.Default;
         return new SharingParts(
-            table, new RulesTablePolicy(table), new WindowsSharingSystem(), new FileUndoJournal(FileUndoJournal.DefaultPath),
+            table, new WindowsSharingSystem(), new FileUndoJournal(FileUndoJournal.DefaultPath),
             new Win32SharedPrinterNetwork(), new WmiPrinterSharing(), new WindowsNetworkInfo(),
             new WmiPrintSystemProvider(), new WmiPrinterControl(), unc => unc,
             () => new Elevation.WindowsElevationProbe().IsElevated, new WindowsNetworkProbe());
@@ -37,7 +37,7 @@ public static class SharingComposition
         var printing = DemoPrintingProvider.Create("tudo-ok")!;
         var sharing = new DemoPrinterSharing("HP LaserJet (demo)", "Epson de Rede (demo)", "Microsoft Print to PDF");
         return new SharingParts(
-            table, new RulesTablePolicy(table), system, new InMemoryUndoJournal(), new DemoSharingNetwork(system, scenario, sharing),
+            table, system, new InMemoryUndoJournal(), new DemoSharingNetwork(system, scenario, sharing),
             sharing, new FixedNetworkInfo(), printing, printing, _ => "HP LaserJet (demo)",
             () => true,   // a demonstração não muda nada de verdade: não precisa de administrador
             new DemoNetworkProbe());

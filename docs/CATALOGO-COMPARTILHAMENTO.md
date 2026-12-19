@@ -43,35 +43,9 @@ O banco guarda, de cada comando, **o comando, a descrição e o risco**; e de ca
 
 ## Como a automação decide
 
-Rodadas dirigidas (no máximo 2): quando a conexão falha com um destes erros, os passos abaixo são aplicados, na ordem, e a conexão é tentada de novo.
-
-- `0x0000011B` → `printing.share.rpc-privacy-off`, `printing.spooler.restart`
-- `0x00000709` → `printing.share.rpc-privacy-off`, `printing.share.rpc-named-pipe`, `printing.spooler.restart`
-- `0x00000BCB` → `printing.share.point-and-print-off`, `printing.spooler.restart`
-- `0x0000052E` → `printing.share.credential-save`
-- `0x00000005` → `printing.share.credential-save`, `printing.share.insecure-guest-on`
-
-Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente**, um passo por vez, tentando conectar depois de cada um e parando ao conectar:
-
-1. `printing.share.insecure-guest-on`
-1. `printing.share.smb-signing-off`
-1. `printing.share.credential-save`
-1. `printing.share.rpc-privacy-off`
-1. `printing.share.rpc-named-pipe`
-1. `printing.share.point-and-print-off`
-1. `printing.spooler.restart`
-
-**Pacote do servidor** (aplicado uma vez, com uma confirmação listando tudo, na janela do computador que tem a impressora):
-
-1. `printing.share.guest-account-on`
-1. `printing.share.network-discovery-all`
-1. `printing.share.file-printer-sharing-all`
-1. `printing.share.password-protection-off`
-1. `printing.spooler.restart`
-
-## Grupos (versão 3 do catálogo)
-
-**Ainda não usados pela automação**: valem as regras e os pacotes acima até a próxima fase. Cada grupo terá no máximo um reinício no fim.
+O erro é classificado por lado (servidor ou cliente), considerando o modo do servidor e a sondagem. Problema do servidor **nunca** muda o cliente.
+No cliente, são até 2 rodadas com os grupos do erro e depois o pacote com os grupos que faltam, do menor para o maior risco.
+Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mudou.
 
 | Grupo | Lado | Modo | Passos |
 |---|---|---|---|

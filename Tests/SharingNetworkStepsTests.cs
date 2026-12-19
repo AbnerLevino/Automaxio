@@ -120,17 +120,4 @@ public class SharingNetworkStepsTests
         Assert.Contains("desconhecida", Assert.Single(result.Failures));
         Assert.NotNull(Assert.Single(journal.Entries).Refusal);   // a linha suspeita fica registrada como recusada
     }
-
-    [Fact]
-    public void O_pacote_do_servidor_so_liga_rede_compartilhamento_e_senha_e_deixa_conta_e_rpc_de_fora()
-    {
-        var pack = KnowledgeTable.Default.ServerPackage;
-
-        Assert.Equal(
-            ["printing.share.guest-account-on", "printing.share.network-discovery-all", "printing.share.file-printer-sharing-all",
-             "printing.share.password-protection-off", "printing.spooler.restart"], pack);
-        Assert.DoesNotContain("printing.share.support-account", pack);
-        Assert.DoesNotContain("printing.share.rpc-privacy-off", pack);
-        Assert.Equal(StepRisk.High, KnowledgeTable.Default.Step("printing.share.network-discovery-all").Risk);   // inclui rede pública: risco alto, dito na confirmação
-    }
 }

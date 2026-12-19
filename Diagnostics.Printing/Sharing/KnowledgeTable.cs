@@ -36,9 +36,6 @@ public sealed record SharingStep(
     public string? ConfidenceNote { get; init; }
 }
 
-/// <summary>"Quando der este erro, tente estes passos, nesta ordem."</summary>
-public sealed record KnowledgeRule(int Error, IReadOnlyList<string> Steps);
-
 /// <summary>Um erro conhecido do compartilhamento, com o que costuma causá-lo e as correções (inclusive as que só o técnico faz).</summary>
 public sealed record KnownError(
     int Code, string Name, string Meaning, IReadOnlyList<string> Causes, IReadOnlyList<string> Fixes, string Confidence)
@@ -85,28 +82,18 @@ public sealed class KnowledgeTable
         ReadCommentHandling = JsonCommentHandling.Skip
     };
 
-    private readonly Dictionary<int, KnowledgeRule> _rules;
-
     private KnowledgeTable(
-        int version, IReadOnlyDictionary<string, SharingStep> steps, IReadOnlyList<KnowledgeRule> rules,
-        IReadOnlyList<string> clientPackage, IReadOnlyList<string> serverPackage, IReadOnlyList<KnownError> errors,
+        int version, IReadOnlyDictionary<string, SharingStep> steps, IReadOnlyList<KnownError> errors,
         IReadOnlyList<StepGroup> groups)
     {
         Groups = groups;
         Version = version;
         Steps = steps;
-        Rules = rules;
-        ClientPackage = clientPackage;
-        ServerPackage = serverPackage;
         Errors = errors;
-        _rules = rules.ToDictionary(r => r.Error);
     }
 
     public int Version { get; }
     public IReadOnlyDictionary<string, SharingStep> Steps { get; }
-    public IReadOnlyList<KnowledgeRule> Rules { get; }
-    public IReadOnlyList<string> ClientPackage { get; }
-    public IReadOnlyList<string> ServerPackage { get; }
     public IReadOnlyList<KnownError> Errors { get; }
     /// <summary>Os grupos, na ordem em que são aplicados.</summary>
     public IReadOnlyList<StepGroup> Groups { get; }
@@ -114,9 +101,6 @@ public sealed class KnowledgeTable
     /// <summary>A tabela que vem embutida no programa.</summary>
     public static KnowledgeTable Default => DefaultTable.Value;
     private static readonly Lazy<KnowledgeTable> DefaultTable = new(LoadEmbedded);
-
-    /// <summary>Os passos que a tabela manda tentar para este erro, na ordem. Vazio = erro que a tabela não conhece.</summary>
-    public IReadOnlyList<string> StepsFor(int error) => _rules.TryGetValue(error, out var rule) ? rule.Steps : [];
 
     public KnownError? FindError(int code) => Errors.FirstOrDefault(e => e.Code == code);
 
@@ -135,14 +119,12 @@ public sealed class KnowledgeTable
     private sealed record RawStep(
         string? Name, string? Side, StepRisk Risk, string? Command, string? What, string? Why, string? Lowers, string? Undo, bool Implemented,
         string? Mode, string? Effect, string? SafeDirection, List<string>? Requires, string? Confidence, string? ConfidenceNote);
-    private sealed record RawRule(string? Error, List<string>? Steps);
     private sealed record RawError(
         string? Code, string? Name, string? Meaning, List<string>? Causes, List<string>? Fixes, string? Confidence,
         string? Side, Dictionary<string, string>? SideByMode, List<string>? Sensor, List<string>? ClientGroups, string? ConfidenceNote);
     private sealed record RawGroup(string? Id, string? Side, string? Mode, List<string>? Steps, Dictionary<string, string>? When, bool Always);
     private sealed record Raw(
-        int Version, Dictionary<string, RawStep>? Steps, List<RawRule>? Rules, List<string>? ClientPackage,
-        List<string>? ServerPackage, List<RawError>? Errors, List<RawGroup>? Groups);
+        int Version, Dictionary<string, RawStep>? Steps, List<RawError>? Errors, List<RawGroup>? Groups);
 
     /// <summary>Lê e valida o JSON. Qualquer inconsistência vira <see cref="InvalidDataException"/> com a explicação.</summary>
     public static KnowledgeTable Parse(string json)
@@ -182,34 +164,11 @@ public sealed class KnowledgeTable
                 if (id == step.Id || !steps.TryGetValue(id, out var needed) || needed.Side == "client")
                     throw new InvalidDataException($"O passo {step.Id} exige {id}, que não é um passo do servidor no catálogo.");
 
-        SharingStep Need(string id, string where, params string[] sides)
-        {
-            if (!steps.TryGetValue(id, out var step)) throw new InvalidDataException($"{where}: o passo {id} não existe.");
-            if (!step.Implemented) throw new InvalidDataException($"{where}: o passo {id} ainda não é executado pela automação.");
-            if (!sides.Contains(step.Side) && step.Side != "both") throw new InvalidDataException($"{where}: o passo {id} não vale para este lado.");
-            return step;
-        }
-
-        var rules = new List<KnowledgeRule>();
-        foreach (var r in raw.Rules ?? [])
-        {
-            var code = SharingTimeline.ParseError(r.Error) ?? throw new InvalidDataException($"Regra com erro inválido: {r.Error}.");
-            if (rules.Any(x => x.Error == code)) throw new InvalidDataException($"Há duas regras para o erro {r.Error}.");
-            if (r.Steps is not { Count: > 0 }) throw new InvalidDataException($"A regra do erro {r.Error} não tem passos.");
-            foreach (var id in r.Steps) Need(id, $"Regra {r.Error}", "client");
-            rules.Add(new KnowledgeRule(code, r.Steps));
-        }
-
-        var client = raw.ClientPackage ?? [];
-        foreach (var id in client) Need(id, "Pacote do cliente", "client");
-        var server = raw.ServerPackage ?? [];
-        foreach (var id in server) Need(id, "Pacote do servidor", "server");
-
-        // Grupos: ainda não exigem "implemented" (os executores dos ids novos vêm nas próximas fases).
         var groups = new List<StepGroup>();
         foreach (var g in raw.Groups ?? [])
         {
             var where = $"O grupo {g.Id}";
+            // Passo só documentado não pode estar num grupo: a automação não saberia executá-lo.
             if (string.IsNullOrWhiteSpace(g.Id)) throw new InvalidDataException("Há um grupo sem id.");
             var side = OneOf(g.Side, ["client", "server"], where, "side");
             var mode = OneOf(g.Mode, Modes, where, "mode");
@@ -220,6 +179,7 @@ public sealed class KnowledgeTable
             {
                 if (!steps.TryGetValue(id, out var step)) throw new InvalidDataException($"{where}: o passo {id} não existe.");
                 if (id is SpoolerRestart or "printing.server.restart") throw new InvalidDataException($"{where}: o reinício vem do 'effect', não entra na lista.");
+                if (!step.Implemented) throw new InvalidDataException($"{where}: o passo {id} ainda não é executado pela automação.");
                 if (step.Side != side && step.Side != "both") throw new InvalidDataException($"{where}: o passo {id} não vale para este lado.");
                 if (step.Mode != mode && step.Mode != "both") throw new InvalidDataException($"{where}: o passo {id} não vale neste modo.");
             }
@@ -262,7 +222,7 @@ public sealed class KnowledgeTable
             });
         }
 
-        return new KnowledgeTable(raw.Version, steps, rules, client, server, errors, groups);
+        return new KnowledgeTable(raw.Version, steps, errors, groups);
     }
 
     private static string OneOf(string? value, string[] allowed, string where, string field) =>

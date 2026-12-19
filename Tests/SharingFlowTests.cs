@@ -16,196 +16,182 @@ internal sealed class CollectedEvents : IProgress<GuidedEvent>
 public class GuidedConnectFlowTests
 {
     private const string Password = "Senha#Secreta9";
+    private const string Unknown = "unknown";
 
-    private sealed record Parts(GuidedConnectFlow Flow, InMemorySharingSystem System, InMemoryUndoJournal Journal, FakeUserInteraction User, CollectedEvents Log);
+    private sealed record Parts(
+        GuidedConnectFlow Flow, InMemorySharingSystem System, InMemoryUndoJournal Journal, DemoNetworkProbe Probe,
+        FakeUserInteraction User, CollectedEvents Log);
 
-    private static Parts Build(string scenario, FakeUserInteraction user)
+    private static Parts Build(string scenario, FakeUserInteraction user, ISharedPrinterNetwork? network = null, TimeSpan? timeout = null)
     {
         var system = new InMemorySharingSystem();
         var journal = new InMemoryUndoJournal();
         var table = KnowledgeTable.Default;
+        var probe = new DemoNetworkProbe();
         var demo = DemoPrintingProvider.Create("tudo-ok")!;
         var flow = new GuidedConnectFlow(
-            new DemoSharingNetwork(system, scenario), new FixedNetworkInfo(), table, new RulesTablePolicy(table),
+            network ?? new DemoSharingNetwork(system, scenario), new FixedNetworkInfo(), table, context => new RulesTablePolicy(table, context),
             (server, credentials) => new SharingStepRunner(system, journal, table, null, server, credentials),
             new ActionCatalog([new PrintTestPageAction(demo, demo)]), new RemediationPipeline(new InMemoryAuditLog()),
-            _ => "HP LaserJet (demo)", user);
-        return new Parts(flow, system, journal, user, new CollectedEvents());
+            _ => "HP LaserJet (demo)", probe, system, user, connectTimeout: timeout);
+        return new Parts(flow, system, journal, probe, user, new CollectedEvents());
     }
 
     private static IEnumerable<ConnectAttempt> Attempts(DiagnosticReport report) =>
         report.Timeline.Select(SharingTimeline.TryParse).OfType<ConnectAttempt>();
 
+    private static string Code(ServerMode mode) => new ConnectionCode(
+        "SERVIDOR", ["192.168.0.234"], "ELGIN-I7", mode, 26100, "Professional", [], DateTimeOffset.UnixEpoch).Encode();
+
+    private static FakeUserInteraction Typed(string address, params string[] choices) =>
+        new FakeUserInteraction().WillType(address).WillChoose(choices.Length == 0 ? [Unknown] : choices);
+
     [Fact]
-    public async Task Conecta_de_primeira_nao_aplica_nada_e_fecha_pela_pagina_de_teste()
+    public async Task Antes_de_tentar_liga_a_rede_do_cliente_e_conecta()
     {
-        var p = Build("conecta", new FakeUserInteraction().WillType("SERVIDOR").WillConfirm(true).WillAnswerResolved(ResolutionAnswer.Worked));
+        var p = Build("conecta", Typed("SERVIDOR").WillConfirm(true, true).WillAnswerResolved(ResolutionAnswer.Worked));
 
         var report = await p.Flow.RunAsync(p.Log);
 
-        Assert.Equal("printing.share-connect", report.DiagnosticId);
         Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
-        Assert.Equal(ClosingBasis.UserAnswer, FlowAssert.Closed(report).Basis);
-        var attempt = Assert.Single(Attempts(report));
-        Assert.True(attempt.Connected);
-        Assert.Empty(p.Journal.Entries);
-        Assert.DoesNotContain(p.Log.Events, e => e is StepExplained);
+        Assert.Equal(SharingStepRunner.AllProfiles, p.System.GetFirewallGroupProfiles(SharingStepRunner.FileAndPrinterSharingGroup));
+        Assert.True(Assert.Single(Attempts(report)).Connected);
+        Assert.False(p.System.IsGuestEnabled());   // só a ativação da rede: o resto é do servidor
     }
 
     [Fact]
-    public async Task Conectou_mas_a_pagina_de_teste_foi_recusada_ainda_pede_um_teste_manual()
+    public async Task Rede_ja_ligada_nao_pergunta_e_recusar_nao_encerra()
     {
-        var user = new FakeUserInteraction().WillType("SERVIDOR").WillConfirm(false).WillAnswerResolved(ResolutionAnswer.Worked);
-        var p = Build("conecta", user);
+        var refused = Build("conecta", Typed("SERVIDOR").WillConfirm(false, true).WillAnswerResolved(ResolutionAnswer.Worked));
+
+        var report = await refused.Flow.RunAsync(refused.Log);
+
+        Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
+        Assert.Empty(refused.Journal.Entries);
+    }
+
+    [Fact]
+    public async Task Com_o_codigo_nao_pergunta_o_modo_e_o_relatorio_leva_o_contexto()
+    {
+        var p = Build("conecta", new FakeUserInteraction().WillType(Code(ServerMode.NoPassword)).WillConfirm(true, true)
+            .WillAnswerResolved(ResolutionAnswer.Worked));
 
         var report = await p.Flow.RunAsync(p.Log);
 
-        Assert.Contains("Faça um teste de impressão por conta própria", user.Questions.Last());
-        Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
-        Assert.Equal(ClosingBasis.UserAnswer, FlowAssert.Closed(report).Basis);
+        var data = report.Timeline.Single(e => e.Data?.GetValueOrDefault("type") == SharingTimeline.AttemptType).Data!;
+        Assert.Equal(("no-password", "26100", "true"), (data["mode"], data["serverBuild"], data["port445"]));
+        Assert.DoesNotContain("192.168.0.234", ReportSerializer.Serialize(report));
     }
 
     [Fact]
-    public async Task Conectou_e_a_pessoa_diz_que_o_teste_nao_saiu_nao_fecha_como_resolvido()
+    public async Task Nome_que_nao_resolve_usa_o_ip_do_codigo_em_silencio()
     {
-        var p = Build("conecta", new FakeUserInteraction().WillType("SERVIDOR").WillConfirm(true).WillAnswerResolved(ResolutionAnswer.StillNotWorking));
+        var p = Build("conecta", new FakeUserInteraction().WillType(Code(ServerMode.NoPassword)).WillConfirm(true, true)
+            .WillAnswerResolved(ResolutionAnswer.Worked));
+        p.Probe.NameWorks = false;
+
+        var report = await p.Flow.RunAsync(p.Log);
+
+        var note = report.Timeline.Single(e => e.Data?.GetValueOrDefault("type") == "connect-probe").Data!;
+        Assert.Equal("true", note["usedIp"]);
+        Assert.DoesNotContain("192.168.0.234", ReportSerializer.Serialize(report));
+    }
+
+    [Fact]
+    public async Task Porta_fechada_e_cancelar_nao_altera_nada()
+    {
+        var p = Build("conecta", new FakeUserInteraction().WillType("SERVIDOR").WillChoose(Unknown, "cancel"));
+        p.Probe.PortWorks = false;
 
         var report = await p.Flow.RunAsync(p.Log);
 
         Assert.Equal(FlowResult.NotResolved, FlowAssert.Closed(report).Result);
+        Assert.Empty(p.Journal.Entries);
+        Assert.Empty(Attempts(report));
     }
 
     [Fact]
-    public async Task Um_erro_conhecido_aplica_o_comando_do_erro_mostra_o_ver_mais_e_conecta()
+    public async Task Bloqueio_de_convidado_explica_aplica_o_grupo_e_conecta()
     {
-        var p = Build("rodada2", new FakeUserInteraction().WillType("SERVIDOR").WillConfirm(true, true).WillAnswerResolved(ResolutionAnswer.Worked));
+        var user = Typed("SERVIDOR").WillConfirm(true, true, true).WillAnswerResolved(ResolutionAnswer.Worked);
+        var p = Build("rodada2", user);
 
         var report = await p.Flow.RunAsync(p.Log);
 
         Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
+        Assert.Contains("vai barrar o compartilhamento", user.Confirmed[1].Text);
         var attempts = Attempts(report).ToList();
         Assert.Equal([SharingTimeline.Initial, SharingTimeline.Targeted], attempts.Select(a => a.Phase));
-        Assert.Equal(0x11B, attempts[0].ErrorCode);
-        Assert.Equal(["printing.share.rpc-privacy-off", "printing.spooler.restart"], attempts[1].Applied);
-        Assert.Equal(KnowledgeTable.Default.Version, attempts[1].TableVersion);
-
-        // O "Ver mais" de cada comando que acabou de ser dado.
-        var explained = p.Log.Events.OfType<StepExplained>().ToList();
-        Assert.Equal(2, explained.Count);
-        Assert.All(explained, e => Assert.False(string.IsNullOrWhiteSpace(e.Note.Why)));
-
-        // O resultado de cada passo vem da conexão que veio depois dele.
-        Assert.All(report.Actions.Where(a => a.ActionId.StartsWith("printing.share.") || a.ActionId == "printing.spooler.restart"),
-            a => Assert.Equal(ActionStatus.Resolved, a.Status));
+        Assert.Equal(["K4"], attempts[1].Groups);
     }
 
     [Fact]
-    public async Task Tres_erros_levam_ao_pacote_que_para_no_primeiro_passo_que_conecta()
+    public async Task Erro_desconhecido_vai_ao_pacote_e_a_senha_digitada_nao_vai_ao_relatorio()
     {
-        // Confirmações: rodada 1, rodada 2, pacote, página de teste.
-        var p = Build("pacote", new FakeUserInteraction().WillType("SERVIDOR").WillConfirm(true, true, true, true).WillAnswerResolved(ResolutionAnswer.Worked));
-
-        var report = await p.Flow.RunAsync(p.Log);
-
-        var attempts = Attempts(report).ToList();
-        Assert.Equal([SharingTimeline.Initial, SharingTimeline.Targeted, SharingTimeline.Targeted, SharingTimeline.Package], attempts.Select(a => a.Phase));
-        Assert.Equal([0x11B, 0xBCB, 0x5], attempts.Take(3).Select(a => a.ErrorCode!.Value));
-        Assert.Equal(["printing.share.insecure-guest-on"], attempts[3].Applied);
-        Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
-    }
-
-    [Fact]
-    public async Task Nunca_conecta_vira_nao_resolvido_com_o_ultimo_erro_e_o_aviso_de_restaurar()
-    {
-        var user = new FakeUserInteraction().WillType("SERVIDOR", "automaxion-print", Password).WillConfirm(true);
-        var p = Build("falha", user);
-
-        var report = await p.Flow.RunAsync(p.Log);
-
-        Assert.Equal(FlowResult.NotResolved, FlowAssert.Closed(report).Result);
-        Assert.Contains("0x00000035", FlowAssert.Closed(report).Message);
-        Assert.Contains("Restaurar proteções", FlowAssert.Closed(report).Message);
-        Assert.Equal(1 + KnowledgeTable.Default.ClientPackage.Count, Attempts(report).Count());
-        Assert.Equal(2, user.TextPrompts.Count(t => !t.Secret));   // o endereço e o usuário da conta
-        Assert.Contains(user.TextPrompts, t => t.Secret);                  // a senha foi pedida como segredo
-    }
-
-    [Fact]
-    public async Task A_senha_digitada_e_o_ip_nunca_vao_para_o_relatorio()
-    {
-        var p = Build("falha", new FakeUserInteraction().WillType("192.168.0.234", "automaxion-print", Password).WillConfirm(true));
+        var user = new FakeUserInteraction().WillType("192.168.0.234", Password).WillChoose(Unknown)
+            .WillConfirm(true, true, true).WillAnswerResolved(ResolutionAnswer.Worked);
+        var p = Build("pacote", user);
 
         var report = await p.Flow.RunAsync(p.Log);
         var json = ReportSerializer.Serialize(report);
 
+        Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
+        Assert.Equal(@"192.168.0.234\automaxion-print", p.System.Credentials["192.168.0.234"].User);
         Assert.DoesNotContain(Password, json);
         Assert.DoesNotContain("192.168.0.234", json);
-        Assert.Contains("\"target\": \"ip\"", json);    // só o tipo do alvo, não o endereço
-        Assert.Equal(Password, p.System.Credentials["192.168.0.234"].Password);   // mas o Windows recebeu a credencial
+        Assert.Single(user.TextPrompts, t => t.Secret);
     }
 
     [Fact]
-    public async Task O_nome_do_servidor_entra_no_relatorio_quando_foi_digitado_um_nome()
+    public async Task Problema_no_servidor_orienta_e_so_aplica_a_rede_do_cliente()
     {
-        var p = Build("conecta", new FakeUserInteraction().WillType("SERVIDOR").WillConfirm(true).WillAnswerResolved(ResolutionAnswer.Worked));
-
-        var report = await p.Flow.RunAsync(p.Log);
-
-        var context = report.Timeline.Single(e => e.Data is { } d && d.GetValueOrDefault("type") == "connect-context");
-        Assert.Equal("SERVIDOR", context.Data!["server"]);
-        Assert.Equal("name", context.Data["target"]);
-        Assert.Contains("Windows", context.Data["windows"]);
-    }
-
-    [Fact]
-    public async Task Recusar_os_ajustes_nao_muda_nada()
-    {
-        var p = Build("rodada2", new FakeUserInteraction().WillType("SERVIDOR").WillConfirm(false));
+        var p = Build("falha", new FakeUserInteraction().WillType("SERVIDOR").WillChoose(Unknown, "retry", "stop").WillConfirm(true));
 
         var report = await p.Flow.RunAsync(p.Log);
 
         Assert.Equal(FlowResult.NotResolved, FlowAssert.Closed(report).Result);
-        Assert.Empty(p.Journal.Entries);
-        Assert.Empty(report.Actions);
+        Assert.Contains("computador da impressora", FlowAssert.Closed(report).Message);
+        Assert.Equal(2, Attempts(report).Count());
+        Assert.All(p.Journal.Entries, e => Assert.Contains(e.Kind, new[] { "firewall", "service" }));
+    }
+
+    private sealed class Hanging : ISharedPrinterNetwork
+    {
+        public Task<ShareListResult> ListPrintersAsync(string server, CancellationToken cancellationToken) =>
+            Task.FromResult(new ShareListResult(["X"]));
+        public Task<ConnectionResult> ConnectAsync(string uncPath, CancellationToken cancellationToken) =>
+            new TaskCompletionSource<ConnectionResult>().Task;
     }
 
     [Fact]
-    public async Task Cancelar_na_pergunta_do_endereco_encerra_sem_alterar_nada()
+    public async Task Conexao_que_nao_volta_vira_tempo_esgotado()
     {
-        var p = Build("rodada2", new FakeUserInteraction().WillType((string?)null));
+        var p = Build("conecta", Typed("SERVIDOR").WillConfirm(false, false), new Hanging(), TimeSpan.FromMilliseconds(20));
 
         var report = await p.Flow.RunAsync(p.Log);
 
-        Assert.Equal(FlowResult.Cancelled, FlowAssert.Closed(report).Result);
-        Assert.Empty(p.Journal.Entries);
+        Assert.Equal(0x5B4, Attempts(report).First().ErrorCode);
     }
 
     [Fact]
-    public async Task Endereco_invalido_tres_vezes_encerra_sem_tentar_conectar()
+    public async Task Cancelar_no_endereco_e_endereco_invalido_nao_tentam_conectar()
     {
-        var p = Build("rodada2", new FakeUserInteraction().WillType("a b", "x;y", "|||"));
+        var cancelled = Build("conecta", new FakeUserInteraction().WillType((string?)null));
+        var invalid = Build("conecta", new FakeUserInteraction().WillType("a b", "AMX1:lixo", "|||"));
 
-        var report = await p.Flow.RunAsync(p.Log);
+        var first = await cancelled.Flow.RunAsync(cancelled.Log);
+        var second = await invalid.Flow.RunAsync(invalid.Log);
 
-        Assert.Equal(FlowResult.NotResolved, FlowAssert.Closed(report).Result);
-        Assert.Empty(Attempts(report));
-        Assert.Equal(3, p.Log.Spoken.Count(m => m.Contains("não parece válido")));
-    }
-
-    [Fact]
-    public async Task Linha_do_tempo_nao_registra_o_que_a_pessoa_digitou()
-    {
-        var p = Build("conecta", new FakeUserInteraction().WillType("SERVIDOR").WillConfirm(true).WillAnswerResolved(ResolutionAnswer.Worked));
-
-        var report = await p.Flow.RunAsync(p.Log);
-
-        Assert.DoesNotContain(report.Timeline, e => e.Kind == TimelineKind.Answer && e.Text == "SERVIDOR");
+        Assert.Equal(FlowResult.Cancelled, FlowAssert.Closed(first).Result);
+        Assert.Equal(FlowResult.NotResolved, FlowAssert.Closed(second).Result);
+        Assert.Empty(Attempts(second));
+        Assert.Contains(invalid.Log.Spoken, m => m.Contains("código está incompleto"));
     }
 
     [Fact]
     public async Task Abandono_devolve_o_que_ja_aconteceu()
     {
-        var p = Build("rodada2", new FakeUserInteraction().WillType("SERVIDOR").WillConfirm(false));
+        var p = Build("rodada2", Typed("SERVIDOR").WillConfirm(false, false));
         await p.Flow.RunAsync(p.Log);
 
         var abandoned = p.Flow.AbandonedReport("Sem resposta.");

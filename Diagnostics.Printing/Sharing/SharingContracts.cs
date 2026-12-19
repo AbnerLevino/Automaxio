@@ -25,18 +25,27 @@ public interface ISharingStepRunner
     Task<StepResult> ApplyAsync(string stepId, CancellationToken cancellationToken);
 }
 
+/// <summary>Os passos de um grupo que ainda faltam.</summary>
+public sealed record GroupPlan(string Id, IReadOnlyList<string> Steps);
+
 /// <summary>O que o ciclo vai fazer a seguir.</summary>
 public abstract record NextStep
 {
-    /// <summary>Os passos que a tabela manda para o último erro.</summary>
-    public sealed record Targeted(IReadOnlyList<string> Steps, int Error) : NextStep;
-    /// <summary>O pacote completo: tenta depois de cada passo.</summary>
-    public sealed record Package(IReadOnlyList<string> Steps) : NextStep;
+    /// <summary>Os grupos do último erro.</summary>
+    public sealed record Targeted(IReadOnlyList<GroupPlan> Groups, int Error) : NextStep;
+    /// <summary>Todos os grupos que faltam, tentando depois de cada um.</summary>
+    public sealed record Package(IReadOnlyList<GroupPlan> Groups) : NextStep;
+    /// <summary>Se resolve no computador da impressora: nada muda no cliente.</summary>
+    public sealed record ServerSide(int? Error, string Guidance) : NextStep;
+    /// <summary>Tentar de novo sem mudar nada.</summary>
+    public sealed record Retry : NextStep;
     public sealed record GiveUp(string Reason) : NextStep;
 }
 
 /// <summary>O que a política precisa saber para decidir.</summary>
-public sealed record PolicyState(int? LastError, int TargetedRounds, bool PackageUsed, IReadOnlySet<string> Applied);
+/// <param name="Tried">Os passos já tentados (aplicados ou não): não se repetem.</param>
+/// <param name="SeenBefore">Quantas tentativas anteriores já deram o último erro.</param>
+public sealed record PolicyState(int? LastError, int TargetedRounds, bool PackageUsed, IReadOnlySet<string> Tried, int SeenBefore = 0);
 
 /// <summary>
 /// O ponto de troca do "cérebro": quem decide o próximo passo. Hoje é <see cref="RulesTablePolicy"/> (lê a tabela); no
@@ -47,13 +56,16 @@ public interface INextStepPolicy
     NextStep Decide(PolicyState state);
 }
 
-/// <summary>Pede a aprovação da pessoa antes de aplicar passos. Pacote: UMA aprovação para a lista inteira.</summary>
+/// <summary>As perguntas do ciclo à pessoa.</summary>
 public interface IStepApproval
 {
+    /// <summary>Pacote: UMA aprovação para a lista inteira.</summary>
     Task<bool> ApproveAsync(NextStep step, CancellationToken cancellationToken);
+    /// <summary>Orienta o que fazer no servidor. true = já foi feito, tentar de novo.</summary>
+    Task<bool> RetryAfterServerFixAsync(NextStep.ServerSide step, CancellationToken cancellationToken);
 }
 
-public enum ConnectionStatus { Connected, Failed, Declined }
+public enum ConnectionStatus { Connected, Failed, Declined, ServerSide }
 
 public sealed record ConnectionOutcome(
     ConnectionStatus Status, IReadOnlyList<ConnectAttempt> Attempts, IReadOnlyList<string> Applied, string? Reason);

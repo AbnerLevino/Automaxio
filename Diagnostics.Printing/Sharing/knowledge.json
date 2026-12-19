@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "notes": "SEMENTE, não verdade: nasceu dos comandos que o autor usou à mão em 2026-12 (Windows 11 e 10) e cada chave do registro, grupo do firewall e código de erro precisa ser confirmado no ensaio em duas máquinas antes de valer. implemented = a automação executa o passo; false = só documentado (o técnico faz à mão). Risco: Low = não reduz proteção; Medium = reduz um pouco ou cria algo no computador; High = reduz uma proteção importante (inclui abrir o computador em redes públicas). Versão 3 (2026-12-18, anexos A e B em docs/superpowers/specs): campos mode, effect, safeDirection, requires e confidence nos passos; side, sensor, confidence e clientGroups nos erros; grupos G1–G4 (servidor) e K1–K4 (cliente). Confiança: doc = documentação da Microsoft; field = relato consistente de técnicos; seed = só a nossa experiência. Os grupos ainda não são usados pela automação: rules, clientPackage e serverPackage continuam valendo até a próxima fase.",
+  "notes": "SEMENTE, não verdade: nasceu dos comandos que o autor usou à mão em 2026-12 (Windows 11 e 10) e cada chave do registro, grupo do firewall e código de erro precisa ser confirmado no ensaio em duas máquinas antes de valer. implemented = a automação executa o passo; false = só documentado (o técnico faz à mão). Risco: Low = não reduz proteção; Medium = reduz um pouco ou cria algo no computador; High = reduz uma proteção importante (inclui abrir o computador em redes públicas). Versão 3 (2026-12-18, anexos A e B em docs/superpowers/specs): campos mode, effect, safeDirection, requires e confidence nos passos; side, sensor, confidence e clientGroups nos erros; grupos G1–G4 (servidor) e K1–K4 (cliente). Confiança: doc = documentação da Microsoft; field = relato consistente de técnicos; seed = só a nossa experiência. A automação decide pelos grupos; rules, clientPackage e serverPackage da versão 2 saíram.",
   "steps": {
     "printing.share.enable": {
       "name": "Compartilhar a impressora",
@@ -346,59 +346,6 @@
       "implemented": true
     }
   },
-  "rules": [
-    {
-      "error": "0x0000011B",
-      "steps": [
-        "printing.share.rpc-privacy-off",
-        "printing.spooler.restart"
-      ]
-    },
-    {
-      "error": "0x00000709",
-      "steps": [
-        "printing.share.rpc-privacy-off",
-        "printing.share.rpc-named-pipe",
-        "printing.spooler.restart"
-      ]
-    },
-    {
-      "error": "0x00000BCB",
-      "steps": [
-        "printing.share.point-and-print-off",
-        "printing.spooler.restart"
-      ]
-    },
-    {
-      "error": "0x0000052E",
-      "steps": [
-        "printing.share.credential-save"
-      ]
-    },
-    {
-      "error": "0x00000005",
-      "steps": [
-        "printing.share.credential-save",
-        "printing.share.insecure-guest-on"
-      ]
-    }
-  ],
-  "clientPackage": [
-    "printing.share.insecure-guest-on",
-    "printing.share.smb-signing-off",
-    "printing.share.credential-save",
-    "printing.share.rpc-privacy-off",
-    "printing.share.rpc-named-pipe",
-    "printing.share.point-and-print-off",
-    "printing.spooler.restart"
-  ],
-  "serverPackage": [
-    "printing.share.guest-account-on",
-    "printing.share.network-discovery-all",
-    "printing.share.file-printer-sharing-all",
-    "printing.share.password-protection-off",
-    "printing.spooler.restart"
-  ],
   "errors": [
     {
       "code": "0x00000035",

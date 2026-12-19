@@ -12,7 +12,15 @@ namespace AutomationPlatform.Contracts;
 /// <param name="Applied">Os passos aplicados imediatamente antes desta tentativa, na ordem.</param>
 /// <param name="TableVersion">A versão da tabela de conhecimento que decidiu os passos: permite comparar versões depois.</param>
 public sealed record ConnectAttempt(
-    int Number, string Phase, int? ErrorCode, IReadOnlyList<string> Applied, bool Connected, int TableVersion);
+    int Number, string Phase, int? ErrorCode, IReadOnlyList<string> Applied, bool Connected, int TableVersion)
+{
+    /// <summary>Os grupos aplicados antes desta tentativa.</summary>
+    public IReadOnlyList<string> Groups { get; init; } = [];
+    /// <summary>Houve reinício de serviço antes desta tentativa.</summary>
+    public bool Restarted { get; init; }
+    /// <summary>Em que contexto a tentativa aconteceu (modo, edições, builds, sondagem). Nunca IP nem senha.</summary>
+    public IReadOnlyDictionary<string, string>? Context { get; init; }
+}
 
 /// <summary>
 /// Como as tentativas de conexão vão na linha do tempo do relatório. Usa <see cref="TimelineKind.TechnicalNote"/> com
@@ -26,6 +34,8 @@ public static class SharingTimeline
     public const string Initial = "initial";
     public const string Targeted = "targeted";
     public const string Package = "package";
+    /// <summary>Tentar de novo sem mudar nada no cliente (depois de arrumar o servidor).</summary>
+    public const string Retry = "retry";
 
     private const char Separator = '|';   // o mesmo separador de listas do GuidedTimeline
 
@@ -55,6 +65,9 @@ public static class SharingTimeline
         };
         if (attempt.ErrorCode is { } code) data["error"] = FormatError(code);
         if (attempt.Applied.Count > 0) data["applied"] = string.Join(Separator, attempt.Applied);
+        if (attempt.Groups.Count > 0) data["groups"] = string.Join(Separator, attempt.Groups);
+        if (attempt.Restarted) data["restart"] = "true";
+        foreach (var (key, value) in attempt.Context ?? new Dictionary<string, string>()) data.TryAdd(key, value);
 
         var what = attempt.Connected ? "conectou" : attempt.ErrorCode is { } e ? $"erro {FormatError(e)}" : "falhou sem código";
         var after = attempt.Applied.Count > 0 ? $", depois de aplicar {attempt.Applied.Count} passo(s)" : "";
@@ -74,7 +87,9 @@ public static class SharingTimeline
         var applied = data.TryGetValue("applied", out var list)
             ? list.Split(Separator, StringSplitOptions.RemoveEmptyEntries)
             : [];
-        return new ConnectAttempt(n, phase, error, applied, result == "connected", version);
+        var groups = data.TryGetValue("groups", out var ids) ? ids.Split(Separator, StringSplitOptions.RemoveEmptyEntries) : [];
+        return new ConnectAttempt(n, phase, error, applied, result == "connected", version)
+            { Groups = groups, Restarted = data.GetValueOrDefault("restart") == "true" };
     }
 
     private static string PhaseText(string phase) => phase switch
@@ -82,6 +97,7 @@ public static class SharingTimeline
         Initial => "primeira",
         Targeted => "comando do erro",
         Package => "pacote completo",
+        Retry => "de novo",
         _ => phase
     };
 }

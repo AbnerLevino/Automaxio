@@ -52,7 +52,7 @@ public static class SharingAnalyzer
             if (attempts[0].Connected) firstTry++;
             var usedPackage = attempts.Any(a => a.Phase == SharingTimeline.Package);
             if (usedPackage) package++;
-            else if (worked && attempts.Count > 1) targeted++;
+            else if (worked && attempts.Any(a => a.Phase == SharingTimeline.Targeted)) targeted++;
 
             for (var i = 0; i + 1 < attempts.Count; i++)
             {

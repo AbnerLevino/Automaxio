@@ -69,23 +69,9 @@ public static class CatalogDoc
 
         Line("## Como a automação decide");
         Line();
-        Line("Rodadas dirigidas (no máximo " + RulesTablePolicy.MaxTargetedRounds + "): quando a conexão falha com um destes erros, os passos abaixo são aplicados, na ordem, e a conexão é tentada de novo.");
-        Line();
-        foreach (var rule in table.Rules)
-            Line($"- `{SharingTimeline.FormatError(rule.Error)}` → {string.Join(", ", rule.Steps.Select(id => $"`{id}`"))}");
-        Line();
-        Line("Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente**, um passo por vez, tentando conectar depois de cada um e parando ao conectar:");
-        Line();
-        foreach (var id in table.ClientPackage) Line($"1. `{id}`");
-        Line();
-        Line("**Pacote do servidor** (aplicado uma vez, com uma confirmação listando tudo, na janela do computador que tem a impressora):");
-        Line();
-        foreach (var id in table.ServerPackage) Line($"1. `{id}`");
-        Line();
-
-        Line("## Grupos (versão 3 do catálogo)");
-        Line();
-        Line("**Ainda não usados pela automação**: valem as regras e os pacotes acima até a próxima fase. Cada grupo terá no máximo um reinício no fim.");
+        Line("O erro é classificado por lado (servidor ou cliente), considerando o modo do servidor e a sondagem. Problema do servidor **nunca** muda o cliente.");
+        Line("No cliente, são até " + RulesTablePolicy.MaxTargetedRounds + " rodadas com os grupos do erro e depois o pacote com os grupos que faltam, do menor para o maior risco.");
+        Line("Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mudou.");
         Line();
         Line("| Grupo | Lado | Modo | Passos |");
         Line("|---|---|---|---|");

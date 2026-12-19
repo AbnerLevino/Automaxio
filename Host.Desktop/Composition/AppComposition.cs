@@ -85,10 +85,10 @@ public static class AppComposition
 
     /// <summary>O fluxo do computador que VAI IMPRIMIR: conecta à impressora de outro computador, tratando os erros no caminho.</summary>
     public static GuidedConnectFlow CreateConnectFlow(IUserInteraction user) =>
-        new(Sharing.Network, Sharing.Info, Sharing.Table, Sharing.Policy,
+        new(Sharing.Network, Sharing.Info, Sharing.Table, context => new RulesTablePolicy(Sharing.Table, context),
             (server, credentials) => new SharingStepRunner(Sharing.System, Sharing.Journal, Sharing.Table, null, server, credentials),
             new ActionCatalog([new PrintTestPageAction(Sharing.Printing, Sharing.Control)]), new RemediationPipeline(new InMemoryAuditLog()),
-            Sharing.QueueNameFor, user, isAdministrator: Sharing.IsAdministrator);
+            Sharing.QueueNameFor, Sharing.Probe, Sharing.System, user, isAdministrator: Sharing.IsAdministrator);
 
     /// <summary>"Restaurar proteções": desfaz o que o diário guardou.</summary>
     public static GuidedRestoreFlow CreateRestoreFlow(IUserInteraction user) =>

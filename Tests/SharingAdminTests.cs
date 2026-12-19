@@ -171,45 +171,40 @@ public class SharingAdministratorWarningTests
         Assert.Contains("nenhuma mudança", FlowAssert.Closed(await empty.RunAsync(new CollectedEvents())).Message);
     }
 
+    private static GuidedConnectFlow Client(string scenario, InMemorySharingSystem system, InMemoryUndoJournal journal, FakeUserInteraction user)
+    {
+        var table = KnowledgeTable.Default;
+        var demo = DemoPrintingProvider.Create("tudo-ok")!;
+        return new GuidedConnectFlow(
+            new DemoSharingNetwork(system, scenario), new FixedNetworkInfo(), table, context => new RulesTablePolicy(table, context),
+            (server, credentials) => new SharingStepRunner(system, journal, table, null, server, credentials),
+            new ActionCatalog([new PrintTestPageAction(demo, demo)]), new RemediationPipeline(new InMemoryAuditLog()),
+            _ => Printer, new DemoNetworkProbe(), system, user, isAdministrator: () => false);
+    }
+
     [Fact]
     public async Task Cliente_sem_administrador_tenta_conectar_e_so_avisa_na_hora_de_aplicar_ajustes()
     {
-        var system = new InMemorySharingSystem();
         var journal = new InMemoryUndoJournal();
-        var table = KnowledgeTable.Default;
-        var demo = DemoPrintingProvider.Create("tudo-ok")!;
-        var user = new FakeUserInteraction().WillType("SERVIDOR");   // nenhuma confirmação: o aviso vem antes
-        var flow = new GuidedConnectFlow(
-            new DemoSharingNetwork(system, "rodada2"), new FixedNetworkInfo(), table, new RulesTablePolicy(table),
-            (server, credentials) => new SharingStepRunner(system, journal, table, null, server, credentials),
-            new ActionCatalog([new PrintTestPageAction(demo, demo)]), new RemediationPipeline(new InMemoryAuditLog()),
-            _ => Printer, user, isAdministrator: () => false);
+        var user = new FakeUserInteraction().WillType("SERVIDOR").WillChoose("unknown");   // nenhuma confirmação: o aviso vem antes
 
-        var report = await flow.RunAsync(new CollectedEvents());
+        var report = await Client("rodada2", new InMemorySharingSystem(), journal, user).RunAsync(new CollectedEvents());
 
         Assert.Equal(FlowResult.NotResolved, FlowAssert.Closed(report).Result);
         Assert.Contains("não está rodando como administrador", FlowAssert.Closed(report).Message);
-        Assert.Empty(user.Confirmed);       // não pediu confirmação para algo que não ia conseguir fazer
+        Assert.Empty(user.Confirmed);
         Assert.Empty(journal.Entries);
-        Assert.Contains(report.Timeline, e => SharingTimeline.TryParse(e) is { Number: 1, Connected: false });   // a 1ª tentativa (só leitura) aconteceu e foi registrada
+        Assert.Contains(report.Timeline, e => SharingTimeline.TryParse(e) is { Number: 1, Connected: false });
     }
 
     [Fact]
     public async Task Cliente_sem_administrador_que_conecta_de_primeira_nao_precisa_de_nada()
     {
-        var system = new InMemorySharingSystem();
-        var table = KnowledgeTable.Default;
-        var demo = DemoPrintingProvider.Create("tudo-ok")!;
-        var user = new FakeUserInteraction().WillType("SERVIDOR").WillConfirm(true).WillAnswerResolved(ResolutionAnswer.Worked);
-        var flow = new GuidedConnectFlow(
-            new DemoSharingNetwork(system, "conecta"), new FixedNetworkInfo(), table, new RulesTablePolicy(table),
-            (server, credentials) => new SharingStepRunner(system, new InMemoryUndoJournal(), table, null, server, credentials),
-            new ActionCatalog([new PrintTestPageAction(demo, demo)]), new RemediationPipeline(new InMemoryAuditLog()),
-            _ => Printer, user, isAdministrator: () => false);
+        var user = new FakeUserInteraction().WillType("SERVIDOR").WillChoose("unknown").WillConfirm(true).WillAnswerResolved(ResolutionAnswer.Worked);
 
-        var report = await flow.RunAsync(new CollectedEvents());
+        var report = await Client("conecta", new InMemorySharingSystem(), new InMemoryUndoJournal(), user).RunAsync(new CollectedEvents());
 
-        Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);   // sem ajustes, administrador não faz falta
+        Assert.Equal(FlowResult.Resolved, FlowAssert.Closed(report).Result);
     }
 
     [Fact]
