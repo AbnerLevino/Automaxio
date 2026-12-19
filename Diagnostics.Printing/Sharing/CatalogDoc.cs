@@ -87,6 +87,7 @@ public static class CatalogDoc
             Line();
             Line($"**{step.Name}**");
             Line();
+            if (step.Short is not null) Line($"- **Em uma linha:** {step.Short}");
             Line($"- **Lado:** {SideText(step.Side)}");
             Line($"- **Risco:** {RiskText(step.Risk)}");
             Line($"- **A automação executa:** {(step.Implemented ? "sim" : "não, só documentado (o técnico faz à mão)")}");
@@ -109,6 +110,7 @@ public static class CatalogDoc
             Line();
             Line($"### `{SharingTimeline.FormatError(error.Code)}` {error.Name}");
             Line();
+            if (error.Short is not null) Line($"- **Em uma linha:** {error.Short}");
             Line($"- **Significado:** {error.Meaning}");
             Line($"- **Lado:** {(error.SideByMode.Count == 0 ? SideText(error.Side) : string.Join("; ", error.SideByMode.Select(p => $"modo {ModeText(p.Key)}: {SideText(p.Value)}")))}");
             if (error.ClientGroups.Count > 0) Line($"- **Grupos do cliente:** {string.Join(", ", error.ClientGroups)}");

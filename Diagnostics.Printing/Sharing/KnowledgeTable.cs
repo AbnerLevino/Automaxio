@@ -34,6 +34,9 @@ public sealed record SharingStep(
 
     /// <summary>O que, dentro do passo, tem confiança menor que a principal.</summary>
     public string? ConfidenceNote { get; init; }
+
+    /// <summary>O passo em uma linha, para o registro da janela ("Aplicando X: ..."). O texto longo fica no "Ver mais".</summary>
+    public string? Short { get; init; }
 }
 
 /// <summary>Um erro conhecido do compartilhamento, com o que costuma causá-lo e as correções (inclusive as que só o técnico faz).</summary>
@@ -53,6 +56,9 @@ public sealed record KnownError(
     public IReadOnlyList<string> ClientGroups { get; init; } = [];
 
     public string? ConfidenceNote { get; init; }
+
+    /// <summary>O erro em uma linha, para o registro da janela ("Erro 0x...: ...").</summary>
+    public string? Short { get; init; }
 }
 
 /// <summary>Passos aplicados juntos, com no máximo um reinício no fim (G1…G4 no servidor, K1…K4 no cliente).</summary>
@@ -76,6 +82,8 @@ public sealed class KnowledgeTable
     private static readonly string[] Sensors = ["windows-error", "probe", "connection-code", "client-edition"];
     private static readonly string[] Conditions = ["server-requires-inbound-signing", "client-requires-signing"];
     private const string SpoolerRestart = "printing.spooler.restart";
+    /// <summary>A frase curta cabe numa linha do registro da janela.</summary>
+    public const int MaxShortLength = 100;
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -118,10 +126,12 @@ public sealed class KnowledgeTable
 
     private sealed record RawStep(
         string? Name, string? Side, StepRisk Risk, string? Command, string? What, string? Why, string? Lowers, string? Undo, bool Implemented,
-        string? Mode, string? Effect, string? SafeDirection, List<string>? Requires, string? Confidence, string? ConfidenceNote);
+        string? Mode, string? Effect, string? SafeDirection, List<string>? Requires, string? Confidence, string? ConfidenceNote,
+        string? Short = null);
     private sealed record RawError(
         string? Code, string? Name, string? Meaning, List<string>? Causes, List<string>? Fixes, string? Confidence,
-        string? Side, Dictionary<string, string>? SideByMode, List<string>? Sensor, List<string>? ClientGroups, string? ConfidenceNote);
+        string? Side, Dictionary<string, string>? SideByMode, List<string>? Sensor, List<string>? ClientGroups, string? ConfidenceNote,
+        string? Short = null);
     private sealed record RawGroup(string? Id, string? Side, string? Mode, List<string>? Steps, Dictionary<string, string>? When, bool Always);
     private sealed record Raw(
         int Version, Dictionary<string, RawStep>? Steps, List<RawError>? Errors, List<RawGroup>? Groups);
@@ -154,7 +164,8 @@ public sealed class KnowledgeTable
                     : throw new InvalidDataException($"{where} tem 'safeDirection' inválido: {s.SafeDirection}."),
                 Requires = s.Requires ?? [],
                 Confidence = OneOf(s.Confidence, Confidences, where, "confidence"),
-                ConfidenceNote = s.ConfidenceNote
+                ConfidenceNote = s.ConfidenceNote,
+                Short = ShortText(s.Short, where)
             };
         }
 
@@ -218,7 +229,8 @@ public sealed class KnowledgeTable
                 SideByMode = e.SideByMode ?? [],
                 Sensor = e.Sensor,
                 ClientGroups = e.ClientGroups ?? [],
-                ConfidenceNote = e.ConfidenceNote
+                ConfidenceNote = e.ConfidenceNote,
+                Short = ShortText(e.Short, where)
             });
         }
 
@@ -229,6 +241,13 @@ public sealed class KnowledgeTable
         value is not null && allowed.Contains(value)
             ? value
             : throw new InvalidDataException($"{where} tem '{field}' inválido: {value ?? "(vazio)"}.");
+
+    /// <summary>A frase curta é opcional, mas quando existe precisa caber numa linha.</summary>
+    private static string? ShortText(string? value, string where) =>
+        value is null ? null
+        : string.IsNullOrWhiteSpace(value) || value.Length > MaxShortLength || value.Contains('\n')
+            ? throw new InvalidDataException($"{where} tem 'short' vazio, com quebra de linha ou maior que {MaxShortLength} caracteres.")
+            : value;
 
     private static bool IsSafeDirection(string? value) =>
         value is "off" or "absent" or "previous" or "none"

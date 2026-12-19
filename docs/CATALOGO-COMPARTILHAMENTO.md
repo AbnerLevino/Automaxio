@@ -66,6 +66,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Compartilhar a impressora**
 
+- **Em uma linha:** Compartilha a impressora na rede com um nome simples.
 - **Lado:** servidor (o computador que tem a impressora)
 - **Risco:** baixo
 - **A automação executa:** sim
@@ -83,6 +84,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Ativar a conta Convidado**
 
+- **Em uma linha:** Liga a conta Convidado, para entrar sem senha.
 - **Lado:** servidor (o computador que tem a impressora)
 - **Risco:** médio
 - **A automação executa:** sim
@@ -100,6 +102,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Criar uma conta comum só para imprimir**
 
+- **Em uma linha:** Cria a conta de impressão, só para os outros PCs entrarem.
 - **Lado:** servidor (o computador que tem a impressora)
 - **Risco:** médio
 - **A automação executa:** sim
@@ -117,6 +120,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Relaxar a proteção de privacidade do RPC de impressão**
 
+- **Em uma linha:** Afrouxa a exigência de privacidade do RPC de impressão (erro 0x11B).
 - **Lado:** os dois
 - **Risco:** médio
 - **A automação executa:** sim
@@ -134,6 +138,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Aceitar todos os protocolos RPC de impressão**
 
+- **Em uma linha:** Faz o servidor aceitar impressão por pipes nomeados e por TCP.
 - **Lado:** servidor (o computador que tem a impressora)
 - **Risco:** médio
 - **A automação executa:** sim
@@ -151,6 +156,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Usar pipes nomeados no RPC de impressão**
 
+- **Em uma linha:** Faz este PC usar pipes nomeados, o canal que o servidor aceita.
 - **Lado:** cliente (o computador que vai imprimir)
 - **Risco:** médio
 - **A automação executa:** sim
@@ -169,6 +175,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Permitir instalar driver de impressora sem ser administrador (Point and Print)**
 
+- **Em uma linha:** Deixa usuário comum instalar driver vindo da rede (PrintNightmare).
 - **Lado:** cliente (o computador que vai imprimir)
 - **Risco:** alto
 - **A automação executa:** sim
@@ -186,6 +193,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Aceitar conexão de convidado (sem senha)**
 
+- **Em uma linha:** Deixa este PC entrar em outro como Convidado, sem senha.
 - **Lado:** cliente (o computador que vai imprimir)
 - **Risco:** alto
 - **A automação executa:** sim
@@ -203,6 +211,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Não exigir assinatura de pacotes na rede (SMB)**
 
+- **Em uma linha:** Para de exigir assinatura nas conexões SMB, que o Convidado não faz.
 - **Lado:** cliente (o computador que vai imprimir)
 - **Risco:** alto
 - **A automação executa:** sim
@@ -220,6 +229,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Guardar a credencial do servidor no Windows**
 
+- **Em uma linha:** Guarda o usuário e a senha do servidor no Windows deste PC.
 - **Lado:** cliente (o computador que vai imprimir)
 - **Risco:** baixo
 - **A automação executa:** sim
@@ -237,6 +247,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Reiniciar o serviço Servidor**
 
+- **Em uma linha:** Reinicia o serviço Servidor para as mudanças valerem.
 - **Lado:** servidor (o computador que tem a impressora)
 - **Risco:** baixo
 - **A automação executa:** sim
@@ -254,6 +265,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Reiniciar o serviço de impressão**
 
+- **Em uma linha:** Reinicia o serviço de impressão para as mudanças valerem.
 - **Lado:** os dois
 - **Risco:** baixo
 - **A automação executa:** sim
@@ -271,6 +283,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Marcar a rede como privada**
 
+- **Em uma linha:** Marca a rede como privada, onde o compartilhamento é permitido.
 - **Lado:** os dois
 - **Risco:** médio
 - **A automação executa:** não, só documentado (o técnico faz à mão)
@@ -288,6 +301,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Conectar pelo IP em vez do nome**
 
+- **Em uma linha:** Conecta pelo IP em vez do nome, quando o nome não é encontrado.
 - **Lado:** cliente (o computador que vai imprimir)
 - **Risco:** baixo
 - **A automação executa:** não, só documentado (o técnico faz à mão)
@@ -305,6 +319,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Apagar conexões antigas com o servidor**
 
+- **Em uma linha:** Fecha conexões antigas com o servidor que atrapalham a nova.
 - **Lado:** cliente (o computador que vai imprimir)
 - **Risco:** baixo
 - **A automação executa:** sim
@@ -322,6 +337,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Instalar o driver da impressora à mão no cliente**
 
+- **Em uma linha:** Instala o driver da impressora à mão neste PC.
 - **Lado:** cliente (o computador que vai imprimir)
 - **Risco:** baixo
 - **A automação executa:** não, só documentado (o técnico faz à mão)
@@ -339,6 +355,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Liberar administrador local pela rede**
 
+- **Em uma linha:** Dá poder de administrador remoto a contas locais (só documentado).
 - **Lado:** servidor (o computador que tem a impressora)
 - **Risco:** alto
 - **A automação executa:** não, só documentado (o técnico faz à mão)
@@ -356,6 +373,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Ligar a descoberta de rede em todos os tipos de rede (inclui rede pública)**
 
+- **Em uma linha:** Liga a descoberta de rede em todos os tipos de rede.
 - **Lado:** os dois
 - **Risco:** alto
 - **A automação executa:** sim
@@ -373,6 +391,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Ligar o compartilhamento de arquivos e impressoras em todos os tipos de rede (inclui rede pública)**
 
+- **Em uma linha:** Libera o compartilhamento de arquivos e impressoras em todas as redes.
 - **Lado:** os dois
 - **Risco:** alto
 - **A automação executa:** sim
@@ -390,6 +409,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Desligar a proteção por senha do compartilhamento**
 
+- **Em uma linha:** Desliga a proteção por senha: todo acesso pela rede vira Convidado.
 - **Lado:** servidor (o computador que tem a impressora)
 - **Risco:** alto
 - **A automação executa:** sim
@@ -407,6 +427,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Ligar a proteção por senha do compartilhamento**
 
+- **Em uma linha:** Liga a proteção por senha, para a conta de impressão valer.
 - **Lado:** servidor (o computador que tem a impressora)
 - **Risco:** baixo
 - **A automação executa:** sim
@@ -424,6 +445,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 **Não exigir assinatura SMB nas conexões que chegam (servidor)**
 
+- **Em uma linha:** Deixa o servidor aceitar conexões sem assinatura SMB (Convidado).
 - **Lado:** servidor (o computador que tem a impressora)
 - **Risco:** alto
 - **A automação executa:** sim
@@ -441,6 +463,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 ### `0x00000035` Caminho de rede não encontrado
 
+- **Em uma linha:** O PC da impressora não foi encontrado na rede.
 - **Significado:** "O caminho de rede não foi encontrado" (53, ou 0x80070035).
 - **Lado:** servidor (o computador que tem a impressora)
 - **Grupos do cliente:** K4
@@ -459,6 +482,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 ### `0x00000043` Nome de rede não encontrado
 
+- **Em uma linha:** O PC foi encontrado, mas não compartilha impressora com esse nome.
 - **Significado:** O servidor existe, mas não há compartilhamento com esse nome.
 - **Lado:** servidor (o computador que tem a impressora)
 - **Causas comuns:**
@@ -469,6 +493,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 ### `0x000004F8` Logon de convidado bloqueado
 
+- **Em uma linha:** Este Windows bloqueia entrar como Convidado, sem senha.
 - **Significado:** "As políticas de segurança da sua organização bloqueiam o acesso de convidado não autenticado" (1272).
 - **Lado:** cliente (o computador que vai imprimir)
 - **Grupos do cliente:** K4
@@ -481,6 +506,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 ### `0xC000A000` Assinatura criptográfica inválida
 
+- **Em uma linha:** Um lado exige assinatura SMB e o outro não assina.
 - **Significado:** STATUS_INVALID_SIGNATURE: "A assinatura criptográfica é inválida".
 - **Lado:** os dois
 - **Grupos do cliente:** K4
@@ -493,6 +519,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 ### `0x00000040` O nome de rede especificado não está mais disponível
 
+- **Em uma linha:** A conexão caiu no meio do caminho.
 - **Significado:** A conexão caiu ou foi recusada no meio.
 - **Lado:** os dois
 - **Grupos do cliente:** K4
@@ -507,6 +534,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 ### `0x000004C3` Várias conexões com o mesmo servidor
 
+- **Em uma linha:** Já existe uma conexão com esse PC usando outro usuário.
 - **Significado:** "Não são permitidas várias conexões com um servidor ou recurso compartilhado pelo mesmo usuário usando mais de um nome de usuário" (1219).
 - **Lado:** cliente (o computador que vai imprimir)
 - **Grupos do cliente:** K1, K2
@@ -519,6 +547,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 ### `0x0000052E` Usuário ou senha inválidos
 
+- **Em uma linha:** Usuário ou senha não aceitos pelo PC da impressora.
 - **Significado:** "Falha de logon: nome de usuário desconhecido ou senha incorreta" (1326).
 - **Lado:** modo sem senha: servidor (o computador que tem a impressora); modo conta de impressão: cliente (o computador que vai imprimir)
 - **Grupos do cliente:** K1, K2
@@ -533,6 +562,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 ### `0x00000056` Senha de rede incorreta
 
+- **Em uma linha:** A senha da conta de impressão não confere.
 - **Significado:** "A senha de rede especificada não está correta" (86).
 - **Lado:** cliente (o computador que vai imprimir)
 - **Grupos do cliente:** K1, K2
@@ -545,6 +575,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 ### `0x00000005` Acesso negado
 
+- **Em uma linha:** O PC da impressora recusou o acesso.
 - **Significado:** "Acesso negado" ao listar ou conectar à impressora.
 - **Lado:** servidor (o computador que tem a impressora)
 - **Grupos do cliente:** K4
@@ -559,6 +590,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 ### `0x0000011B` Credenciais insuficientes (RPC)
 
+- **Em uma linha:** O PC da impressora exige uma conexão de impressão mais protegida.
 - **Significado:** "As credenciais fornecidas são insuficientes para acessar esta impressora" ou "Operação falhou com erro 0x0000011b".
 - **Lado:** servidor (o computador que tem a impressora)
 - **Causas comuns:**
@@ -569,6 +601,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 ### `0x00000709` Não foi possível concluir a operação
 
+- **Em uma linha:** Os dois PCs não combinam o canal da conexão de impressão.
 - **Significado:** "Não foi possível concluir a operação (erro 0x00000709)" ao conectar ou ao definir a impressora padrão.
 - **Lado:** os dois
 - **Grupos do cliente:** K3
@@ -584,6 +617,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 ### `0x00000BCB` Driver não instalado / Point and Print restrito
 
+- **Em uma linha:** O driver da impressora precisa ser instalado neste PC.
 - **Significado:** "O driver de impressora especificado não está instalado no computador" ou "Windows não pode se conectar à impressora" (0x00000bcb).
 - **Lado:** cliente (o computador que vai imprimir)
 - **Causas comuns:**
@@ -597,6 +631,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 ### `0x000006BA` O servidor RPC não está disponível
 
+- **Em uma linha:** O serviço de impressão do outro PC não respondeu.
 - **Significado:** "O servidor RPC não está disponível" (1722).
 - **Lado:** servidor (o computador que tem a impressora)
 - **Causas comuns:**
@@ -608,6 +643,7 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
 
 ### `0x0000007E` Módulo não encontrado
 
+- **Em uma linha:** Erro de driver ao conectar; anotado para estudo.
 - **Significado:** "Não foi possível encontrar o módulo especificado" (126).
 - **Lado:** cliente (o computador que vai imprimir)
 - **Causas comuns:**

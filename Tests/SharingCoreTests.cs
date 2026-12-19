@@ -168,6 +168,15 @@ public class KnowledgeTableTests
 
 public class KnowledgeTableV3Tests
 {
+    [Fact]
+    public void Todo_passo_e_todo_erro_do_catalogo_tem_frase_curta_de_uma_linha()
+    {
+        var table = KnowledgeTable.Default;
+
+        Assert.All(table.Steps.Values, step => Assert.InRange(step.Short?.Length ?? 0, 1, KnowledgeTable.MaxShortLength));
+        Assert.All(table.Errors, error => Assert.InRange(error.Short?.Length ?? 0, 1, KnowledgeTable.MaxShortLength));
+    }
+
     private static readonly KnowledgeTable Table = KnowledgeTable.Default;
 
     // Ids da versão 2: nenhum pode sumir (diários e relatórios antigos apontam para eles).

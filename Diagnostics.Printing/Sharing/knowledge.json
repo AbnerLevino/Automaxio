@@ -4,6 +4,7 @@
   "steps": {
     "printing.share.enable": {
       "name": "Compartilhar a impressora",
+      "short": "Compartilha a impressora na rede com um nome simples.",
       "side": "server",
       "risk": "Low",
       "command": "Set-Printer -Name '<impressora>' -Shared $true -ShareName '<nome>'",
@@ -19,6 +20,7 @@
     },
     "printing.share.guest-account-on": {
       "name": "Ativar a conta Convidado",
+      "short": "Liga a conta Convidado, para entrar sem senha.",
       "side": "server",
       "risk": "Medium",
       "command": "net user Convidado /active:yes",
@@ -34,6 +36,7 @@
     },
     "printing.share.support-account": {
       "name": "Criar uma conta comum só para imprimir",
+      "short": "Cria a conta de impressão, só para os outros PCs entrarem.",
       "side": "server",
       "risk": "Medium",
       "command": "net user automaxion-print <senha-gerada> /add   (conta comum, sem administrador)",
@@ -49,6 +52,7 @@
     },
     "printing.share.rpc-privacy-off": {
       "name": "Relaxar a proteção de privacidade do RPC de impressão",
+      "short": "Afrouxa a exigência de privacidade do RPC de impressão (erro 0x11B).",
       "side": "both",
       "risk": "Medium",
       "command": "reg add \"HKLM\\SYSTEM\\CurrentControlSet\\Control\\Print\" /v RpcAuthnLevelPrivacyEnabled /t REG_DWORD /d 0 /f",
@@ -65,6 +69,7 @@
     },
     "printing.share.rpc-protocols": {
       "name": "Aceitar todos os protocolos RPC de impressão",
+      "short": "Faz o servidor aceitar impressão por pipes nomeados e por TCP.",
       "side": "server",
       "risk": "Medium",
       "command": "reg add \"HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Printers\\RPC\" /v RpcProtocols /t REG_DWORD /d 0x7 /f",
@@ -81,6 +86,7 @@
     },
     "printing.share.rpc-named-pipe": {
       "name": "Usar pipes nomeados no RPC de impressão",
+      "short": "Faz este PC usar pipes nomeados, o canal que o servidor aceita.",
       "side": "client",
       "risk": "Medium",
       "command": "reg add \"HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Printers\\RPC\" /v RpcUseNamedPipeProtocol /t REG_DWORD /d 1 /f",
@@ -101,6 +107,7 @@
     },
     "printing.share.point-and-print-off": {
       "name": "Permitir instalar driver de impressora sem ser administrador (Point and Print)",
+      "short": "Deixa usuário comum instalar driver vindo da rede (PrintNightmare).",
       "side": "client",
       "risk": "High",
       "command": "reg add \"HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Printers\\PointAndPrint\" /v RestrictDriverInstallationToAdministrators /t REG_DWORD /d 0 /f",
@@ -116,6 +123,7 @@
     },
     "printing.share.insecure-guest-on": {
       "name": "Aceitar conexão de convidado (sem senha)",
+      "short": "Deixa este PC entrar em outro como Convidado, sem senha.",
       "side": "client",
       "risk": "High",
       "command": "Set-SmbClientConfiguration -EnableInsecureGuestLogons $true -Force",
@@ -132,6 +140,7 @@
     },
     "printing.share.smb-signing-off": {
       "name": "Não exigir assinatura de pacotes na rede (SMB)",
+      "short": "Para de exigir assinatura nas conexões SMB, que o Convidado não faz.",
       "side": "client",
       "risk": "High",
       "command": "Set-SmbClientConfiguration -RequireSecuritySignature $false -Force",
@@ -148,6 +157,7 @@
     },
     "printing.share.credential-save": {
       "name": "Guardar a credencial do servidor no Windows",
+      "short": "Guarda o usuário e a senha do servidor no Windows deste PC.",
       "side": "client",
       "risk": "Low",
       "command": "cmdkey /add:<servidor> /user:<servidor>\\<conta> /pass:<senha>",
@@ -163,6 +173,7 @@
     },
     "printing.server.restart": {
       "name": "Reiniciar o serviço Servidor",
+      "short": "Reinicia o serviço Servidor para as mudanças valerem.",
       "side": "server",
       "risk": "Low",
       "command": "Restart-Service LanmanServer",
@@ -178,6 +189,7 @@
     },
     "printing.spooler.restart": {
       "name": "Reiniciar o serviço de impressão",
+      "short": "Reinicia o serviço de impressão para as mudanças valerem.",
       "side": "both",
       "risk": "Low",
       "command": "Restart-Service spooler",
@@ -193,6 +205,7 @@
     },
     "printing.share.network-private": {
       "name": "Marcar a rede como privada",
+      "short": "Marca a rede como privada, onde o compartilhamento é permitido.",
       "side": "both",
       "risk": "Medium",
       "command": "Set-NetConnectionProfile -NetworkCategory Private",
@@ -208,6 +221,7 @@
     },
     "printing.share.use-ip": {
       "name": "Conectar pelo IP em vez do nome",
+      "short": "Conecta pelo IP em vez do nome, quando o nome não é encontrado.",
       "side": "client",
       "risk": "Low",
       "command": "\\\\192.168.0.10\\<impressora>",
@@ -223,6 +237,7 @@
     },
     "printing.share.clear-connections": {
       "name": "Apagar conexões antigas com o servidor",
+      "short": "Fecha conexões antigas com o servidor que atrapalham a nova.",
       "side": "client",
       "risk": "Low",
       "command": "net use \\\\<servidor> /delete",
@@ -238,6 +253,7 @@
     },
     "printing.share.driver-manual": {
       "name": "Instalar o driver da impressora à mão no cliente",
+      "short": "Instala o driver da impressora à mão neste PC.",
       "side": "client",
       "risk": "Low",
       "command": "pnputil /add-driver <driver>.inf /install   e   Add-PrinterDriver -Name '<nome do driver>'",
@@ -254,6 +270,7 @@
     },
     "printing.share.local-token-filter": {
       "name": "Liberar administrador local pela rede",
+      "short": "Dá poder de administrador remoto a contas locais (só documentado).",
       "side": "server",
       "risk": "High",
       "command": "reg add \"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\" /v LocalAccountTokenFilterPolicy /t REG_DWORD /d 1 /f",
@@ -269,6 +286,7 @@
     },
     "printing.share.network-discovery-all": {
       "name": "Ligar a descoberta de rede em todos os tipos de rede (inclui rede pública)",
+      "short": "Liga a descoberta de rede em todos os tipos de rede.",
       "side": "both",
       "risk": "High",
       "command": "Enable-NetFirewallRule -DisplayGroup \"Descoberta de Rede\"; Set-Service FDResPub,SSDPSRV,upnphost,fdPHost -StartupType Automatic; Start-Service FDResPub,SSDPSRV,upnphost,fdPHost",
@@ -284,6 +302,7 @@
     },
     "printing.share.file-printer-sharing-all": {
       "name": "Ligar o compartilhamento de arquivos e impressoras em todos os tipos de rede (inclui rede pública)",
+      "short": "Libera o compartilhamento de arquivos e impressoras em todas as redes.",
       "side": "both",
       "risk": "High",
       "command": "Enable-NetFirewallRule -DisplayGroup \"Compartilhamento de Arquivo e Impressora\"; Set-Service LanmanServer -StartupType Automatic; Start-Service LanmanServer",
@@ -299,6 +318,7 @@
     },
     "printing.share.password-protection-off": {
       "name": "Desligar a proteção por senha do compartilhamento",
+      "short": "Desliga a proteção por senha: todo acesso pela rede vira Convidado.",
       "side": "server",
       "risk": "High",
       "command": "reg add \"HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\" /v forceguest /t REG_DWORD /d 1 /f   (equivale a Desativar compartilhamento protegido por senha, nas Configurações de compartilhamento avançadas)",
@@ -315,6 +335,7 @@
     },
     "printing.share.password-protection-on": {
       "name": "Ligar a proteção por senha do compartilhamento",
+      "short": "Liga a proteção por senha, para a conta de impressão valer.",
       "side": "server",
       "risk": "Low",
       "command": "reg add \"HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\" /v forceguest /t REG_DWORD /d 0 /f",
@@ -331,6 +352,7 @@
     },
     "printing.share.server-smb-signing-off": {
       "name": "Não exigir assinatura SMB nas conexões que chegam (servidor)",
+      "short": "Deixa o servidor aceitar conexões sem assinatura SMB (Convidado).",
       "side": "server",
       "risk": "High",
       "command": "Set-SmbServerConfiguration -RequireSecuritySignature $false -Force",
@@ -350,6 +372,7 @@
     {
       "code": "0x00000035",
       "name": "Caminho de rede não encontrado",
+      "short": "O PC da impressora não foi encontrado na rede.",
       "meaning": "\"O caminho de rede não foi encontrado\" (53, ou 0x80070035).",
       "causes": [
         "O nome do servidor não resolve.",
@@ -380,6 +403,7 @@
     {
       "code": "0x00000043",
       "name": "Nome de rede não encontrado",
+      "short": "O PC foi encontrado, mas não compartilha impressora com esse nome.",
       "meaning": "O servidor existe, mas não há compartilhamento com esse nome.",
       "causes": [
         "A impressora não está compartilhada ou o nome do compartilhamento está errado."
@@ -397,6 +421,7 @@
     {
       "code": "0x000004F8",
       "name": "Logon de convidado bloqueado",
+      "short": "Este Windows bloqueia entrar como Convidado, sem senha.",
       "meaning": "\"As políticas de segurança da sua organização bloqueiam o acesso de convidado não autenticado\" (1272).",
       "causes": [
         "O Windows do cliente desativa o acesso de Convidado e, no 24H2 Pro/Enterprise/Education, exige a assinatura SMB, que o Convidado não faz."
@@ -420,6 +445,7 @@
     {
       "code": "0xC000A000",
       "name": "Assinatura criptográfica inválida",
+      "short": "Um lado exige assinatura SMB e o outro não assina.",
       "meaning": "STATUS_INVALID_SIGNATURE: \"A assinatura criptográfica é inválida\".",
       "causes": [
         "Um lado exige a assinatura SMB e o outro não assina."
@@ -442,6 +468,7 @@
     {
       "code": "0x00000040",
       "name": "O nome de rede especificado não está mais disponível",
+      "short": "A conexão caiu no meio do caminho.",
       "meaning": "A conexão caiu ou foi recusada no meio.",
       "causes": [
         "Assinatura SMB incompatível.",
@@ -467,6 +494,7 @@
     {
       "code": "0x000004C3",
       "name": "Várias conexões com o mesmo servidor",
+      "short": "Já existe uma conexão com esse PC usando outro usuário.",
       "meaning": "\"Não são permitidas várias conexões com um servidor ou recurso compartilhado pelo mesmo usuário usando mais de um nome de usuário\" (1219).",
       "causes": [
         "Já existe uma conexão com o servidor, aberta com outra conta."
@@ -489,6 +517,7 @@
     {
       "code": "0x0000052E",
       "name": "Usuário ou senha inválidos",
+      "short": "Usuário ou senha não aceitos pelo PC da impressora.",
       "meaning": "\"Falha de logon: nome de usuário desconhecido ou senha incorreta\" (1326).",
       "causes": [
         "Sem senha: a conta Convidado está desativada no servidor.",
@@ -518,6 +547,7 @@
     {
       "code": "0x00000056",
       "name": "Senha de rede incorreta",
+      "short": "A senha da conta de impressão não confere.",
       "meaning": "\"A senha de rede especificada não está correta\" (86).",
       "causes": [
         "A senha guardada ou digitada não é a atual da conta de impressão."
@@ -540,6 +570,7 @@
     {
       "code": "0x00000005",
       "name": "Acesso negado",
+      "short": "O PC da impressora recusou o acesso.",
       "meaning": "\"Acesso negado\" ao listar ou conectar à impressora.",
       "causes": [
         "Permissão do compartilhamento ou Convidado desativado no servidor.",
@@ -564,6 +595,7 @@
     {
       "code": "0x0000011B",
       "name": "Credenciais insuficientes (RPC)",
+      "short": "O PC da impressora exige uma conexão de impressão mais protegida.",
       "meaning": "\"As credenciais fornecidas são insuficientes para acessar esta impressora\" ou \"Operação falhou com erro 0x0000011b\".",
       "causes": [
         "Reforço de privacidade do RPC de impressão no servidor."
@@ -582,6 +614,7 @@
     {
       "code": "0x00000709",
       "name": "Não foi possível concluir a operação",
+      "short": "Os dois PCs não combinam o canal da conexão de impressão.",
       "meaning": "\"Não foi possível concluir a operação (erro 0x00000709)\" ao conectar ou ao definir a impressora padrão.",
       "causes": [
         "RPC por TCP sem as portas abertas no servidor (135 e 49152–65535).",
@@ -607,6 +640,7 @@
     {
       "code": "0x00000BCB",
       "name": "Driver não instalado / Point and Print restrito",
+      "short": "O driver da impressora precisa ser instalado neste PC.",
       "meaning": "\"O driver de impressora especificado não está instalado no computador\" ou \"Windows não pode se conectar à impressora\" (0x00000bcb).",
       "causes": [
         "O driver não pode ser baixado sem administrador (improvável com o programa elevado).",
@@ -628,6 +662,7 @@
     {
       "code": "0x000006BA",
       "name": "O servidor RPC não está disponível",
+      "short": "O serviço de impressão do outro PC não respondeu.",
       "meaning": "\"O servidor RPC não está disponível\" (1722).",
       "causes": [
         "Spooler parado no servidor.",
@@ -647,6 +682,7 @@
     {
       "code": "0x0000007E",
       "name": "Módulo não encontrado",
+      "short": "Erro de driver ao conectar; anotado para estudo.",
       "meaning": "\"Não foi possível encontrar o módulo especificado\" (126).",
       "causes": [
         "Ainda não investigado: anotar quando aparecer."
