@@ -1,6 +1,6 @@
 # Roteiro do ensaio do compartilhamento (duas máquinas Windows)
 
-Nada do código Windows do compartilhamento rodou em máquina real. Use computadores de teste, nunca de cliente.
+O lado servidor já rodou numa máquina real (sessão 1, ver **Resultados** no fim); o lado cliente ainda não. Use computadores de teste, nunca de cliente.
 
 ## 0. Antes, na máquina de desenvolvimento (Windows)
 
@@ -27,16 +27,16 @@ Comparar `secedit.inf` e `registro.txt`: o botão muda só o `forceguest`?
 
 | # | Cenário | Esperado | Resultado |
 |---|---|---|---|
-| 1 | Servidor sem senha, do zero | verificação passa, sai o cartão com código | |
+| 1 | Servidor sem senha, do zero | verificação passa, sai o cartão com código | **2026-12-18: passou** (ver Resultados) |
 | 2 | Cliente cola o código | conecta; página de teste sai | |
 | 3 | Cliente com o K0 recusado | conecta mesmo assim? (se sim, rever se o K0 é necessário) | |
 | 4 | Cliente 24H2 Pro, servidor sem senha | bloqueio de Convidado; **anotar o código exato** | |
-| 5 | Servidor modo conta, do zero | cartão separado com a senha; cliente pede só a senha | |
+| 5 | Servidor modo conta, do zero | cartão separado com a senha; cliente pede só a senha | 2026-12-18: incompleto (conta criada; janela fechada antes do cartão) |
 | 6 | Senha errada de propósito | erro anotado; o programa não mexe no servidor | |
 | 7 | Impressora descompartilhada no servidor | cliente só orienta; "Tentar de novo" funciona depois de reaplicar | |
 | 8 | Spooler parado no servidor | orienta; "Reaplicar preparo" religa | |
 | 9 | Servidor desligado | porta 445 não responde; cancelar não altera nada no cliente | |
-| 10 | Restaurar proteções nas duas | estado "restaurado" igual ao "antes" | |
+| 10 | Restaurar proteções nas duas | estado "restaurado" igual ao "antes" | pendente (próxima sessão, lado servidor) |
 
 ## 5. Confirmar (perguntas abertas do catálogo)
 - Cada `effect`: vale na hora, ou só depois de reiniciar o spooler ou o serviço Servidor?
@@ -52,3 +52,31 @@ Anotar todo código de erro novo: ele entra no `knowledge.json`.
 Dá para fazer: `dotnet test`; todas as demonstrações; o preparo real do servidor (cenários 1 e 5), coletando o estado antes, depois e após restaurar; o "Histórico" (cenário 10 para esse lado).
 Fica para a empresa: tudo que depende de um cliente (2 a 9).
 **Atenção:** o preparo do servidor reduz proteções de verdade. Desfaça pelo Histórico no fim e compare o estado; não faça em computador em domínio nem em rede pública.
+
+## Resultados
+
+### Sessão 1 (2026-12-18): uma máquina, Windows 11 Pro build 26300
+Máquina fora de domínio, Ethernet em rede Privada. O Radmin VPN (perfil Público) foi desligado antes, porque o preparo abre o compartilhamento em todos os perfis. Janela rodando como administrador (build Debug).
+
+**Antes de tudo:** `dotnet test` deu 743/743 em `Tests` e 135/135 em `Server.Tests`. Três testes do catálogo falhavam só no Windows (CRLF do `core.autocrlf`); corrigido no teste.
+
+**Primeira tentativa: falhou, e o motivo é um achado.** A máquina só tinha filas virtuais. Ao compartilhar a Microsoft Print to PDF, a janela mostrou "A ação não foi concluída: Failed: Falha genérica". Investigação:
+- O log `Microsoft-Windows-WMI-Activity/Operational` mostra o `PutInstance` em `Win32_Printer` devolvendo `0x80041001` (WBEM_E_FAILED), com a janela elevada.
+- `Set-Printer` (MSFT_Printer) devolve `HRESULT 0x80070BCE`, e o `SetPrinter` do winspool, **erro 3022, "A impressora especificada não pode ser compartilhada"** (ERROR_PRINTER_NOT_SHAREABLE). O XPS Document Writer deu o mesmo erro.
+- Conclusão: o Windows não deixa compartilhar essas filas virtuais, e o `Win32_Printer.Put()` esconde o código real. Nada mudou na máquina e o diário ficou vazio (correto).
+- A fazer: trocar o `Put()` por `MSFT_Printer` ou winspool (para ler o código), incluir `0xBCE` no `knowledge.json` com uma mensagem clara e avisar ou filtrar essas filas na lista do servidor.
+
+**Fila de teste.** Criada a fila "Automaxion Teste" com o driver embutido *Generic / Text Only* na porta `nul:` (o que se imprime nela some). Remover no fim do ensaio.
+
+**Cenário 1 (sem senha): passou.** O código `AMX1:` saiu com computador, IP da placa ativa (192.168.1.108; o Radmin ficou de fora), nome `Elgin`, modo `no-password`, build e edição certos. Diferenças `antes` × `depois` medidas pelo `coletar-estado.ps1`:
+- `forceguest` 0 → 1 e secedit `EnableGuestAccount` 0 → 1 (se o botão manual do Windows muda só o `forceguest` continua em aberto: seção 3);
+- `RpcProtocols = 7` e `RpcAuthnLevelPrivacyEnabled = 0` criados (não existiam);
+- FDResPub, SSDPSRV, upnphost e fdPHost de Manual para Automático, rodando (o upnphost estava parado);
+- regras dos grupos Descoberta de Rede e Compartilhamento de Arquivo e Impressora ligadas em Domínio, Privado e Público;
+- compartilhamento `Elgin` (PrintQueue) e `print$` apareceram.
+
+**Diário (`%ProgramData%\Automaxion\historico-compartilhamento.json`).** Grava só o que mudou de fato: a segunda rodada não regravou firewall, serviços nem impressora, e a assinatura SMB, que já era 0, não gerou entrada. Os valores anteriores estão certos (serviços `3`, `forceguest` 0, Convidado 0, chaves RPC "não existia").
+
+**Cenário 5 (modo conta): incompleto.** A conta `automaxion-print` foi criada (22:34), mas a janela foi fechada para abrir outra antes da verificação e do cartão com a senha. Achado: a janela é de instância única, então não dá para ter uma janela para cada modo.
+
+**Estado deixado na máquina:** os dois modos aplicados juntos. Próxima sessão começa por **Restaurar → desfazer tudo**, coletar `-Momento restaurado` e comparar com `antes`; depois, refazer o modo conta do zero.

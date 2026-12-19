@@ -15,13 +15,13 @@ Motor de diagnóstico e correção assistida de impressoras no Windows, mais um 
 | `Contracts` (net10.0) | `DiagnosticReport` (schema **1.4**: `reportId`, `origin`, `timeline`), eventos `GuidedEvent`, interfaces |
 | `Engine` | Registro/execução de diagnósticos, `RemediationPipeline` (reconfere a condição se a confirmação demorar ≥ 1 min) |
 | `Diagnostics.Printing` | Regras sem Windows: 7 verificações (spooler, estado, fila, dispositivo, padrão, porta, **driver**), `GuidedNotPrintingFlow`, `GuidedTimeline` **`Sharing/`** (compartilhamento de impressora): catálogo `knowledge.json` (comandos, descrição, risco, erros), `RulesTablePolicy`, `ConnectionLoop`, executor de passos com diário, fluxos `GuidedShareServerFlow`/`GuidedConnectFlow`/`GuidedRestoreFlow` |
-| `Platform.Windows` | WMI (só leitura). Versão do driver vem de `MSFT_PrinterDriver` (root/StandardCimv2) **`Sharing/`**: registro, conta Convidado e contas locais, Gerenciador de Credenciais, `NetShareEnum`/`AddPrinterConnection`, WMI (**não verificado em máquina real**); `InProcessElevatedExecutor` (quando o exe já é administrador) |
+| `Platform.Windows` | WMI (só leitura). Versão do driver vem de `MSFT_PrinterDriver` (root/StandardCimv2) **`Sharing/`**: registro, conta Convidado e contas locais, Gerenciador de Credenciais, `NetShareEnum`/`AddPrinterConnection`, WMI (lado servidor **verificado no ensaio de 2026-12-18**; cliente não); `InProcessElevatedExecutor` (quando o exe já é administrador) |
 | `Host.Desktop` (WPF) | Janela do cliente. Envio ao painel via caixa de saída (`%LOCALAPPDATA%\Automaxion\caixa-de-saida`), X esconde com ícone na bandeja, instância única, abandono após 15 min sem resposta Cartões novos: Compartilhar impressora, Conectar a uma impressora compartilhada e Restaurar proteções; "Ver mais" em cada comando; `--demo compartilhar-<conecta|rodada2|pacote|falha>` |
 | `Host.Elevated` | Executor com UAC, lista fixa de ações |
 | `Server.Api` (ASP.NET Core, Controllers) | API do painel, SQLite/EF Core (migrations em `Data/Migrations`), catálogo dos 36 modelos homologados em `Catalog/printers.json`, SignalR `/hubs/chamados`. **`Analysis/`**: `JourneyAnalyzer` (passos e perguntas), `OverviewAnalyzer`, `ResolutionAnalyzer`, `AttentionRules`, `CauseNames`; rotas `GET /api/analise/{visao-geral,jornada,resolucao}` (leem os relatórios guardados, sem tabela nova) |
 | `web/painel` | React + TypeScript + Mantine. **Quatro seções de análise**: Visão geral, Jornada, Resolução, Atendimentos (+ ficha). Período e Real/Demonstração na URL (`de`, `ate`, `demo`). Tipos gerados da API (`npm run api:tipos`). Fundo de aurora em `components/Aurora` |
 | `Tools.DemoSeeder` | Enche o painel com atendimentos de demonstração (fluxo real sobre o `DemoPrintingProvider`, perfis de resposta incluindo desistências em pontos diferentes, 14 dias, semente fixa = sem duplicar) |
-| `Tests`, `Server.Tests`, `web/painel` (Vitest+MSW) | 688 + 135 + 64 testes (2026-12-18) |
+| `Tests`, `Server.Tests`, `web/painel` (Vitest+MSW) | 743 + 135 + 64 testes (2026-12-18; `Tests` e `Server.Tests` rodados no Windows, todos aprovados) |
 
 ## Comandos
 ```powershell
@@ -65,7 +65,7 @@ Feito e testado (commits `d85b9d2` a `HEAD`, sem push):
 Fica para depois: login no painel, SQL Server, exe único/assinatura, relatório 1.5, retenção de comentários, remover código de suporte sem uso.
 
 ## Compartilhamento de impressora (2026-12-18)
-**Fases 0 a 5 dos anexos feitas, sem push; NADA do código Windows rodou em máquina real.** Especificação: anexos A e B (`docs/superpowers/specs/2026-12-18-compartilhamento-anexo-*.md`); catálogo **gerado** `docs/CATALOGO-COMPARTILHAMENTO.md` (regerar: `AUTOMAXION_UPDATE_DOCS=1 dotnet test Tests --filter CatalogDocTests`); segurança no `docs/SECURITY.md`; roteiro do ensaio `docs/ENSAIO-COMPARTILHAMENTO.md` + `tools/ensaio/coletar-estado.ps1`.
+**Fases 0 a 5 dos anexos feitas. O lado servidor rodou numa máquina real em 2026-12-18 (ensaio, sessão 1, abaixo); o lado cliente ainda não.** Especificação: anexos A e B (`docs/superpowers/specs/2026-12-18-compartilhamento-anexo-*.md`); catálogo **gerado** `docs/CATALOGO-COMPARTILHAMENTO.md` (regerar: `AUTOMAXION_UPDATE_DOCS=1 dotnet test Tests --filter CatalogDocTests`); segurança no `docs/SECURITY.md`; roteiro do ensaio `docs/ENSAIO-COMPARTILHAMENTO.md` + `tools/ensaio/coletar-estado.ps1`.
 - **Catálogo v3** (`knowledge.json`): modo, effect, direção segura, requires, confiança; erros por lado; grupos G1–G4 (servidor) e K0–K4 (cliente).
 - **Servidor** (`SharingServerFlow.cs`): domínio → impressora → compartilhar → modo (sem senha / conta) → uma confirmação → grupos (um reinício) → verificação → teste → código `AMX1:` + senha à parte → reaplicar.
 - **Cliente** (`SharingClientFlow.cs`): código ou endereço → sondagem → K0 (rede) → tentativa (90 s) → `ErrorClassifier` + `RulesTablePolicy` + `ConnectionLoop`; erro do servidor só orienta.
@@ -74,7 +74,19 @@ Fica para depois: login no painel, SQL Server, exe único/assinatura, relatório
 - **Decisões do autor:** 0x11B só no servidor; 0x5 sem senha vai ao servidor e, se voltar, K4; 0x5 modo conta é do servidor; ordem G1→G4 por dependência; a rede é ligada nas duas máquinas.
 - **Inteligência (fase avançada, adiada):** cada tentativa grava o contexto; o ponto de troca é `INextStepPolicy`. Falta um jeito de os relatórios chegarem ao painel.
 - **No Fedora:** a solução compila com `-p:EnableWindowsTargeting=true`, mas `Tests` e a janela só rodam no Windows.
-- **Próximos:** (1) `dotnet test` completo e ensaio em Windows; (2) corrigir o catálogo com o que aparecer; (3) "Instalar drivers"; (4) assinatura do exe.
+- **Próximos:** (1) terminar o ensaio (ver abaixo); (2) corrigir o catálogo e o código com os achados; (3) "Instalar drivers"; (4) assinatura do exe.
+
+### Ensaio real, 1ª sessão (2026-12-18, Windows 11 Pro build 26300, uma máquina só, fora de domínio)
+Primeira vez que o código Windows do compartilhamento rodou em máquina real. Detalhes e tabela no `docs/ENSAIO-COMPARTILHAMENTO.md` (seção "Resultados"). Fotos do estado em `Desktop\ensaio\DESKTOP-GDD7KBG-{antes,depois-sem-senha}` (só na máquina, fora do git).
+- **`dotnet test` no Windows:** 743/743 (`Tests`) e 135/135 (`Server.Tests`). Três testes do `KnowledgeTableV3Tests` falhavam só no Windows porque o `core.autocrlf` entrega o `knowledge.json` com CRLF; corrigido no teste (`ReplaceLineEndings`).
+- **Servidor, modo sem senha (cenário 1): PASSOU.** Compartilhou a fila, ligou descoberta de rede e compartilhamento de arquivos e impressoras nos três perfis, Convidado, `forceguest=1`, chaves RPC; saiu o código `AMX1:` com o IP certo (só a placa ativa). O estado medido por fora bate com o que o programa disse.
+- **Diário: PASSOU no que deu para ver.** Só grava o que de fato mudou (a 2ª rodada não regravou firewall, serviços nem impressora; a assinatura SMB já era 0 e não gerou entrada) e guarda o valor anterior certo (serviços `3`, `forceguest 0`, Convidado `0`, chave RPC "não existia").
+- **Servidor, modo conta (cenário 5): INCOMPLETO.** A conta `automaxion-print` foi criada, mas a janela foi fechada (pelo Claude, para abrir outra) antes da verificação e do cartão com a senha. Refazer do zero.
+- **Achado 1, impressoras virtuais:** o Windows recusa compartilhar Microsoft Print to PDF e XPS Document Writer com **erro 3022 (`0xBCE`, ERROR_PRINTER_NOT_SHAREABLE)**, mesmo como administrador. O `Win32_Printer.Put()` (`WindowsSharingParts.cs`) esconde esse código e a janela mostra "Falha genérica" (WMI `0x80041001`). `Set-Printer`/`MSFT_Printer` e o `SetPrinter` do winspool devolvem o código real. **A fazer:** trocar o `Put()` por `MSFT_Printer` ou winspool, pôr `0xBCE` no `knowledge.json` (regenerar o catálogo) e avisar/filtrar na lista do servidor.
+- **Achado 2, instância única:** não dá para ter duas janelas (uma para cada modo); abrir de novo só traz a atual para frente.
+- **Fila de teste:** como a máquina só tem filas virtuais, foi criada "Automaxion Teste" (driver embutido *Generic / Text Only*, porta `nul:`). Remover no fim do ensaio (`Remove-Printer "Automaxion Teste"`).
+- **ATENÇÃO, estado deixado na máquina:** os dois modos ficaram aplicados juntos (Convidado ligado, `forceguest=1`, firewall aberto em todos os perfis, conta `automaxion-print`, fila compartilhada como `Elgin`). **Primeiro passo da próxima sessão: Restaurar → desfazer tudo** pelo Histórico, coletar `-Momento restaurado` e comparar com `antes` (cenário 10).
+- **Falta:** restaurar e comparar; modo conta do zero; cenários do cliente (2 a 9, precisam de outro PC); botão manual (seção 3); perguntas da seção 5.
 
 ## Distribuição em exe único (brainstorm aberto, 2026-12-09)
 O gestor (Caio) quer a janela como **um arquivo só, sem instalar**, colocado nos PCs dos clientes pelo time de equipamentos do suporte; na prática o projeto pode virar **processo oficial da Data System**. O canal de acesso (AnyDesk etc.) é só a porta de entrada: o desenho **não pode depender dele**. Nada foi implementado; falta aprovar o desenho.
