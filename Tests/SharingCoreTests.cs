@@ -177,6 +177,20 @@ public class KnowledgeTableV3Tests
         Assert.All(table.Errors, error => Assert.InRange(error.Short?.Length ?? 0, 1, KnowledgeTable.MaxShortLength));
     }
 
+    [Fact]
+    public void Tempo_esgotado_e_impressora_que_nao_pode_ser_compartilhada_sao_do_lado_do_servidor()
+    {
+        var table = KnowledgeTable.Default;
+
+        Assert.All(new[] { 0x5B4, 0xBCE }, code =>
+        {
+            var error = table.FindError(code);
+            Assert.NotNull(error);
+            Assert.Equal("server", error.Side);
+            Assert.Empty(error.ClientGroups);
+        });
+    }
+
     private static readonly KnowledgeTable Table = KnowledgeTable.Default;
 
     // Ids da versão 2: nenhum pode sumir (diários e relatórios antigos apontam para eles).

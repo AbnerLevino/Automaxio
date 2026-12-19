@@ -650,3 +650,29 @@ Cada grupo tem no máximo um reinício de serviço no fim, e só quando algo mud
   - Ainda não investigado: anotar quando aparecer.
 - **Correções (independente do risco):**
 - **Confiança:** semente (a validar no ensaio)
+
+### `0x000005B4` Tempo esgotado ao conectar
+
+- **Em uma linha:** O PC da impressora demorou demais para responder.
+- **Significado:** A conexão não voltou dentro do limite de 90 s do Automaxion (ERROR_TIMEOUT, 1460).
+- **Lado:** servidor (o computador que tem a impressora)
+- **Causas comuns:**
+  - O computador da impressora está desligado, dormindo ou em outra rede.
+  - O nome leva a um endereço errado ou antigo.
+  - A rede está lenta ou algo no caminho segura a conexão.
+- **Correções (independente do risco):**
+  - [`printing.share.use-ip`](#printingshareuse-ip) Conectar pelo IP em vez do nome: risco **baixo**, só documentado. `\\192.168.0.10\<impressora>`
+  - [`printing.share.network-discovery-all`](#printingsharenetwork-discovery-all) Ligar a descoberta de rede em todos os tipos de rede (inclui rede pública): risco **alto**, a automação executa. `Enable-NetFirewallRule -DisplayGroup "Descoberta de Rede"; Set-Service FDResPub,SSDPSRV,upnphost,fdPHost -StartupType Automatic; Start-Service FDResPub,SSDPSRV,upnphost,fdPHost`
+  - [`printing.share.file-printer-sharing-all`](#printingsharefile-printer-sharing-all) Ligar o compartilhamento de arquivos e impressoras em todos os tipos de rede (inclui rede pública): risco **alto**, a automação executa. `Enable-NetFirewallRule -DisplayGroup "Compartilhamento de Arquivo e Impressora"; Set-Service LanmanServer -StartupType Automatic; Start-Service LanmanServer`
+- **Confiança:** semente (a validar no ensaio) (o limite e o código vêm do próprio Automaxion, não do Windows; a orientação é do lado do servidor e da rede)
+
+### `0x00000BCE` Impressora não pode ser compartilhada
+
+- **Em uma linha:** O Windows não deixa compartilhar esta impressora (ex.: PDF, XPS).
+- **Significado:** ERROR_PRINTER_NOT_SHAREABLE (3022, 0x80070BCE): o Windows recusa compartilhar a fila, mesmo como administrador.
+- **Lado:** servidor (o computador que tem a impressora)
+- **Causas comuns:**
+  - Fila virtual, como Microsoft Print to PDF ou XPS Document Writer (visto no ensaio de 2026-12-18).
+  - Driver ou porta que o Windows não permite compartilhar.
+- **Correções (independente do risco):**
+- **Confiança:** relato de técnicos (visto no ensaio real; o Win32_Printer.Put() devolve só 0x80041001 e esconde este código, então a troca para winspool ou MSFT_Printer ainda é necessária para recebê-lo)

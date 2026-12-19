@@ -694,6 +694,48 @@
       ],
       "clientGroups": [],
       "confidence": "seed"
+    },
+    {
+      "code": "0x000005B4",
+      "name": "Tempo esgotado ao conectar",
+      "short": "O PC da impressora demorou demais para responder.",
+      "meaning": "A conexão não voltou dentro do limite de 90 s do Automaxion (ERROR_TIMEOUT, 1460).",
+      "causes": [
+        "O computador da impressora está desligado, dormindo ou em outra rede.",
+        "O nome leva a um endereço errado ou antigo.",
+        "A rede está lenta ou algo no caminho segura a conexão."
+      ],
+      "fixes": [
+        "printing.share.use-ip",
+        "printing.share.network-discovery-all",
+        "printing.share.file-printer-sharing-all"
+      ],
+      "side": "server",
+      "sensor": [
+        "windows-error",
+        "probe"
+      ],
+      "clientGroups": [],
+      "confidence": "seed",
+      "confidenceNote": "o limite e o código vêm do próprio Automaxion, não do Windows; a orientação é do lado do servidor e da rede."
+    },
+    {
+      "code": "0x00000BCE",
+      "name": "Impressora não pode ser compartilhada",
+      "short": "O Windows não deixa compartilhar esta impressora (ex.: PDF, XPS).",
+      "meaning": "ERROR_PRINTER_NOT_SHAREABLE (3022, 0x80070BCE): o Windows recusa compartilhar a fila, mesmo como administrador.",
+      "causes": [
+        "Fila virtual, como Microsoft Print to PDF ou XPS Document Writer (visto no ensaio de 2026-12-18).",
+        "Driver ou porta que o Windows não permite compartilhar."
+      ],
+      "fixes": [],
+      "side": "server",
+      "sensor": [
+        "windows-error"
+      ],
+      "clientGroups": [],
+      "confidence": "field",
+      "confidenceNote": "visto no ensaio real; o Win32_Printer.Put() devolve só 0x80041001 e esconde este código, então a troca para winspool ou MSFT_Printer ainda é necessária para recebê-lo."
     }
   ],
   "groups": [

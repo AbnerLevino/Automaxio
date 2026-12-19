@@ -177,13 +177,16 @@ public class GuidedConnectFlowTests
     }
 
     [Fact]
-    public async Task Conexao_que_nao_volta_vira_tempo_esgotado()
+    public async Task Conexao_que_nao_volta_vira_tempo_esgotado_e_orienta_o_servidor_sem_mexer_no_cliente()
     {
-        var p = Build("conecta", Typed("SERVIDOR").WillConfirm(false, false), new Hanging(), TimeSpan.FromMilliseconds(20));
+        // O tempo esgotado é do lado do servidor/rede: orienta e pergunta se tenta de novo; nunca oferece o pacote do cliente.
+        var p = Build("conecta", Typed("SERVIDOR", Unknown, "stop").WillConfirm(false), new Hanging(), TimeSpan.FromMilliseconds(20));
 
         var report = await p.Flow.RunAsync(p.Log);
 
-        Assert.Equal(0x5B4, Attempts(report).First().ErrorCode);
+        Assert.Equal(0x5B4, Assert.Single(Attempts(report)).ErrorCode);
+        Assert.Equal(FlowResult.NotResolved, FlowAssert.Closed(report).Result);
+        Assert.Null(p.System.GetDword(@"HKLM\SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters", "AllowInsecureGuestAuth"));
     }
 
     [Fact]

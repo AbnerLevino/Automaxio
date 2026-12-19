@@ -56,12 +56,15 @@ public static class ErrorClassifier
             .ToList();
 
     /// <summary>O que dizer à pessoa quando o problema se resolve no computador da impressora.</summary>
+    private const int TimedOut = 0x5B4;   // ERROR_TIMEOUT: o limite de 90 s do próprio Automaxion
+
     public static string ServerGuidance(int? error) => error switch
     {
         0x43 => "Confira se a impressora está compartilhada e se o nome do compartilhamento está certo.",
         PathNotFound => "Confira se ele está ligado e na mesma rede, e reaplique o preparo (parte da rede).",
         LogonFailure or AccessDenied => "Reaplique o preparo: a forma de acesso (Convidado ou conta de impressão) não está aceitando este computador.",
         0x11B or 0x6BA or InvalidPrinter => "Reaplique o preparo: o serviço de impressão dele precisa ser ajustado e reiniciado.",
+        TimedOut => "Ele demorou demais para responder: confira se está ligado, acordado e na mesma rede, e tente de novo.",
         _ => "Reaplique o preparo no computador da impressora."
     };
 }
