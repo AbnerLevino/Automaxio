@@ -309,7 +309,7 @@ Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente*
 - **Lado:** servidor (o computador que tem a impressora)
 - **Risco:** alto
 - **A automação executa:** sim
-- **Comando equivalente:** `reg add "HKLMSYSTEMCurrentControlSetControlLsa" /v forceguest /t REG_DWORD /d 1 /f   (equivale a Desativar compartilhamento protegido por senha, nas Configurações de compartilhamento avançadas)`
+- **Comando equivalente:** `reg add "HKLM\SYSTEM\CurrentControlSet\Control\Lsa" /v forceguest /t REG_DWORD /d 1 /f   (equivale a Desativar compartilhamento protegido por senha, nas Configurações de compartilhamento avançadas)`
 - **O que faz:** Faz o acesso pela rede a este computador ser feito como Convidado, sem pedir usuário e senha.
 - **Por que:** É a opção que o técnico desliga à mão para o outro computador conectar sem credencial.
 - **O que reduz:** Qualquer computador da rede passa a acessar o que está compartilhado aqui sem senha.

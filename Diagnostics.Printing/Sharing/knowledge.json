@@ -204,7 +204,7 @@
       "name": "Desligar a proteção por senha do compartilhamento",
       "side": "server",
       "risk": "High",
-      "command": "reg add \"HKLMSYSTEMCurrentControlSetControlLsa\" /v forceguest /t REG_DWORD /d 1 /f   (equivale a Desativar compartilhamento protegido por senha, nas Configurações de compartilhamento avançadas)",
+      "command": "reg add \"HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\" /v forceguest /t REG_DWORD /d 1 /f   (equivale a Desativar compartilhamento protegido por senha, nas Configurações de compartilhamento avançadas)",
       "what": "Faz o acesso pela rede a este computador ser feito como Convidado, sem pedir usuário e senha.",
       "why": "É a opção que o técnico desliga à mão para o outro computador conectar sem credencial.",
       "lowers": "Qualquer computador da rede passa a acessar o que está compartilhado aqui sem senha.",
