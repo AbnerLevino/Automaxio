@@ -14,7 +14,7 @@ public sealed class GuidedShareServerFlow(
     : SharingFlowBase("printing.share-server", user, clock)
 {
     private const string UseSuggestedName = "use", TypeOtherName = "other";
-    private const string Done_ = "done", Redo = "redo";
+    private const string Finish = "done", Redo = "redo";
     private const string LsaKey = @"HKLM\SYSTEM\CurrentControlSet\Control\Lsa";
     private const string SupportAccount = "printing.share.support-account";
     private const int SmbPort = 445;
@@ -244,9 +244,11 @@ public sealed class GuidedShareServerFlow(
         for (var tries = 0; tries < 3; tries++)
         {
             var choice = await User.ChooseAsync("Quando o outro computador conectar, pode encerrar.",
-                [new Choice(Done_, "Encerrar"), new Choice(Redo, "Deu erro lá: reaplicar o preparo aqui")], ct);
+                [new Choice(Finish, "Encerrar"), new Choice(Redo, "Deu erro lá: reaplicar o preparo aqui")], ct);
             if (choice?.Id != Redo) return;
             await ApplyAsync(again, applied, events, ct);
+            // Quem reaplica está com erro lá: reinicia o spooler mesmo que nada tenha mudado (ele pode estar parado ou travado).
+            await new ExplainingRunner(this, stepRunner, table, events, ActionStatus.Resolved).ApplyAsync(GroupRunner.SpoolerRestart, ct);
             var broken = await VerifyAsync(shareName, ct);
             Say(events, broken is null ? "Preparo reaplicado e conferido. Tente conectar de novo lá." : $"Reapliquei, mas {broken}.");
         }

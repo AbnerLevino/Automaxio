@@ -332,7 +332,7 @@ public static class SharingRestorer
         for (var i = lines.Count - 1; i >= 0; i--)
         {
             var entry = lines[i];
-            if (!entry.IsActive || (only is not null && entry.Id != only)) continue;
+            if (!entry.IsActive || (only is not null && entry.Id != only) || !CanUndo(table, entry)) continue;
 
             try
             {
@@ -360,6 +360,12 @@ public static class SharingRestorer
         return new Result(restored, failures);
     }
 
+    /// <summary>
+    /// Há linhas que ficam no histórico mas não se desfazem (ligar a proteção por senha): não são falha de restauração.
+    /// </summary>
+    public static bool CanUndo(KnowledgeTable table, JournalEntry entry) =>
+        !table.Steps.TryGetValue(entry.StepId, out var step) || step.SafeDirection != "none";
+
     /// <returns>null = desfeito; texto = por que me recusei.</returns>
     private static async Task<string?> UndoAsync(
         JournalEntry entry, ISharingSystem system, KnowledgeTable table, IPrinterSharing? sharing, CancellationToken ct)
@@ -374,7 +380,6 @@ public static class SharingRestorer
                     || !string.Equals(value.Key, entry.Key, StringComparison.OrdinalIgnoreCase) || value.Name != entry.Name) return Unknown;
 
                 // "absent" = o seguro é o padrão do Windows. "value:N" = só volta a N (ou ao padrão, se o valor não existia).
-                if (step.SafeDirection == "none") return "este passo não se desfaz: voltar atrás reduziria a proteção.";
                 if (step.SafeDirection == "absent" || entry.Previous is null) { system.DeleteValue(value.Key, value.Name); return null; }
                 if (step.SafeDirection != $"value:{entry.Previous}") return Unsafe;
                 system.SetDword(value.Key, value.Name, entry.Previous.Value);

@@ -138,6 +138,21 @@ public class SharingSafeDirectionTests
     }
 
     [Fact]
+    public async Task Ligar_a_protecao_por_senha_nao_se_desfaz_e_nao_conta_como_falha()
+    {
+        var system = new InMemorySharingSystem();
+        var journal = new InMemoryUndoJournal();
+        await new SharingStepRunner(system, journal, KnowledgeTable.Default).ApplyAsync("printing.share.password-protection-on", default);
+
+        var result = await SharingRestorer.RestoreAsync(journal, system, KnowledgeTable.Default, default);
+
+        Assert.Empty(result.Failures);
+        Assert.Equal(0, result.Restored);
+        Assert.Equal(0, system.GetDword(@"HKLM\SYSTEM\CurrentControlSet\Control\Lsa", "forceguest"));
+        Assert.True(Assert.Single(journal.Entries).IsActive);
+    }
+
+    [Fact]
     public async Task Compartilhamento_e_desligado_pelo_historico()
     {
         var sharing = new DemoPrinterSharing("HP");

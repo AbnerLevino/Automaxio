@@ -363,6 +363,7 @@ public class GuidedShareServerFlowTests
         await p.Flow.RunAsync(p.Log);
 
         Assert.Equal(0, p.System.PasswordResets);
+        Assert.Equal(2, p.System.SpoolerRestarts);   // o do preparo e o do reaplicar, mesmo sem nada novo
         Assert.Contains("Preparo reaplicado e conferido. Tente conectar de novo lá.", p.Log.Spoken);
     }
 

@@ -178,7 +178,7 @@ public sealed class GuidedRestoreFlow(
 {
     protected override async Task<FlowOutcome> RunCoreAsync(IProgress<GuidedEvent> events, CancellationToken ct)
     {
-        var entries = journal.Entries.Where(e => e.IsActive).ToList();
+        var entries = journal.Entries.Where(e => e.IsActive && SharingRestorer.CanUndo(table, e)).ToList();
         if (entries.Count > 0 && isAdministrator is not null && !isAdministrator())
             return AdministratorRequired("restaurar essas configurações");
 
