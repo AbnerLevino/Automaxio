@@ -241,10 +241,20 @@ public class KnowledgeTableV3Tests
     public void Grupos_tem_um_G3_por_modo_e_o_cliente_vai_do_menor_para_o_maior_risco()
     {
         Assert.Equal(["no-password", "account"], Table.Groups.Where(g => g.Id == "G3").Select(g => g.Mode));
-        Assert.Equal(["K1", "K2", "K3", "K4"], Table.Groups.Where(g => g.Side == "client").Select(g => g.Id));
+        Assert.Equal(["K0", "K1", "K2", "K3", "K4"], Table.Groups.Where(g => g.Side == "client").Select(g => g.Id));
         var k4 = Table.Groups.Single(g => g.Id == "K4");
         Assert.Equal("client-requires-signing", k4.When["printing.share.smb-signing-off"]);
         Assert.False(k4.When.ContainsKey("printing.share.insecure-guest-on"));
+    }
+
+    [Fact]
+    public void Cliente_liga_sempre_a_mesma_rede_que_o_servidor_e_nada_alem_disso()
+    {
+        var k0 = Table.Groups.Single(g => g.Id == "K0");
+
+        Assert.True(k0.Always);
+        Assert.Equal(Table.Groups.Single(g => g.Id == "G2").Steps, k0.Steps);
+        Assert.Equal(["K0"], Table.Groups.Where(g => g.Always).Select(g => g.Id));
     }
 
     [Fact]

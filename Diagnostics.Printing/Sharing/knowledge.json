@@ -269,7 +269,7 @@
     },
     "printing.share.file-printer-sharing-all": {
       "name": "Ligar o compartilhamento de arquivos e impressoras em todos os tipos de rede (inclui rede pública)",
-      "side": "server",
+      "side": "both",
       "risk": "High",
       "command": "Enable-NetFirewallRule -DisplayGroup \"Compartilhamento de Arquivo e Impressora\"; Set-Service LanmanServer -StartupType Automatic; Start-Service LanmanServer",
       "what": "Liga as regras do firewall do compartilhamento de arquivos e impressoras nas redes privadas, públicas e de domínio, e garante que o serviço Servidor esteja ligado.",
@@ -746,6 +746,16 @@
         "printing.share.rpc-protocols",
         "printing.share.rpc-privacy-off"
       ]
+    },
+    {
+      "id": "K0",
+      "side": "client",
+      "mode": "both",
+      "steps": [
+        "printing.share.network-discovery-all",
+        "printing.share.file-printer-sharing-all"
+      ],
+      "always": true
     },
     {
       "id": "K1",

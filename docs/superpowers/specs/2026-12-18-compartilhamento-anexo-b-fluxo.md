@@ -55,6 +55,7 @@ sequenceDiagram
 | **C1** | Domínio? (igual ao S1). |
 | **C2** | Colar o código (ou digitar nome/IP). Código inválido ou de versão desconhecida → pede de novo. |
 | **C3** | **Sondagem, sem alterar nada.** O nome resolve? Se não, usa o IP do código em silêncio e registra. A 445 responde (3 s)? Se não: **[tela]** "o computador da impressora não está aceitando conexões: confira se a janela dele terminou o preparo" → [Verificar de novo] [Tentar mesmo assim] [Cancelar]. Lê também a edição/build do cliente e se é notebook. **[rel]** `TechnicalNote` "connect-probe", sem IP. |
+| **C3b** | **Rede do cliente (K0).** **[confere]** descoberta de rede e compartilhamento de arquivos e impressoras nos 3 perfis, com os serviços. Já ligado → segue. Desligado → **[tela]** confirmação com o risco (rede pública; aviso se notebook) → liga e lê de volta. **[hist]** 1 linha por mudança. Recusou → segue para a tentativa sem mudar nada. |
 | **C4** | **Tentativa 1** em `\\servidor\compartilhamento` (`AddPrinterConnection`, limite de 90 s). Conectou → C9. |
 | **C5** | **Primeiro erro** → classificar pelo catálogo (lado + modo + sondagem). Ver os ramos abaixo. |
 | **C6** | **Segundo erro** → mesma classificação (rodada 2). Passo já aplicado não se repete. |
@@ -87,7 +88,7 @@ sequenceDiagram
 ## Casos de borda
 
 - **Cancelar no meio:** nada mais muda; o que já mudou fica no histórico; relatório parcial.
-- **Recusar uma confirmação:** encerra como "não aplicado", com a orientação manual equivalente.
+- **Recusar uma confirmação:** encerra como "não aplicado", com a orientação manual equivalente. Exceção: recusar o K0 não encerra; a tentativa de conexão acontece assim mesmo.
 - **Troca de modo do servidor com clientes já conectados:** aviso de quem passa a precisar de credencial; o histórico registra.
 - **Conta já existente:** redefinir a senha, avisando que os clientes antigos precisam da nova.
 - **Servidor reiniciado entre a sessão 1 e a 2:** a sondagem pega (445), ou o `0x40`/`0x6BA` leva de volta ao servidor.

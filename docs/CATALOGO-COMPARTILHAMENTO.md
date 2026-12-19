@@ -35,7 +35,7 @@ O banco guarda, de cada comando, **o comando, a descrição e o risco**; e de ca
 | [`printing.share.driver-manual`](#printingsharedriver-manual) Instalar o driver da impressora à mão no cliente | cliente | baixo | não (só documentado) |
 | [`printing.share.local-token-filter`](#printingsharelocal-token-filter) Liberar administrador local pela rede | servidor | alto | não (só documentado) |
 | [`printing.share.network-discovery-all`](#printingsharenetwork-discovery-all) Ligar a descoberta de rede em todos os tipos de rede (inclui rede pública) | ambos | alto | sim |
-| [`printing.share.file-printer-sharing-all`](#printingsharefile-printer-sharing-all) Ligar o compartilhamento de arquivos e impressoras em todos os tipos de rede (inclui rede pública) | servidor | alto | sim |
+| [`printing.share.file-printer-sharing-all`](#printingsharefile-printer-sharing-all) Ligar o compartilhamento de arquivos e impressoras em todos os tipos de rede (inclui rede pública) | ambos | alto | sim |
 | [`printing.share.password-protection-off`](#printingsharepassword-protection-off) Desligar a proteção por senha do compartilhamento | servidor | alto | sim |
 | [`printing.share.password-protection-on`](#printingsharepassword-protection-on) Ligar a proteção por senha do compartilhamento | servidor | baixo | não (só documentado) |
 | [`printing.share.server-smb-signing-off`](#printingshareserver-smb-signing-off) Não exigir assinatura SMB nas conexões que chegam (servidor) | servidor | alto | não (só documentado) |
@@ -79,6 +79,7 @@ Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente*
 | G3 | servidor | sem senha | `printing.share.guest-account-on`, `printing.share.password-protection-off`, `printing.share.server-smb-signing-off` (se o servidor exige assinatura na entrada) |
 | G3 | servidor | conta de impressão | `printing.share.password-protection-on`, `printing.share.support-account` |
 | G4 | servidor | os dois | `printing.share.rpc-protocols`, `printing.share.rpc-privacy-off` |
+| K0 | cliente | os dois, sempre, antes da primeira tentativa | `printing.share.network-discovery-all`, `printing.share.file-printer-sharing-all` |
 | K1 | cliente | os dois | `printing.share.clear-connections` |
 | K2 | cliente | conta de impressão | `printing.share.credential-save` |
 | K3 | cliente | os dois | `printing.share.rpc-named-pipe` |
@@ -380,7 +381,7 @@ Se ainda falhar (ou se o erro não está acima), o **pacote completo do cliente*
 
 **Ligar o compartilhamento de arquivos e impressoras em todos os tipos de rede (inclui rede pública)**
 
-- **Lado:** servidor (o computador que tem a impressora)
+- **Lado:** os dois
 - **Risco:** alto
 - **A automação executa:** sim
 - **Modo do servidor:** os dois

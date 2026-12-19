@@ -101,7 +101,7 @@ Ids existentes mantidos; **[NOVO]** = id novo. Colunas: lado · modo · risco ·
 |---|---|---|---|---|---|---|
 | `printing.share.enable` | servidor | ambos | Baixo | immediate | desligado | [doc] |
 | `printing.share.network-discovery-all` | servidor/cliente | ambos | Alto | immediate | perfis anteriores | [campo] |
-| `printing.share.file-printer-sharing-all` | servidor | ambos | Alto | immediate | perfis anteriores | [campo] |
+| `printing.share.file-printer-sharing-all` | servidor/cliente | ambos | Alto | immediate | perfis anteriores | [campo] |
 | `printing.share.guest-account-on` | servidor | sem senha | Médio | immediate | desativada | [doc] |
 | `printing.share.password-protection-off` | servidor | sem senha | Alto | server-service-restart [semente] | Classic (0) | [doc] semântica · [semente] se é só isso que o botão faz |
 | `printing.share.password-protection-on` **[NOVO]** | servidor | conta | Baixo | server-service-restart [semente] | já é a segura | [doc] |
@@ -160,7 +160,10 @@ Sempre em grupos, do menor para o maior risco. Um restart por grupo quando algum
 **Servidor, modo conta**
 - **G3** `password-protection-on` + `support-account` (cria a conta ou redefine a senha)
 
-**Cliente** (só para erros do lado do cliente)
+**Cliente, sempre** (decisão de 2026-12-18: a rede é conferida e ligada nas duas máquinas, em todos os perfis)
+- **K0** `network-discovery-all` + `file-printer-sharing-all`, depois da sondagem e antes da primeira tentativa. Já ligado: não pergunta. Desligado: uma confirmação, com aviso se for notebook. Só a ativação da rede; Convidado, senha e spooler são do servidor.
+
+**Cliente, conforme o erro** (só para erros do lado do cliente)
 - **K1** `clear-connections`
 - **K2** `credential-save` (modo conta)
 - **K3** `rpc-named-pipe` → restart (só se o código de conexão disser que o servidor fez o G4)

@@ -60,8 +60,9 @@ public sealed record KnownError(
 
 /// <summary>Passos aplicados juntos, com no máximo um reinício no fim (G1…G4 no servidor, K1…K4 no cliente).</summary>
 /// <param name="When">Passo do grupo que só entra quando a condição vale (ex.: o cliente exige assinatura SMB).</param>
+/// <param name="Always">Preparação que não depende de erro: é conferida e ligada antes da primeira tentativa.</param>
 public sealed record StepGroup(
-    string Id, string Side, string Mode, IReadOnlyList<string> Steps, IReadOnlyDictionary<string, string> When);
+    string Id, string Side, string Mode, IReadOnlyList<string> Steps, IReadOnlyDictionary<string, string> When, bool Always = false);
 
 /// <summary>
 /// O catálogo de conhecimento do compartilhamento: os comandos (com descrição e risco), as regras "erro → passos", os dois
@@ -138,7 +139,7 @@ public sealed class KnowledgeTable
     private sealed record RawError(
         string? Code, string? Name, string? Meaning, List<string>? Causes, List<string>? Fixes, string? Confidence,
         string? Side, Dictionary<string, string>? SideByMode, List<string>? Sensor, List<string>? ClientGroups, string? ConfidenceNote);
-    private sealed record RawGroup(string? Id, string? Side, string? Mode, List<string>? Steps, Dictionary<string, string>? When);
+    private sealed record RawGroup(string? Id, string? Side, string? Mode, List<string>? Steps, Dictionary<string, string>? When, bool Always);
     private sealed record Raw(
         int Version, Dictionary<string, RawStep>? Steps, List<RawRule>? Rules, List<string>? ClientPackage,
         List<string>? ServerPackage, List<RawError>? Errors, List<RawGroup>? Groups);
@@ -225,11 +226,11 @@ public sealed class KnowledgeTable
             foreach (var (id, condition) in g.When ?? [])
                 if (!g.Steps.Contains(id) || !Conditions.Contains(condition))
                     throw new InvalidDataException($"{where}: condição inválida para {id}: {condition}.");
-            groups.Add(new StepGroup(g.Id, side, mode, g.Steps, g.When ?? []));
+            groups.Add(new StepGroup(g.Id, side, mode, g.Steps, g.When ?? [], g.Always));
         }
 
-        // No cliente nada depende da ordem a não ser o risco: menor primeiro. No servidor a ordem é a das dependências.
-        var clientRisks = groups.Where(g => g.Side == "client").Select(g => g.Steps.Max(id => steps[id].Risk)).ToList();
+        // Nos grupos do cliente que respondem a erro, nada depende da ordem a não ser o risco: menor primeiro. No servidor a ordem é a das dependências.
+        var clientRisks = groups.Where(g => g.Side == "client" && !g.Always).Select(g => g.Steps.Max(id => steps[id].Risk)).ToList();
         if (!clientRisks.SequenceEqual(clientRisks.Order()))
             throw new InvalidDataException("Os grupos do cliente precisam ir do menor para o maior risco.");
 

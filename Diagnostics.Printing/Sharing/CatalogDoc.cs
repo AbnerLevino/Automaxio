@@ -90,7 +90,7 @@ public static class CatalogDoc
         Line("| Grupo | Lado | Modo | Passos |");
         Line("|---|---|---|---|");
         foreach (var group in table.Groups)
-            Line($"| {group.Id} | {(group.Side == "client" ? "cliente" : "servidor")} | {ModeText(group.Mode)} | {string.Join(", ", group.Steps.Select(id => $"`{id}`" + (group.When.TryGetValue(id, out var w) ? w == "client-requires-signing" ? " (se o cliente exige assinatura)" : " (se o servidor exige assinatura na entrada)" : "")))} |");
+            Line($"| {group.Id} | {(group.Side == "client" ? "cliente" : "servidor")} | {ModeText(group.Mode)}{(group.Always ? ", sempre, antes da primeira tentativa" : "")} | {string.Join(", ", group.Steps.Select(id => $"`{id}`" + (group.When.TryGetValue(id, out var w) ? w == "client-requires-signing" ? " (se o cliente exige assinatura)" : " (se o servidor exige assinatura na entrada)" : "")))} |");
         Line();
 
         Line("## Comandos");
