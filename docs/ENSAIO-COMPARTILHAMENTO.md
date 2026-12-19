@@ -36,7 +36,7 @@ Comparar `secedit.inf` e `registro.txt`: o botão muda só o `forceguest`?
 | 7 | Impressora descompartilhada no servidor | cliente só orienta; "Tentar de novo" funciona depois de reaplicar | |
 | 8 | Spooler parado no servidor | orienta; "Reaplicar preparo" religa | |
 | 9 | Servidor desligado | porta 445 não responde; cancelar não altera nada no cliente | |
-| 10 | Restaurar proteções nas duas | estado "restaurado" igual ao "antes" | pendente (próxima sessão, lado servidor) |
+| 10 | Restaurar proteções nas duas | estado "restaurado" igual ao "antes" | 2026-12-18, lado servidor: 12/12 desfeitas; registro e contas idênticos; **firewall diferente** (ver Resultados) |
 
 ## 5. Confirmar (perguntas abertas do catálogo)
 - Cada `effect`: vale na hora, ou só depois de reiniciar o spooler ou o serviço Servidor?
@@ -79,4 +79,9 @@ Máquina fora de domínio, Ethernet em rede Privada. O Radmin VPN (perfil Públi
 
 **Cenário 5 (modo conta): incompleto.** A conta `automaxion-print` foi criada (22:34), mas a janela foi fechada para abrir outra antes da verificação e do cartão com a senha. Achado: a janela é de instância única, então não dá para ter uma janela para cada modo.
 
-**Estado deixado na máquina:** os dois modos aplicados juntos. Próxima sessão começa por **Restaurar → desfazer tudo**, coletar `-Momento restaurado` e comparar com `antes`; depois, refazer o modo conta do zero.
+**Cenário 10 (restaurar), lado servidor.** Desfeitas 12/12 linhas, sem falha, pelo mesmo `SharingRestorer.RestoreAsync` do botão "desfazer tudo" (rodado por um executável descartável, sem a janela). Comparação `restaurado` × `antes`:
+- registro, contas e `secedit`: **idênticos**; fila descompartilhada;
+- **firewall diferente:** antes, o perfil Público tinha o compartilhamento de arquivos e impressoras ligado (18 regras: SMB, NetBIOS, eco ICMP, spooler RPC). O diário gravou o grupo como `Previous: 0` e, ao desfazer, desligou todas no Público. Ficou mais protegido do que antes, mas não igual. Provável causa: o perfil só conta como ligado quando todas as regras do grupo estão ligadas (a do "Trabalhador do Serviço de Spooler" estava desligada). Também: ligar o grupo fez o Windows separar regras de vários perfis ("Domain, Private") em cópias por perfil. **Correção:** gravar e restaurar o firewall por regra;
+- `upnphost` voltou a Manual mas segue rodando (antes, parado); `print$` continua (criado pelo Windows ao compartilhar a primeira fila, inofensivo).
+
+**Estado deixado na máquina:** restaurado (o Público ficou fechado, por decisão do autor). Continua a fila de teste "Automaxion Teste". Próxima sessão: corrigir os achados e refazer o modo conta do zero.
