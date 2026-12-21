@@ -2,7 +2,7 @@
 
 ## Diagnóstico: somente leitura
 
-- Toda investigação só lê o computador (consultas WMI `SELECT` e leitura de estado de serviços).
+- Toda investigação só lê o computador (consultas WMI `SELECT`, leitura de estado de serviços e, na conexão da impressora, a lista de dispositivos e chaves de registro; ver a seção "Conexão da impressora").
 - Não exige administrador. Se faltar permissão, a fonte é marcada `PermissionDenied` e o resultado vira `Inconclusive`; o programa não trava.
 - Não executa comandos arbitrários: a única entrada é o id de um diagnóstico já registrado.
 - Não coleta nomes de documentos da fila, conteúdo de arquivos, credenciais ou senhas.
@@ -68,6 +68,15 @@ Duas ajudas novas ("Compartilhar impressora" no computador que tem a impressora 
 - Um antivírus/EDR pode bloquear ou apagar o exe: ele não é assinado e mexe em registro, contas e SMB, o que lembra comportamento de malware.
 - Impressora conectada e credencial salva são **por usuário do Windows**: se o administrador que aprovou o UAC for outra conta que a do cliente, a conexão aparece para o administrador, não para o cliente.
 - Passos de risco alto deixam o computador do cliente menos protegido **depois** que o técnico sai: use "Restaurar proteções" quando o motivo acabar.
+
+## Conexão da impressora (2026-12-21)
+
+Desenho: `docs/superpowers/specs/2026-12-21-conexao-da-impressora-design.md`. A verificação de conexão passa a olhar se a impressora **está conectada**, e não só o que o Windows diz da fila.
+
+- **Fatia USB (leitura local):** lê a lista de dispositivos USB de impressão **inclusive os que não estão presentes** (API de dispositivos do Windows, só consulta) e as chaves `HKLM\SYSTEM\CurrentControlSet\Enum\USBPRINT\...\Device Parameters` (só leitura) para ligar a fila (porta `USB00x`) ao dispositivo. Não escreve nada, não liga log do Windows, não para serviço. Esperado funcionar sem administrador; **a confirmar no ensaio**.
+- **O relatório guarda** o nome da fila, se o dispositivo está presente ou ausente e as datas da última chegada e da última remoção. **Não guarda** o identificador da instância do dispositivo (pode conter o número de série do USB).
+- **Fatia compartilhada (ainda não construída):** vai fazer tráfego de rede a partir do computador do cliente (o servidor responde? o compartilhamento existe?). Esta seção será atualizada **antes** de ela ser escrita.
+- **Limite:** nada disso foi verificado em máquina real além da sonda de leitura de 2026-12-21; ver o ensaio com a impressora conectada e desconectada.
 
 ## Dados que aparecem no relatório
 
