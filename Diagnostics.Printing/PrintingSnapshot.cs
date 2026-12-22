@@ -62,7 +62,7 @@ public sealed class PrintingSnapshotCollector(
         (string Key, string Label) step, ICheck<T> check,
         IProgress<DiagnosticProgress> progress, IProgress<GuidedEvent>? events, CancellationToken cancellationToken)
     {
-        events?.Report(new StepStarted(step.Key, step.Label));
+        events?.Report(new StepStarted(step.Key, step.Label, PrintingSteps.Total));
         var result = await check.RunAsync(progress, cancellationToken);
         events?.Report(new StepFinished(step.Key, step.Label, result.Verdict, result.Summary, PrintingSteps.DetailOf(step.Key, result.Evidence)));
         return result;
@@ -101,6 +101,9 @@ internal static class PrintingSteps
         [Port.Key] = "Get-CimInstance -Query \"SELECT Name, PortName FROM Win32_Printer\"",
         [Driver.Key] = "Get-CimInstance -Namespace root/StandardCimv2 -Query \"SELECT Name, Manufacturer, DriverVersion, PrinterEnvironment FROM MSFT_PrinterDriver\""
     };
+
+    /// <summary>Quantas verificações o conjunto tem (a tela mostra "3 de 7").</summary>
+    public const int Total = 7;
 
     private const int MaxValueLines = 6;
 

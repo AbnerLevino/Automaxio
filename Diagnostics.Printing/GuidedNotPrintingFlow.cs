@@ -25,6 +25,9 @@ public sealed class GuidedNotPrintingFlow(
     private static readonly TimeSpan DefaultCollectTimeout = TimeSpan.FromSeconds(30);
     private const string Headline = "Sintoma investigado: impressora não está imprimindo.";
 
+    /// <summary>O estado dado às impressoras que a pessoa não marcou para analisar (a tela as reconhece por ele).</summary>
+    public const string NotAnalysedText = "não avaliada";
+
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly TimeSpan _collectTimeout = collectTimeout ?? DefaultCollectTimeout;
     private readonly GuidedTimeline _timeline = new(clock ?? TimeProvider.System);
@@ -374,7 +377,7 @@ public sealed class GuidedNotPrintingFlow(
             var name = a.Printer.Name;
             if (!analysis.TargetPrinters.Contains(name, StringComparer.OrdinalIgnoreCase))
             {
-                events.Report(new PrinterStateChanged(name, PrinterCardState.Unknown, "não avaliada"));
+                events.Report(new PrinterStateChanged(name, PrinterCardState.Unknown, NotAnalysedText));
                 continue;
             }
 

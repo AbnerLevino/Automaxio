@@ -217,4 +217,81 @@ public class GuidedBoardRoundsTests
 
         Assert.False(board.Apply(new ActionFinished(record)));
     }
+
+    // ---------- o que foi aplicado ----------
+
+    [Fact]
+    public void Ate_a_primeira_correcao_nada_foi_mudado_e_depois_dela_deixa_de_valer()
+    {
+        var board = new GuidedBoard();
+        Round(board, Bad("state"));
+        board.Apply(new CausesRanked([Cause("PRINTER_PAUSED", "state")]));
+        Assert.False(board.HasApplied);
+
+        Assert.True(board.Apply(new ActionApplied("printing.printer.resume", "Impressora X")));
+
+        Assert.True(board.HasApplied);
+    }
+
+    [Fact]
+    public void A_acao_sabe_de_qual_verificacao_cuidou_na_rodada_de_conferencia()
+    {
+        var board = BoardWithPausedQueueFixed(programApplied: true);
+        var record = new ActionRecord
+        {
+            ActionId = "printing.printer.resume", DisplayName = "Retomar", Level = ActionLevel.N1, PrinterName = "impressora x",
+            StartedAtUtc = DateTimeOffset.UnixEpoch, CompletedAtUtc = DateTimeOffset.UnixEpoch, Status = ActionStatus.Resolved,
+            Confirmed = true, Summary = "retomada"
+        };
+
+        var step = board.StepFor(record);
+
+        Assert.Equal("state", step!.Key);
+        Assert.Equal(StepChange.Corrected, step.Change);
+    }
+
+    [Fact]
+    public void Acao_sem_verificacao_propria_como_a_pagina_de_teste_nao_tem_etapa()
+    {
+        var board = BoardWithPausedQueueFixed(programApplied: true);
+        var record = new ActionRecord
+        {
+            ActionId = "printing.testpage.print", DisplayName = "Página de teste", Level = ActionLevel.N1, PrinterName = "Impressora X",
+            StartedAtUtc = DateTimeOffset.UnixEpoch, CompletedAtUtc = DateTimeOffset.UnixEpoch, Status = ActionStatus.Resolved,
+            Confirmed = true, Summary = "enviada"
+        };
+
+        Assert.Null(board.StepFor(record));
+    }
+
+    // ---------- o fim da rodada ----------
+
+    [Fact]
+    public void Entre_uma_verificacao_e_a_proxima_a_rodada_ainda_nao_terminou()
+    {
+        var board = new GuidedBoard();
+        board.Apply(new StepStarted("a", "A", Total: 3));
+        board.Apply(new StepFinished("a", "A", CheckVerdict.Healthy, "ok"));
+
+        Assert.Equal(3, board.ExpectedSteps);
+        Assert.True(board.IsVerifying, "falta começar a segunda e a terceira");
+
+        board.Apply(new StepStarted("b", "B", Total: 3));
+        board.Apply(new StepFinished("b", "B", CheckVerdict.Healthy, "ok"));
+        board.Apply(new StepStarted("c", "C", Total: 3));
+        board.Apply(new StepFinished("c", "C", CheckVerdict.Healthy, "ok"));
+
+        Assert.False(board.IsVerifying);
+    }
+
+    [Fact]
+    public void Sem_o_total_informado_a_rodada_so_esta_verificando_enquanto_alguma_roda()
+    {
+        var board = new GuidedBoard();
+        board.Apply(new StepStarted("a", "A"));
+        Assert.True(board.IsVerifying);
+
+        board.Apply(new StepFinished("a", "A", CheckVerdict.Healthy, "ok"));
+        Assert.False(board.IsVerifying);
+    }
 }

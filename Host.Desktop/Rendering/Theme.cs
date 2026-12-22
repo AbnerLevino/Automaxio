@@ -29,12 +29,33 @@ public static class Theme
     public static Brush WarningSoft => Get("Brush.WarningSoft");
     public static Brush Neutral => Get("Brush.Neutral");
 
+    // Quadro de verificação: status (texto escuro / fundo claro), etiqueta "precisa de alguém" e bloco estilo terminal.
+    public static Brush StatusOk => Get("Brush.Status.Ok");
+    public static Brush StatusOkSoft => Get("Brush.Status.OkSoft");
+    public static Brush StatusProblem => Get("Brush.Status.Problem");
+    public static Brush StatusProblemSoft => Get("Brush.Status.ProblemSoft");
+    public static Brush StatusUnknown => Get("Brush.Status.Unknown");
+    public static Brush StatusUnknownSoft => Get("Brush.Status.UnknownSoft");
+    public static Brush Person => Get("Brush.Person");
+    public static Brush PersonSoft => Get("Brush.PersonSoft");
+    public static Brush BoardCanvas => Get("Brush.BoardCanvas");
+    public static Brush Terminal => Get("Brush.Terminal");
+    public static Brush TerminalText => Get("Brush.Terminal.Text");
+    public static Brush TerminalCommand => Get("Brush.Terminal.Command");
+    public static Brush TerminalChecked => Get("Brush.Terminal.Checked");
+    public static Brush TerminalMuted => Get("Brush.Terminal.Muted");
+    public static FontFamily Mono => (FontFamily)Application.Current.FindResource("Font.Mono");
+
     public static double ContentMaxWidth => (double)Application.Current.FindResource("ContentMaxWidth");
 
     public static Style PrimaryButton => (Style)Application.Current.FindResource("Button.Primary");
     public static Style SecondaryButton => (Style)Application.Current.FindResource("Button.Secondary");
     public static Style CardButton => (Style)Application.Current.FindResource("Button.Card");
     public static Style StarButton => (Style)Application.Current.FindResource("Button.Star");
+    public static Style AnswerButton => (Style)Application.Current.FindResource("Button.Answer");
+    public static Style AnswerSecondaryButton => (Style)Application.Current.FindResource("Button.AnswerSecondary");
+    public static Style LinkButton => (Style)Application.Current.FindResource("Button.Link");
+    public static Style BoardCard => (Style)Application.Current.FindResource("Border.BoardCard");
     public static Style CommentBox => (Style)Application.Current.FindResource("TextBox.Comment");
 
     private static Brush Get(string key) => (Brush)Application.Current.FindResource(key);

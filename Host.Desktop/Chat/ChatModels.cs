@@ -101,7 +101,10 @@ public static class ReportToChat
     /// trecho que o suporte encontra no painel. Sem identificador (execução que nem chegou a criar o relatório), não há protocolo.
     /// </summary>
     public static string? Protocol(DiagnosticReport report) =>
-        report.ReportId is { } id ? id.ToString("N")[..8].ToUpperInvariant() : null;
+        report.ReportId is { } id ? Protocol(id) : null;
+
+    /// <summary>O mesmo protocolo, a partir do identificador (a janela o mostra desde o começo do atendimento).</summary>
+    public static string Protocol(Guid reportId) => reportId.ToString("N")[..8].ToUpperInvariant();
 
     private static IEnumerable<string> ProtocolLine(DiagnosticReport report) =>
         Protocol(report) is { } protocol ? [$"Protocolo: {protocol}"] : [];

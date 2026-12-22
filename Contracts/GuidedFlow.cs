@@ -40,7 +40,8 @@ public sealed record PrinterDriverCard(string PrinterName, string? DriverName, s
 /// <summary>Uma impressora ganhou um novo estado depois do cruzamento das verificações.</summary>
 public sealed record PrinterStateChanged(string Name, PrinterCardState State, string StateText) : GuidedEvent;
 
-public sealed record StepStarted(string Key, string Label) : GuidedEvent;
+/// <param name="Total">Quantas verificações esta rodada terá (para a tela dizer "3 de 7" e saber quando terminou); 0 = não informado.</param>
+public sealed record StepStarted(string Key, string Label, int Total = 0) : GuidedEvent;
 
 /// <summary>
 /// Para quem quer ver "como o Windows disse isso": o comando equivalente (só para ler; o programa NÃO o executa como texto)

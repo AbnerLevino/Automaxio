@@ -180,4 +180,15 @@ public class GuidedRankingEventsTests
         Assert.All(report.Timeline, entry => Assert.Contains(entry.Kind.ToString(), kinds));
         Assert.DoesNotContain(report.Timeline, e => e.Text.Contains("CausesRanked") || e.Text.Contains("ActionApplied"));
     }
+
+    [Fact]
+    public async Task Cada_verificacao_que_comeca_diz_quantas_a_rodada_tem()
+    {
+        var events = new EventLog();
+        await new GuidedWorld().Scenario().AnalyzeAsync(new NullDiagnosticProgress(), CancellationToken.None, events);
+
+        var started = events.Of<StepStarted>().ToList();
+        Assert.Equal(7, started.Count);
+        Assert.All(started, s => Assert.Equal(started.Count, s.Total));
+    }
 }

@@ -48,8 +48,20 @@ public sealed class GuidedBoard
     /// <summary>As verificações cuja causa foi alvo de uma correção na rodada atual (valem a partir da próxima).</summary>
     private HashSet<string> _applied = [];
 
+    /// <summary>De qual verificação cada correção cuidou (a verificação da causa que ela resolveria).</summary>
+    private readonly Dictionary<(string ActionId, string? Printer), string> _actionSteps = [];
+
     public IReadOnlyList<StepRow> Steps => _steps;
     public IReadOnlyList<PrinterRow> Printers => _printers;
+
+    /// <summary>Uma correção do programa já rodou: dali em diante, "nada foi mudado no seu computador" deixa de ser verdade.</summary>
+    public bool HasApplied { get; private set; }
+
+    /// <summary>A verificação (na rodada atual) de que a correção <paramref name="record"/> cuidou; null = não se sabe ou a ação não tem verificação própria.</summary>
+    public StepRow? StepFor(ActionRecord record) =>
+        _actionSteps.TryGetValue((record.ActionId, record.PrinterName?.ToUpperInvariant()), out var key)
+            ? _steps.FirstOrDefault(s => s.Key == key)
+            : null;
 
     /// <summary>As causas da rodada atual, em ordem. Só vale depois de <see cref="HasRanking"/>.</summary>
     public IReadOnlyList<RankedCause> Causes => _causes;
@@ -77,8 +89,11 @@ public sealed class GuidedBoard
     /// <summary>Depois da conferência, nada impede de imprimir. É a leitura do computador, não a palavra do usuário.</summary>
     public bool ResolvedByReading => HasNoBlockingCause && IsRecheck;
 
-    /// <summary>Alguma verificação ainda está rodando.</summary>
-    public bool IsVerifying => _steps.Any(s => s.Status == StepStatus.Running);
+    /// <summary>Quantas verificações a rodada atual terá, como o fluxo informou; 0 = não se sabe.</summary>
+    public int ExpectedSteps { get; private set; }
+
+    /// <summary>A rodada ainda não terminou: alguma verificação roda agora ou faltam verificações a começar (entre uma e outra não há "pronto").</summary>
+    public bool IsVerifying => _steps.Any(s => s.Status == StepStatus.Running) || _steps.Count < ExpectedSteps;
 
     public StepCounts Counts => new(
         _steps.Count(s => s.Status == StepStatus.Healthy), _steps.Count(s => s.Status == StepStatus.Problem),
@@ -97,6 +112,7 @@ public sealed class GuidedBoard
                 // guardando o que a anterior disse para marcar o que mudou.
                 if (_steps.Any(r => r.Key == s.Key)) StartNewRound();
                 else if (Round == 0) Round = 1;
+                if (s.Total > 0) ExpectedSteps = s.Total;
                 _steps.Add(new StepRow(s.Key, s.Label, StepStatus.Running, null));
                 return true;
 
@@ -115,8 +131,12 @@ public sealed class GuidedBoard
             case ActionApplied a:
                 // A causa que a ação resolveria diz em qual verificação procurar a mudança na próxima rodada.
                 foreach (var cause in _causes.Where(c => c.CandidateActionId == a.ActionId && SamePrinter(c.PrinterName, a.PrinterName)))
+                {
                     _applied.Add(cause.StepKey);
-                return false;
+                    _actionSteps[(a.ActionId, a.PrinterName?.ToUpperInvariant())] = cause.StepKey;
+                }
+                HasApplied = true;
+                return true;
 
             case ActionFinished f:
                 _actions.Add(f.Record);
