@@ -115,6 +115,7 @@ public sealed class GuidedNotPrintingFlow(
         }
 
         PublishPrinterStates(events, snapshot, analysis);
+        PublishRanking(events, analysis);
 
         // 2. Sem causa: o motor não finge que está tudo bem. A página de teste deixa o usuário conferir com os próprios olhos.
         if (analysis.Primary is not { } primary)
@@ -187,10 +188,12 @@ public sealed class GuidedNotPrintingFlow(
                 return new FlowClosing(FlowResult.NotResolved, ClosingBasis.None, record.Summary);
         }
 
-        // A ação rodou. O usuário vê a conferência acontecer: as seis verificações rodam de novo e os cartões mudam.
+        // A ação rodou. O usuário vê a conferência acontecer: as sete verificações rodam de novo e os cartões mudam.
+        if (Executed(record)) events.Report(new ActionApplied(record.ActionId, record.PrinterName));
         Say(events, "Vou conferir de novo para ter certeza.");
         var (snapshot, analysis) = await AnalyzeAsync(events, scope, ct);
         PublishPrinterStates(events, snapshot, analysis);
+        PublishRanking(events, analysis);
         events.Report(new ActionFinished(record));   // agora sim: o resultado, depois de conferido
 
         var objective = record.Status switch
@@ -294,6 +297,7 @@ public sealed class GuidedNotPrintingFlow(
             var (snapshot, analysis) = await AnalyzeAsync(events, scope, ct);
             // A nova rodada reenvia as impressoras no estado inicial: os cartões precisam do estado atualizado.
             PublishPrinterStates(events, snapshot, analysis);
+            PublishRanking(events, analysis);
 
             if (analysis.Primary is { } now)
             {
@@ -383,6 +387,34 @@ public sealed class GuidedNotPrintingFlow(
                 events.Report(new PrinterStateChanged(name, PrinterCardState.Ok, "nada encontrado"));
         }
     }
+
+    /// <summary>
+    /// Diz à tela todas as causas desta rodada, em ordem, e qual é a ativa (a principal, a que o fluxo trata). O tratamento
+    /// segue a mesma regra do fluxo: ação conhecida = o programa corrige; erro do equipamento = uma pessoa; o resto = suporte.
+    /// </summary>
+    private void PublishRanking(IProgress<GuidedEvent> events, ScenarioAnalysis analysis)
+    {
+        var primary = analysis.Primary;
+        events.Report(new CausesRanked([.. analysis.Causes.Select(c => new RankedCause(
+            c.Code, c.Title, c.Description, c.PrinterName, c.CandidateActionId, TreatmentOf(c), StepKeyOf(c.Code),
+            c.IsBlocking, IsActive: ReferenceEquals(c, primary)))]));
+    }
+
+    private CauseTreatment TreatmentOf(ProbableCause cause) =>
+        cause.CandidateActionId is { } id && catalog.Find(id) is not null ? CauseTreatment.Fix
+        : NeedsPersonAtEquipment(cause) ? CauseTreatment.Person
+        : CauseTreatment.Support;
+
+    /// <summary>Em qual das sete verificações cada causa aparece.</summary>
+    private static string StepKeyOf(string causeCode) => causeCode switch
+    {
+        CauseCodes.SpoolerNotRunning => PrintingSteps.Spooler.Key,
+        CauseCodes.PrinterNoPort => PrintingSteps.Port.Key,
+        CauseCodes.DeviceError => PrintingSteps.DeviceError.Key,
+        CauseCodes.StuckJobs => PrintingSteps.Queue.Key,
+        CauseCodes.DefaultIsVirtual or CauseCodes.NoDefaultPrinter => PrintingSteps.DefaultPrinter.Key,
+        _ => PrintingSteps.PrinterState.Key   // pausada, offline, erro ou aviso do equipamento
+    };
 
     private static string ShortLabel(ProbableCause cause) => cause.Code switch
     {

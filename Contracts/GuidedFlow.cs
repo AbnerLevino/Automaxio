@@ -42,7 +42,36 @@ public sealed record PrinterStateChanged(string Name, PrinterCardState State, st
 
 public sealed record StepStarted(string Key, string Label) : GuidedEvent;
 
-public sealed record StepFinished(string Key, string Label, CheckVerdict Verdict, string Summary) : GuidedEvent;
+/// <summary>
+/// Para quem quer ver "como o Windows disse isso": o comando equivalente (só para ler; o programa NÃO o executa como texto)
+/// e o que foi lido, em linhas.
+/// </summary>
+/// <param name="EquivalentCommand">O comando de PowerShell que faria a mesma leitura, de uma tabela fixa por verificação.</param>
+/// <param name="ValueRead">O que a leitura trouxe, uma informação por linha; null = a verificação não trouxe detalhe.</param>
+public sealed record StepDetail(string EquivalentCommand, string? ValueRead);
+
+public sealed record StepFinished(string Key, string Label, CheckVerdict Verdict, string Summary, StepDetail? Detail = null) : GuidedEvent;
+
+/// <summary>Quem resolve uma causa: o programa (com o ok do usuário), uma pessoa diante do equipamento ou o suporte.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum CauseTreatment { Fix, Person, Support }
+
+/// <param name="StepKey">A verificação onde essa causa aparece (a chave de <see cref="StepFinished"/>), para a tela ligar uma à outra.</param>
+/// <param name="IsBlocking">false = só um aviso (pouco papel ou toner), que não explica por que nada sai.</param>
+/// <param name="IsActive">true = a causa que o fluxo trata agora; as outras ficam para depois.</param>
+public sealed record RankedCause(
+    string Code, string Title, string Description, string? PrinterName, string? CandidateActionId,
+    CauseTreatment Treatment, string StepKey, bool IsBlocking, bool IsActive);
+
+/// <summary>
+/// Todas as causas que o cruzamento achou nesta rodada, na ordem de quem bloqueia mais, com o tratamento de cada uma.
+/// Vem uma vez a cada rodada de verificação (a lista vazia diz que nada sobrou). <see cref="CauseFound"/> continua sendo
+/// só a principal.
+/// </summary>
+public sealed record CausesRanked(IReadOnlyList<RankedCause> Causes) : GuidedEvent;
+
+/// <summary>Uma correção rodou (ainda sem conferência). A tela usa para distinguir "corrigido agora" de "resolvido agora".</summary>
+public sealed record ActionApplied(string ActionId, string? PrinterName) : GuidedEvent;
 
 /// <param name="CandidateActionId">Ação que resolveria a causa; null = só orientação ao usuário.</param>
 public sealed record CauseFound(

@@ -64,7 +64,7 @@ public sealed class PrintingSnapshotCollector(
     {
         events?.Report(new StepStarted(step.Key, step.Label));
         var result = await check.RunAsync(progress, cancellationToken);
-        events?.Report(new StepFinished(step.Key, step.Label, result.Verdict, result.Summary));
+        events?.Report(new StepFinished(step.Key, step.Label, result.Verdict, result.Summary, PrintingSteps.DetailOf(step.Key, result.Evidence)));
         return result;
     }
 
@@ -86,4 +86,31 @@ internal static class PrintingSteps
     public static readonly (string Key, string Label) DefaultPrinter = ("default", "Impressora padrão");
     public static readonly (string Key, string Label) Port = ("port", "Portas");
     public static readonly (string Key, string Label) Driver = ("driver", "Driver de impressão");
+
+    /// <summary>
+    /// O comando equivalente de cada verificação: a mesma consulta que o programa faz (a do provedor WMI), escrita como
+    /// PowerShell para o usuário entender. Tabela fixa; é só para ler, o programa nunca a executa como texto.
+    /// </summary>
+    private static readonly Dictionary<string, string> Commands = new()
+    {
+        [Spooler.Key] = "Get-CimInstance -Query \"SELECT Name, State, StartMode FROM Win32_Service WHERE Name = 'Spooler'\"",
+        [PrinterState.Key] = "Get-CimInstance -Query \"SELECT Name, PortName, WorkOffline, ExtendedPrinterStatus, DetectedErrorState, Default, DriverName FROM Win32_Printer\"",
+        [Queue.Key] = "Get-CimInstance -Query \"SELECT Name, StatusMask FROM Win32_PrintJob\"",
+        [DeviceError.Key] = "Get-CimInstance -Query \"SELECT Name, DeviceID, ConfigManagerErrorCode FROM Win32_PnPEntity WHERE PNPClass = 'Printer' OR PNPClass = 'PrintQueue' OR Service = 'usbprint'\"",
+        [DefaultPrinter.Key] = "Get-CimInstance -Query \"SELECT Name, Default FROM Win32_Printer\"",
+        [Port.Key] = "Get-CimInstance -Query \"SELECT Name, PortName FROM Win32_Printer\"",
+        [Driver.Key] = "Get-CimInstance -Namespace root/StandardCimv2 -Query \"SELECT Name, Manufacturer, DriverVersion, PrinterEnvironment FROM MSFT_PrinterDriver\""
+    };
+
+    private const int MaxValueLines = 6;
+
+    /// <summary>O detalhe de uma verificação para o "Ver mais": o comando equivalente e o que foi lido (a evidência, em linhas).</summary>
+    public static StepDetail? DetailOf(string key, IReadOnlyList<Evidence> evidence)
+    {
+        if (!Commands.TryGetValue(key, out var command)) return null;
+        var lines = evidence.Select(e => e.Description).ToList();
+        var value = lines.Count == 0 ? null
+            : string.Join("\n", lines.Take(MaxValueLines)) + (lines.Count > MaxValueLines ? $"\n… e mais {lines.Count - MaxValueLines}" : "");
+        return new StepDetail(command, value);
+    }
 }
