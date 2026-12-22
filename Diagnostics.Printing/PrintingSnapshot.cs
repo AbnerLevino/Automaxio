@@ -1,4 +1,5 @@
 using AutomationPlatform.Contracts;
+using AutomationPlatform.Diagnostics.Printing.Identification;
 
 namespace AutomationPlatform.Diagnostics.Printing;
 
@@ -10,7 +11,8 @@ public sealed record PrintingSnapshot(
     CheckResult<IReadOnlyList<PrintDeviceInfo>> DeviceError,
     CheckResult<DefaultPrinterFacts> DefaultPrinter,
     CheckResult<IReadOnlyList<PrinterPortInfo>> Port,
-    CheckResult<IReadOnlyList<PrinterDriverFacts>> Driver)
+    CheckResult<IReadOnlyList<PrinterDriverFacts>> Driver,
+    UsbIdentificationFacts? Identification = null)
 {
     /// <summary>Todas as verificações, com o prefixo usado nos ids das evidências.</summary>
     internal IEnumerable<(string Key, string Label, CheckVerdict Verdict, string Summary,
@@ -34,11 +36,15 @@ public sealed class PrintingSnapshotCollector(
     ICheck<IReadOnlyList<PrintDeviceInfo>> deviceError,
     ICheck<DefaultPrinterFacts> defaultPrinter,
     ICheck<IReadOnlyList<PrinterPortInfo>> port,
-    ICheck<IReadOnlyList<PrinterDriverFacts>> driver)
+    ICheck<IReadOnlyList<PrinterDriverFacts>> driver,
+    ICheck<UsbIdentificationFacts>? identification = null)
 {
-    public static PrintingSnapshotCollector Create(IPrintSystemProvider system, IPrintDeviceProvider devices) =>
+    /// <param name="connection">Quando informado, a verificação "Dispositivos" também identifica o modelo das impressoras USB.</param>
+    public static PrintingSnapshotCollector Create(
+        IPrintSystemProvider system, IPrintDeviceProvider devices, IPrinterConnectionProvider? connection = null) =>
         new(new SpoolerCheck(system), new PrinterStateCheck(system), new QueueCheck(system),
-            new DeviceErrorCheck(devices), new DefaultPrinterCheck(system), new PortCheck(system), new DriverCheck(system));
+            new DeviceErrorCheck(devices), new DefaultPrinterCheck(system), new PortCheck(system), new DriverCheck(system),
+            connection is null ? null : new PrinterIdentificationCheck(system, connection));
 
     /// <param name="events">Quando informado, recebe uma etapa por verificação e as impressoras achadas, para a tela desenhar.</param>
     public async Task<PrintingSnapshot> CollectAsync(
@@ -48,15 +54,44 @@ public sealed class PrintingSnapshotCollector(
         var stateResult = await Step(PrintingSteps.PrinterState, printerState, progress, events, cancellationToken);
         events?.Report(new PrintersFound(CardsFrom(stateResult)));
         var queueResult = await Step(PrintingSteps.Queue, queue, progress, events, cancellationToken);
-        var deviceResult = await Step(PrintingSteps.DeviceError, deviceError, progress, events, cancellationToken);
+        var (deviceResult, identified) = await DeviceStep(progress, events, cancellationToken);
         var defaultResult = await Step(PrintingSteps.DefaultPrinter, defaultPrinter, progress, events, cancellationToken);
         var portResult = await Step(PrintingSteps.Port, port, progress, events, cancellationToken);
         var driverResult = await Step(PrintingSteps.Driver, driver, progress, events, cancellationToken);
         if (driverResult.Facts is { } drivers)
             events?.Report(new PrinterDriversFound(drivers.Where(d => !d.IsVirtual)
                 .Select(d => new PrinterDriverCard(d.PrinterName, d.DriverName, d.DriverVersion, d.Manufacturer)).ToList()));
-        return new(spoolerResult, stateResult, queueResult, deviceResult, defaultResult, portResult, driverResult);
+        return new(spoolerResult, stateResult, queueResult, deviceResult, defaultResult, portResult, driverResult, identified);
     }
+
+    /// <summary>
+    /// "Dispositivos de impressão": o erro reportado pelo Windows e, quando há como ler, o modelo de cada impressora USB.
+    /// As duas leituras viram UMA etapa na tela (continua "4 de 7").
+    /// </summary>
+    private async Task<(CheckResult<IReadOnlyList<PrintDeviceInfo>> Result, UsbIdentificationFacts? Identified)> DeviceStep(
+        IProgress<DiagnosticProgress> progress, IProgress<GuidedEvent>? events, CancellationToken cancellationToken)
+    {
+        var step = PrintingSteps.DeviceError;
+        events?.Report(new StepStarted(step.Key, step.Label, PrintingSteps.Total));
+        var result = await deviceError.RunAsync(progress, cancellationToken);
+        UsbIdentificationFacts? identified = null;
+        if (identification is not null)
+        {
+            var found = await identification.RunAsync(progress, cancellationToken);
+            result = PrinterIdentificationCheck.MergeInto(result, found);
+            identified = found.Facts;
+            foreach (var p in found.Facts?.Printers ?? [])
+                events?.Report(new ConnectionChecked(p.Describe(), ConnectionData(p)));
+        }
+        events?.Report(new StepFinished(step.Key, step.Label, result.Verdict, result.Summary, PrintingSteps.DetailOf(step.Key, result.Evidence)));
+        return (result, identified);
+    }
+
+    private static IReadOnlyDictionary<string, string> ConnectionData(PrinterIdentification p) =>
+        GuidedTimeline.D("type", "connection-check", "printer", p.PrinterName, "port", p.PortName, "status", p.Status.ToString(),
+            "source", p.Source?.ToString(), "model", p.ModelText is { Length: > 0 } m ? m : null, "catalogId", p.CatalogId,
+            "textMayBeCut", p.TextMayBeCut ? "true" : null, "vid", p.UsbVid, "pid", p.UsbPid,
+            "errorCode", p.ErrorCode?.ToString(), "queueDriver", p.QueueDriver, "queueDisagrees", p.QueueDisagrees ? "true" : null);
 
     private static async Task<CheckResult<T>> Step<T>(
         (string Key, string Label) step, ICheck<T> check,
@@ -96,7 +131,8 @@ internal static class PrintingSteps
         [Spooler.Key] = "Get-CimInstance -Query \"SELECT Name, State, StartMode FROM Win32_Service WHERE Name = 'Spooler'\"",
         [PrinterState.Key] = "Get-CimInstance -Query \"SELECT Name, PortName, WorkOffline, ExtendedPrinterStatus, DetectedErrorState, Default, DriverName FROM Win32_Printer\"",
         [Queue.Key] = "Get-CimInstance -Query \"SELECT Name, StatusMask FROM Win32_PrintJob\"",
-        [DeviceError.Key] = "Get-CimInstance -Query \"SELECT Name, DeviceID, ConfigManagerErrorCode FROM Win32_PnPEntity WHERE PNPClass = 'Printer' OR PNPClass = 'PrintQueue' OR Service = 'usbprint'\"",
+        [DeviceError.Key] = "Get-CimInstance -Query \"SELECT Name, DeviceID, ConfigManagerErrorCode FROM Win32_PnPEntity WHERE PNPClass = 'Printer' OR PNPClass = 'PrintQueue' OR Service = 'usbprint'\"" +
+            "\nGet-PnpDevice | Where-Object InstanceId -like 'USBPRINT\\*'   # inclui os desconectados; a porta fica em Enum\\USBPRINT\\...\\Device Parameters",
         [DefaultPrinter.Key] = "Get-CimInstance -Query \"SELECT Name, Default FROM Win32_Printer\"",
         [Port.Key] = "Get-CimInstance -Query \"SELECT Name, PortName FROM Win32_Printer\"",
         [Driver.Key] = "Get-CimInstance -Namespace root/StandardCimv2 -Query \"SELECT Name, Manufacturer, DriverVersion, PrinterEnvironment FROM MSFT_PrinterDriver\""

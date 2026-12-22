@@ -12,11 +12,11 @@ namespace AutomationPlatform.Platform.Windows;
 public static class PrintingComposition
 {
     public static DiagnosticRegistry CreateRegistry() =>
-        CreateRegistry(new WmiPrintSystemProvider(), new WmiPrintDeviceProvider());
+        CreateRegistry(new WmiPrintSystemProvider(), new WmiPrintDeviceProvider(), new WindowsPrinterConnectionProvider());
 
     /// <summary>Mesmos diagnósticos sobre dados falsos (modo demonstração); null se o cenário não existe.</summary>
     public static DiagnosticRegistry? CreateDemoRegistry(string scenario) =>
-        DemoPrintingProvider.Create(scenario) is { } demo ? CreateRegistry(demo, demo) : null;
+        DemoPrintingProvider.Create(scenario) is { } demo ? CreateRegistry(demo, demo, demo) : null;
 
     /// <summary>
     /// O que o fluxo guiado usa: o cenário "Impressora não imprime" e as correções que a automação sabe fazer.
@@ -29,11 +29,12 @@ public static class PrintingComposition
     /// numa pasta protegida; para desenvolvimento, AUTOMAXION_DEV_ELEVATED=1 libera uma pasta comum (com aviso no resultado).
     /// </summary>
     public static GuidedParts CreateGuidedParts() =>
-        CreateGuidedParts(new WmiPrintSystemProvider(), new WmiPrintDeviceProvider(), new WmiPrinterControl(), CreateElevatedExecutor());
+        CreateGuidedParts(
+            new WmiPrintSystemProvider(), new WmiPrintDeviceProvider(), new WindowsPrinterConnectionProvider(), new WmiPrinterControl(), CreateElevatedExecutor());
 
     /// <summary>Sobre dados falsos (modo demonstração: até as correções, e a "aprovação do administrador", só mudam os dados falsos); null se o cenário não existe.</summary>
     public static GuidedParts? CreateDemoGuidedParts(string scenario) =>
-        DemoPrintingProvider.Create(scenario) is { } demo ? CreateGuidedParts(demo, demo, demo, demo) : null;
+        DemoPrintingProvider.Create(scenario) is { } demo ? CreateGuidedParts(demo, demo, demo, demo, demo) : null;
 
     /// <summary>
     /// Quem executa as ações que exigem administrador. Se o programa JÁ roda como administrador (exe "sempre administrador"),
@@ -49,15 +50,16 @@ public static class PrintingComposition
         new ElevatedLaunchOptions(AllowUnprotectedFolder: Environment.GetEnvironmentVariable("AUTOMAXION_DEV_ELEVATED") == "1"));
 
     private static GuidedParts CreateGuidedParts(
-        IPrintSystemProvider system, IPrintDeviceProvider devices, IPrinterControl control, IElevatedExecutor elevated) =>
-        new(NotPrintingScenario.Create(system, devices),
+        IPrintSystemProvider system, IPrintDeviceProvider devices, IPrinterConnectionProvider connection, IPrinterControl control, IElevatedExecutor elevated) =>
+        new(NotPrintingScenario.Create(system, devices, connection),
             [new ResumePrinterAction(system, control), new PrintTestPageAction(system, control), new RestartSpoolerAction(system, elevated)]);
 
-    private static DiagnosticRegistry CreateRegistry(IPrintSystemProvider systemProvider, IPrintDeviceProvider deviceProvider)
+    private static DiagnosticRegistry CreateRegistry(
+        IPrintSystemProvider systemProvider, IPrintDeviceProvider deviceProvider, IPrinterConnectionProvider connectionProvider)
     {
         var registry = new DiagnosticRegistry();
-        registry.Register(NotPrintingScenario.Create(systemProvider, deviceProvider));
-        registry.Register(FullPrintingDiagnostic.Create(systemProvider, deviceProvider));
+        registry.Register(NotPrintingScenario.Create(systemProvider, deviceProvider, connectionProvider));
+        registry.Register(FullPrintingDiagnostic.Create(systemProvider, deviceProvider, connectionProvider));
         registry.Register(new PrinterRecognitionDiagnostic(deviceProvider));
         registry.Register(new CheckDiagnostic<IReadOnlyList<PrintDeviceInfo>>(new DeviceErrorCheck(deviceProvider)));
         registry.Register(new CheckDiagnostic<DefaultPrinterFacts>(new DefaultPrinterCheck(systemProvider)));

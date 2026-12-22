@@ -41,9 +41,13 @@ public sealed class WindowsPrinterConnectionProvider : IPrinterConnectionProvide
                 if (ReadBool(set, ref data, PresentKey) is not { } present) continue;
                 if (PortOf(set, ref data) is not { } port) continue;
 
+                // O dispositivo USB "pai" do nó de impressão é onde ficam o VID e o PID.
+                var (vid, pid) = UsbIdsOf(ReadString(set, ref data, ParentKey));
                 devices.Add(new UsbPrintDeviceInfo(
                     port, ReadString(set, ref data, FriendlyNameKey) ?? ReadString(set, ref data, DescriptionKey) ?? port,
-                    present, ReadDate(set, ref data, LastArrivalKey), ReadDate(set, ref data, LastRemovalKey)));
+                    present, ReadDate(set, ref data, LastArrivalKey), ReadDate(set, ref data, LastRemovalKey),
+                    ReadUInt(set, ref data, ProblemCodeKey) is { } code ? (int)code : null,
+                    ReadStrings(set, ref data, HardwareIdsKey), ReadStrings(set, ref data, CompatibleIdsKey), vid, pid));
             }
             return SourceResult<UsbPrintDeviceInfo>.Ok(devices);
         }
@@ -53,12 +57,75 @@ public sealed class WindowsPrinterConnectionProvider : IPrinterConnectionProvide
         }
     }
 
-    /// <summary>A porta (USB001...) gravada pelo Windows nos parâmetros do dispositivo; null = não achou.</summary>
-    private static string? PortOf(IntPtr set, ref DeviceInfoData data)
+    public Task<SourceResult<UsbProblemDeviceInfo>> GetUsbDevicesWithErrorAsync(CancellationToken cancellationToken) =>
+        Task.Run(() => ReadUsbWithError(cancellationToken), cancellationToken);
+
+    /// <summary>
+    /// Os dispositivos USB presentes com código de erro. É onde cai a impressora conectada sem driver: sem driver ela não
+    /// vira USBPRINT. O VID/PID sai do id da instância (o número de série, que vem depois, nunca é guardado).
+    /// </summary>
+    private static SourceResult<UsbProblemDeviceInfo> ReadUsbWithError(CancellationToken ct)
+    {
+        var set = SetupDiGetClassDevsW(IntPtr.Zero, "USB", IntPtr.Zero, DigcfAllClasses | DigcfPresent);
+        if (set == InvalidHandle)
+            return SourceResult<UsbProblemDeviceInfo>.Fail(SourceStatus.Unavailable, new Win32Exception(Marshal.GetLastWin32Error()).Message);
+
+        try
+        {
+            var found = new List<UsbProblemDeviceInfo>();
+            for (uint index = 0; ; index++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var data = new DeviceInfoData { Size = (uint)Marshal.SizeOf<DeviceInfoData>() };
+                if (!SetupDiEnumDeviceInfo(set, index, ref data)) break;
+
+                if (ReadUInt(set, ref data, ProblemCodeKey) is not { } code || code == 0) continue;
+                var (vid, pid) = UsbIdsOf(InstanceIdOf(set, ref data));
+                var ids = ReadStrings(set, ref data, HardwareIdsKey).Concat(ReadStrings(set, ref data, CompatibleIdsKey));
+                found.Add(new UsbProblemDeviceInfo(
+                    ReadString(set, ref data, FriendlyNameKey) ?? ReadString(set, ref data, DescriptionKey) ?? "Dispositivo USB",
+                    vid, pid, (int)code, ids.Any(i => i.Contains("Class_07", StringComparison.OrdinalIgnoreCase))));
+            }
+            return SourceResult<UsbProblemDeviceInfo>.Ok(found);
+        }
+        finally
+        {
+            SetupDiDestroyDeviceInfoList(set);
+        }
+    }
+
+    private static string? InstanceIdOf(IntPtr set, ref DeviceInfoData data)
     {
         var id = new char[512];
         if (!SetupDiGetDeviceInstanceIdW(set, ref data, id, (uint)id.Length, out var length)) return null;
-        var instanceId = new string(id, 0, (int)length).TrimEnd('\0');
+        return new string(id, 0, (int)length).TrimEnd('\0');
+    }
+
+    /// <summary>VID e PID (4 hexadecimais cada) de um id como <c>USB\VID_1664&amp;PID_019A\...</c>; nada além disso é lido.</summary>
+    private static (string? Vid, string? Pid) UsbIdsOf(string? instanceId) =>
+        instanceId is not null && UsbIds.Match(instanceId) is { Success: true } m
+            ? (m.Groups[1].Value.ToUpperInvariant(), m.Groups[2].Value.ToUpperInvariant())
+            : (null, null);
+
+    private static readonly System.Text.RegularExpressions.Regex UsbIds =
+        new("VID_([0-9A-Fa-f]{4})&PID_([0-9A-Fa-f]{4})", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private static uint? ReadUInt(IntPtr set, ref DeviceInfoData data, DevPropKey key) =>
+        Read(set, ref data, key, 4) is { } bytes ? BitConverter.ToUInt32(bytes, 0) : null;
+
+    /// <summary>Propriedade de várias linhas (IDs de hardware): o Windows devolve os textos separados por caractere nulo.</summary>
+    private static IReadOnlyList<string> ReadStrings(IntPtr set, ref DeviceInfoData data, DevPropKey key)
+    {
+        if (!SetupDiGetDevicePropertyW(set, ref data, ref key, out _, null, 0, out var needed, 0) && needed == 0) return [];
+        var buffer = new byte[needed];
+        if (!SetupDiGetDevicePropertyW(set, ref data, ref key, out _, buffer, needed, out _, 0)) return [];
+        return System.Text.Encoding.Unicode.GetString(buffer).Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    /// <summary>A porta (USB001...) gravada pelo Windows nos parâmetros do dispositivo; null = não achou.</summary>
+    private static string? PortOf(IntPtr set, ref DeviceInfoData data)
+    {
+        if (InstanceIdOf(set, ref data) is not { } instanceId) return null;
         try
         {
             using var key = Registry.LocalMachine.OpenSubKey(EnumKey + instanceId + @"\Device Parameters");
@@ -98,6 +165,7 @@ public sealed class WindowsPrinterConnectionProvider : IPrinterConnectionProvide
 
     private static readonly IntPtr InvalidHandle = new(-1);
     private const uint DigcfAllClasses = 0x00000004;
+    private const uint DigcfPresent = 0x00000002;
 
     // Chaves das propriedades (devpkey.h): presente agora, datas, nome.
     private static readonly DevPropKey PresentKey = new(new Guid("540b947e-8b40-45bc-a8a2-6a0b894cbda2"), 5);
@@ -105,6 +173,10 @@ public sealed class WindowsPrinterConnectionProvider : IPrinterConnectionProvide
     private static readonly DevPropKey LastRemovalKey = new(new Guid("83da6326-97a6-4088-9453-a1923f573b29"), 103);
     private static readonly DevPropKey FriendlyNameKey = new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 14);
     private static readonly DevPropKey DescriptionKey = new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 2);
+    private static readonly DevPropKey HardwareIdsKey = new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 3);
+    private static readonly DevPropKey CompatibleIdsKey = new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 4);
+    private static readonly DevPropKey ProblemCodeKey = new(new Guid("4340a6c5-93fa-4706-972c-7b648008a5a7"), 3);
+    private static readonly DevPropKey ParentKey = new(new Guid("4340a6c5-93fa-4706-972c-7b648008a5a7"), 8);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct DeviceInfoData

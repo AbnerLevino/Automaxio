@@ -162,3 +162,10 @@ public interface IReportSink
 /// ao registro e ao suporte; a tela do usuário NÃO a mostra, porque tem a própria linguagem simples.
 /// </summary>
 public sealed record TechnicalNote(string Message) : GuidedEvent;
+
+/// <summary>
+/// Um fato medido sobre a conexão de uma impressora (ex.: o modelo que o USB mostra e de onde veio). Vai para a linha do
+/// tempo do relatório como observação técnica com dados (<c>type = connection-check</c>); a tela não o desenha à parte,
+/// porque o mesmo texto já aparece na verificação "Dispositivos de impressão".
+/// </summary>
+public sealed record ConnectionChecked(string Message, IReadOnlyDictionary<string, string> Data) : GuidedEvent;

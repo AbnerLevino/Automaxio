@@ -15,8 +15,9 @@ public sealed class NotPrintingScenario(PrintingSnapshotCollector collector) : I
     public string DisplayName => "Impressora não está imprimindo";
     public string Symptom => "Impressora não está imprimindo";
 
-    public static NotPrintingScenario Create(IPrintSystemProvider system, IPrintDeviceProvider devices) =>
-        new(PrintingSnapshotCollector.Create(system, devices));
+    public static NotPrintingScenario Create(
+        IPrintSystemProvider system, IPrintDeviceProvider devices, IPrinterConnectionProvider? connection = null) =>
+        new(PrintingSnapshotCollector.Create(system, devices, connection));
 
     /// <summary>Análise tipada (causas, ações candidatas), usada pelas fases de correção e interação.</summary>
     public async Task<(PrintingSnapshot Snapshot, ScenarioAnalysis Analysis)> AnalyzeAsync(

@@ -7,7 +7,7 @@ namespace AutomationPlatform.Platform.Windows;
 /// Dados FALSOS de impressão, só para ver a janela reagir a cada problema sem mexer no Windows.
 /// Nada aqui lê ou altera o computador: até as "correções" só mudam estes dados falsos. Quem usa tem de deixar claro na tela que é demonstração.
 /// </summary>
-public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDeviceProvider, IPrinterControl, IElevatedExecutor
+public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDeviceProvider, IPrinterConnectionProvider, IPrinterControl, IElevatedExecutor
 {
     private const string Usb = "HP LaserJet (demo)";
     private const string Pdf = "Microsoft Print to PDF";
@@ -43,10 +43,17 @@ public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDevicePro
         ["padrao-virtual"] = "Padrão é o PDF, com impressora física instalada",
         ["sem-impressora"] = "Nenhuma impressora física",
         ["sem-acesso"] = "Windows nega a leitura (resultado inconclusivo)",
-        ["varias"] = "Várias causas ao mesmo tempo"
+        ["varias"] = "Várias causas ao mesmo tempo",
+        ["usb-identificada"] = "USB: modelo identificado pelo ID que a própria impressora envia",
+        ["usb-nao-identificada"] = "USB: não consegui identificar o modelo (sem ID, VID/PID fora da tabela, driver genérico)",
+        ["usb-fila-diferente"] = "USB: a fila usa o driver de outro modelo",
+        ["usb-sem-driver"] = "USB: impressora conectada sem driver (código 28)",
+        ["usb-serial"] = "Impressora em porta COM (conversor USB-serial): não identificada"
     };
 
     private IReadOnlyList<PrintDeviceInfo> _devices = [];
+    private IReadOnlyList<UsbPrintDeviceInfo> _usbDevices = [];
+    private IReadOnlyList<UsbProblemDeviceInfo> _usbProblems = [];
     private IReadOnlyList<InstalledPrinterInfo> _installed = [];
     private IReadOnlyList<PrinterStateInfo> _states = [];
     private IReadOnlyList<PrintJobInfo> _jobs = [];
@@ -64,6 +71,22 @@ public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDevicePro
         switch (name.Trim().ToLowerInvariant())
         {
             case "tudo-ok": break;
+            case "usb-identificada": break;
+            case "usb-nao-identificada":
+                d._usbDevices = [new UsbPrintDeviceInfo("USB001", Usb, true, null, null, 0, [], [], "03F0", "FFFF")];
+                break;
+            case "usb-fila-diferente": d.ChangeDriver(Usb, NetDriver); break;
+            case "usb-sem-driver":
+                d._devices = [];
+                d._usbDevices = [];
+                d._usbProblems = [new UsbProblemDeviceInfo("Dispositivo desconhecido", "03F0", "0001", 28, true)];
+                d._installed = d._installed.Where(p => p.Name != Usb).ToList();
+                d._states = d._states.Where(s => s.Name != Usb).ToList();
+                break;
+            case "usb-serial":
+                d.ChangeUsb(port: "COM3");
+                d._usbDevices = [];
+                break;
             case "spooler-parado": d._spooler = ServiceState.Stopped; break;
             case "pausada": d.ChangeUsb(extended: 8); break;
             case "offline": d.ChangeUsb(extended: 7, workOffline: true); break;
@@ -93,6 +116,9 @@ public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDevicePro
     private void Healthy()
     {
         _devices = [new PrintDeviceInfo(Usb, @"USB\VID_03F0&PID_0001\DEMO", 0)];
+        // O ID de hardware que o Windows monta a partir do que a impressora envia (20 caracteres + 4 de verificação).
+        _usbDevices = [new UsbPrintDeviceInfo("USB001", Usb, true, null, null, 0, [@"USBPRINT\HP_LaserJet_Pro_M4049C3F"], [], "03F0", "0001")];
+        _usbProblems = [];
         _installed = [new InstalledPrinterInfo(Usb, "USB001"), new InstalledPrinterInfo(Pdf, "PORTPROMPT:"), new InstalledPrinterInfo(Net, "IP_192.168.0.50")];
         _states =
         [
@@ -102,6 +128,9 @@ public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDevicePro
         ];
         _networkPorts = [new NetworkPortInfo("IP_192.168.0.50", "192.168.0.50", 9100)];
     }
+
+    private void ChangeDriver(string printer, string driver) =>
+        _states = _states.Select(s => s.Name == printer ? s with { DriverName = driver } : s).ToList();
 
     private void ChangeUsb(int extended = 3, bool workOffline = false, int error = 2, string? port = "USB001")
     {
@@ -168,6 +197,12 @@ public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDevicePro
 
     public Task<SourceResult<PrintDeviceInfo>> GetPrintDevicesAsync(CancellationToken cancellationToken) =>
         Task.FromResult(Answer(_devices));
+
+    public Task<SourceResult<UsbPrintDeviceInfo>> GetUsbPrintDevicesAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(Answer(_usbDevices));
+
+    public Task<SourceResult<UsbProblemDeviceInfo>> GetUsbDevicesWithErrorAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(Answer(_usbProblems));
 
     public Task<SourceResult<InstalledPrinterInfo>> GetInstalledPrintersAsync(CancellationToken cancellationToken) =>
         Task.FromResult(Answer(_installed));

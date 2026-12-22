@@ -15,8 +15,9 @@ public sealed class FullPrintingDiagnostic(PrintingSnapshotCollector collector) 
     public string Id => DiagnosticId;
     public string DisplayName => "Diagnóstico completo de impressão";
 
-    public static FullPrintingDiagnostic Create(IPrintSystemProvider system, IPrintDeviceProvider devices) =>
-        new(PrintingSnapshotCollector.Create(system, devices));
+    public static FullPrintingDiagnostic Create(
+        IPrintSystemProvider system, IPrintDeviceProvider devices, IPrinterConnectionProvider? connection = null) =>
+        new(PrintingSnapshotCollector.Create(system, devices, connection));
 
     public async Task<DiagnosticOutcome> RunAsync(IProgress<DiagnosticProgress> progress, CancellationToken cancellationToken)
     {
