@@ -132,6 +132,26 @@ try {
     })
 } catch { $avisos.Add("Portas seriais (Get-PnpDevice -Class Ports): $($_.Exception.Message)") }
 
+# ---- Dispositivos USB PRESENTES com erro (o caso "sem driver": sem driver nao existe no USBPRINT, aparece como
+# "Dispositivo desconhecido" USB\VID_xxxx com codigo 28). Entram todos os USB com erro; 'pareceImpressora' = o
+# dispositivo diz ser da classe USB 07 (impressora) nos IDs de hardware ou compativeis.
+$usbComErro = @()
+try {
+    $usbComErro = @(Get-PnpDevice -PresentOnly -ErrorAction Stop | Where-Object { $_.InstanceId -like 'USB\*' -and [int]$_.ConfigManagerErrorCode -ne 0 } | ForEach-Object {
+        $hw = @(Propriedade $_.InstanceId 'DEVPKEY_Device_HardwareIds' | ForEach-Object { $_ })
+        $comp = @(Propriedade $_.InstanceId 'DEVPKEY_Device_CompatibleIds' | ForEach-Object { $_ })
+        [pscustomobject]@{
+            idDeInstancia  = Mascarar-Id $_.InstanceId
+            nome           = $_.FriendlyName
+            classe         = [string]$_.Class
+            codigoDeErro   = [int]$_.ConfigManagerErrorCode
+            pareceImpressora = [bool](@($hw + $comp) | Where-Object { $_ -match 'Class_07' })
+            idsDeHardware  = $hw
+            idsCompativeis = $comp
+        }
+    })
+} catch { $avisos.Add("USB com erro (Get-PnpDevice -PresentOnly): $($_.Exception.Message)") }
+
 # ---- Ligacao fila -> dispositivo, so por conferencia (a regra de verdade fica no codigo) ----
 $ligacoes = @($filas | ForEach-Object {
     $porta = $_.porta
@@ -153,7 +173,8 @@ $resultado = [pscustomobject]@{
     drivers         = $drivers
     dispositivosUsbPrint = $dispositivos
     portasSeriaisUsb = $seriaisUsb
-    ligacoes        = $ligacoes
+    usbPresentesComErro = $usbComErro
+    ligacoes       = $ligacoes
     avisos          = @($avisos)
 }
 
