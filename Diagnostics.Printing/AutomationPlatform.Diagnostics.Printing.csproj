@@ -11,6 +11,8 @@
   <ItemGroup>
     <!-- O catálogo de conhecimento do compartilhamento vai dentro do programa (um arquivo só, sem nada ao lado). -->
     <EmbeddedResource Include="Sharing\knowledge.json" LogicalName="knowledge.json" />
+    <!-- Tabela de VID/PID para identificar o modelo da impressora USB; começa vazia e cresce com coletas reais. -->
+    <EmbeddedResource Include="Identification\usb-ids.json" LogicalName="usb-ids.json" />
   </ItemGroup>
 
   <PropertyGroup>
