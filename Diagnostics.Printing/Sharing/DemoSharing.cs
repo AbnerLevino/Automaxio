@@ -58,6 +58,33 @@ public sealed class InMemorySharingSystem : ISharingSystem
         _users.Remove(name);
     }
 
+    public void SetUserPassword(string name, string password)
+    {
+        Guard();
+        PasswordResets++;
+    }
+
+    public int PasswordResets { get; private set; }
+    /// <summary>Quantas conexões antigas este computador falso tem abertas.</summary>
+    public int OpenConnections { get; set; }
+    public int ServerServiceRestarts { get; private set; }
+    public bool SpoolerRunning { get; set; } = true;
+    public bool IsSpoolerRunning() => SpoolerRunning;
+
+    public int ClearConnections(string server)
+    {
+        Guard();
+        var closed = OpenConnections;
+        OpenConnections = 0;
+        return closed;
+    }
+
+    public Task<bool> RestartServerServiceAsync(CancellationToken cancellationToken)
+    {
+        ServerServiceRestarts++;
+        return Task.FromResult(true);
+    }
+
     public void WriteCredential(string target, string userName, string password)
     {
         Guard();
@@ -115,28 +142,44 @@ public sealed class InMemorySharingSystem : ISharingSystem
 /// <summary>
 /// A rede falsa da demonstração: decide se a conexão funciona olhando o estado do <see cref="InMemorySharingSystem"/> (o que
 /// os passos mudaram), então o ciclo inteiro roda de verdade, com erros que dependem do que a automação já fez.
-/// Cenários: <c>conecta</c> (de primeira), <c>rodada2</c> (um erro, um ajuste), <c>pacote</c> (três erros, cai no pacote) e <c>falha</c> (nunca conecta).
+/// Os cenários com o nome da situação (<c>445-fechada</c>, <c>dominio</c>...) ajustam também a sondagem falsa.
+/// Cenários: <c>conecta</c> (de primeira), <c>rodada2</c> (bloqueio de Convidado, um grupo), <c>pacote</c> (erro desconhecido,
+/// cai no pacote) e <c>falha</c> (problema no servidor: nunca conecta).
 /// </summary>
-public sealed class DemoSharingNetwork(InMemorySharingSystem system, string scenario) : ISharedPrinterNetwork
+/// <param name="local">O compartilhamento deste computador falso: é o que a lista devolve quando perguntam por ele mesmo.</param>
+public sealed class DemoSharingNetwork(
+    InMemorySharingSystem system, string scenario, DemoPrinterSharing? local = null, string localName = "SERVIDOR-DEMO") : ISharedPrinterNetwork
 {
     public const string DefaultPrinter = "ELGIN-I7";
-    public static readonly IReadOnlyList<string> Scenarios = ["conecta", "rodada2", "pacote", "falha"];
+    public static readonly IReadOnlyList<string> Scenarios = 
+    [
+        "conecta", "rodada2", "pacote", "falha", "servidor-modo-conta", "cliente-24h2-convidado", "erro-lado-servidor",
+        "445-fechada", "dominio", "named-pipe-sem-servidor-preparado"
+    ];
 
-    private const string PrintKey = @"HKLM\SYSTEM\CurrentControlSet\Control\Print";
-    private const string PointAndPrintKey = @"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Printers\PointAndPrint";
+    private int _attempts;
+
+    /// <summary>Erra na primeira tentativa e conecta na seguinte: é o técnico que foi arrumar o computador da impressora.</summary>
+    private ConnectionResult FailsOnce(int code) => ++_attempts == 1 ? ConnectionResult.Failed(code) : ConnectionResult.Ok;
+
     private const string LanmanKey = @"HKLM\SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters";
 
     public Task<ShareListResult> ListPrintersAsync(string server, CancellationToken cancellationToken) =>
-        Task.FromResult(scenario == "falha" ? new ShareListResult([], 0x35) : new ShareListResult([DefaultPrinter]));
+        local is not null && server.Equals(localName, StringComparison.OrdinalIgnoreCase)
+            ? Task.FromResult(new ShareListResult(local.SharedNames))
+            : Task.FromResult(scenario == "falha" ? new ShareListResult([], 0x35) : new ShareListResult([DefaultPrinter]));
+
+    /// <summary>Um código que o catálogo não conhece, para a demonstração do pacote.</summary>
+    private const int UnknownError = 0x7F;
 
     public Task<ConnectionResult> ConnectAsync(string uncPath, CancellationToken cancellationToken) => Task.FromResult(scenario switch
     {
-        "conecta" => ConnectionResult.Ok,
-        "rodada2" => system.GetDword(PrintKey, "RpcAuthnLevelPrivacyEnabled") == 0 ? ConnectionResult.Ok : ConnectionResult.Failed(0x11B),
-        "pacote" when system.GetDword(PrintKey, "RpcAuthnLevelPrivacyEnabled") != 0 => ConnectionResult.Failed(0x11B),
-        "pacote" when system.GetDword(PointAndPrintKey, "RestrictDriverInstallationToAdministrators") != 0 => ConnectionResult.Failed(0xBCB),
-        "pacote" when system.GetDword(LanmanKey, "AllowInsecureGuestAuth") != 1 => ConnectionResult.Failed(0x5),
-        "pacote" => ConnectionResult.Ok,
+        "conecta" or "servidor-modo-conta" or "445-fechada" or "dominio" => ConnectionResult.Ok,
+        "erro-lado-servidor" => FailsOnce(0x43),
+        "named-pipe-sem-servidor-preparado" => FailsOnce(0x709),
+        _ when scenario != "falha" && system.GetDword(LanmanKey, "AllowInsecureGuestAuth") == 1 => ConnectionResult.Ok,
+        "rodada2" or "cliente-24h2-convidado" => ConnectionResult.Failed(0x4F8),
+        "pacote" => ConnectionResult.Failed(UnknownError),
         _ => ConnectionResult.Failed(0x35)
     });
 
@@ -148,6 +191,8 @@ public sealed class DemoPrinterSharing(params string[] printers) : IPrinterShari
 {
     private readonly Dictionary<string, ShareState> _state = printers.ToDictionary(p => p, _ => new ShareState(false, null), StringComparer.OrdinalIgnoreCase);
 
+    public IReadOnlyList<string> SharedNames => _state.Values.Where(s => s.Shared).Select(s => s.ShareName!).ToList();
+
     public Task<ShareState?> GetAsync(string printerName, CancellationToken cancellationToken) =>
         Task.FromResult(_state.TryGetValue(printerName, out var state) ? state : null);
 
@@ -155,6 +200,13 @@ public sealed class DemoPrinterSharing(params string[] printers) : IPrinterShari
     {
         if (!_state.ContainsKey(printerName)) return Task.FromResult(new ControlResult(false, "impressora não encontrada."));
         _state[printerName] = new ShareState(true, shareName);
+        return Task.FromResult(new ControlResult(true));
+    }
+
+    public Task<ControlResult> DisableAsync(string printerName, CancellationToken cancellationToken)
+    {
+        if (!_state.ContainsKey(printerName)) return Task.FromResult(new ControlResult(false, "impressora não encontrada."));
+        _state[printerName] = new ShareState(false, null);
         return Task.FromResult(new ControlResult(true));
     }
 }

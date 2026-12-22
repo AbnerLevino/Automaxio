@@ -22,6 +22,15 @@ public interface ISharingSystem
     /// <summary>Cria uma conta local COMUM (sem administrador).</summary>
     void CreateUser(string name, string password);
     void DeleteUser(string name);
+    /// <summary>Troca a senha de uma conta local que já existe.</summary>
+    void SetUserPassword(string name, string password);
+
+    /// <summary>Fecha as conexões que este computador tem abertas com o servidor. Devolve quantas fechou.</summary>
+    int ClearConnections(string server);
+
+    /// <summary>Reinicia o serviço Servidor (compartilhamento). Derruba as conexões abertas com este computador.</summary>
+    Task<bool> RestartServerServiceAsync(CancellationToken cancellationToken);
+    bool IsSpoolerRunning();
 
     void WriteCredential(string target, string userName, string password);
     void DeleteCredential(string target);
@@ -40,13 +49,25 @@ public interface ISharingSystem
     void StartService(string service);
 }
 
-/// <summary>Uma mudança que a automação fez e que dá para desfazer: o valor de antes fica guardado.</summary>
-/// <param name="Kind">"dword" (registro), "guest", "user" ou "credential".</param>
+/// <summary>
+/// Uma linha do histórico: uma mudança que a automação fez, com o antes e o depois. A linha nunca é apagada: quando desfeita (ou
+/// recusada) ela só muda de situação.
+/// </summary>
+/// <param name="Kind">"dword" (registro), "guest", "user", "credential", "firewall", "service" ou "share".</param>
 /// <param name="Previous">dword: o valor de antes (null = não existia); guest: 1 = estava ativa, 0 = estava desativada.</param>
 public sealed record JournalEntry(
-    string StepId, string Kind, string? Key, string? Name, int? Previous, string? Target, DateTimeOffset AtUtc);
+    string StepId, string Kind, string? Key, string? Name, int? Previous, string? Target, DateTimeOffset AtUtc)
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+    /// <summary>O valor que ficou depois da mudança (o "depois" do histórico). Null quando não é um número.</summary>
+    public int? Applied { get; init; }
+    public DateTimeOffset? UndoneAtUtc { get; init; }
+    /// <summary>Preenchido quando o programa se recusou a desfazer esta linha.</summary>
+    public string? Refusal { get; init; }
+    public bool IsActive => UndoneAtUtc is null && Refusal is null;
+}
 
-/// <summary>O diário das mudanças. Persistente na versão real (para o "Restaurar proteções" funcionar depois de fechar o programa).</summary>
+/// <summary>O histórico das mudanças. Persistente na versão real (para o "Restaurar proteções" funcionar depois de fechar o programa).</summary>
 public interface IUndoJournal
 {
     IReadOnlyList<JournalEntry> Entries { get; }
@@ -83,6 +104,7 @@ public sealed class SharingStepRunner(
     private const string RpcPolicyKey = @"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Printers\RPC";
     private const string PointAndPrintKey = @"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Printers\PointAndPrint";
     private const string LsaKey = @"HKLM\SYSTEM\CurrentControlSet\Control\Lsa";
+    private const string LanmanServerKey = @"HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters";
 
     /// <summary>Os grupos de regras do firewall pelo identificador do Windows (não muda com o idioma): Descoberta de Rede e Compartilhamento de Arquivo e Impressora.</summary>
     public const string NetworkDiscoveryGroup = "@FirewallAPI.dll,-32752";
@@ -94,6 +116,28 @@ public sealed class SharingStepRunner(
 
     private static readonly string[] DiscoveryServices = ["FDResPub", "SSDPSRV", "upnphost", "fdPHost"];
     private static readonly string[] SharingServices = ["LanmanServer"];
+
+    /// <summary>O valor de registro que um passo grava, ou null se o passo não é desse tipo.</summary>
+    public static (string Key, string Name)? RegistryValueOf(string stepId) =>
+        RegistrySteps.TryGetValue(stepId, out var v) ? (v.Key, v.Name) : null;
+
+    /// <summary>Este passo mexe neste grupo do firewall / neste serviço?</summary>
+    public static bool StepTouches(string stepId, string? groupOrService) => stepId switch
+    {
+        "printing.share.network-discovery-all" => groupOrService == NetworkDiscoveryGroup || DiscoveryServices.Contains(groupOrService, StringComparer.OrdinalIgnoreCase),
+        "printing.share.file-printer-sharing-all" => groupOrService == FileAndPrinterSharingGroup || SharingServices.Contains(groupOrService, StringComparer.OrdinalIgnoreCase),
+        _ => false
+    };
+
+    /// <summary>A ativação de rede deste passo já está feita (todos os perfis e serviços automáticos)? Só leitura.</summary>
+    public static bool IsNetworkStepActive(ISharingSystem system, string stepId)
+    {
+        var (group, services) = stepId == "printing.share.network-discovery-all"
+            ? (NetworkDiscoveryGroup, DiscoveryServices)
+            : (FileAndPrinterSharingGroup, SharingServices);
+        return system.GetFirewallGroupProfiles(group) == AllProfiles
+            && services.All(s => system.GetServiceStartMode(s) is null or Automatic);
+    }
 
     public static bool IsKnownFirewallGroup(string? group) => group is NetworkDiscoveryGroup or FileAndPrinterSharingGroup;
 
@@ -110,7 +154,9 @@ public sealed class SharingStepRunner(
         ["printing.share.rpc-protocols"] = (RpcPolicyKey, "RpcProtocols", 7),
         ["printing.share.point-and-print-off"] = (PointAndPrintKey, "RestrictDriverInstallationToAdministrators", 0),
         // Equivale a "Desativar compartilhamento protegido por senha": o acesso pela rede passa a ser como Convidado. A confirmar no ensaio real.
-        ["printing.share.password-protection-off"] = (LsaKey, "forceguest", 1)
+        ["printing.share.password-protection-off"] = (LsaKey, "forceguest", 1),
+        ["printing.share.password-protection-on"] = (LsaKey, "forceguest", 0),
+        ["printing.share.server-smb-signing-off"] = (LanmanServerKey, "RequireSecuritySignature", 0)
     };
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -133,8 +179,12 @@ public sealed class SharingStepRunner(
             return stepId switch
             {
                 "printing.spooler.restart" => await RestartSpoolerAsync(),
+                "printing.server.restart" => await system.RestartServerServiceAsync(CancellationToken.None)
+                    ? new StepResult(true, "serviço Servidor reiniciado.")
+                    : new StepResult(false, "não consegui reiniciar o serviço Servidor."),
                 "printing.share.guest-account-on" => EnableGuest(stepId),
                 "printing.share.support-account" => CreateSupportAccount(stepId),
+                "printing.share.clear-connections" => ClearConnections(),
                 "printing.share.credential-save" => await SaveCredentialAsync(stepId, cancellationToken),
                 "printing.share.network-discovery-all" => EnableFirewallGroup(stepId, NetworkDiscoveryGroup, DiscoveryServices),
                 "printing.share.file-printer-sharing-all" => EnableFirewallGroup(stepId, FileAndPrinterSharingGroup, SharingServices),
@@ -167,11 +217,12 @@ public sealed class SharingStepRunner(
     private StepResult SetRegistry(string stepId, string key, string name, int value)
     {
         var before = system.GetDword(key, name);
-        if (before == value) return new StepResult(true, "já estava assim.");
+        var was = before?.ToString() ?? "(não existia)";
+        if (before == value) return new StepResult(true, "já estava assim.", Changed: false) { Before = was, After = was };
 
-        Change(new JournalEntry(stepId, "dword", key, name, before, null, _clock.GetUtcNow()), () => system.SetDword(key, name, value));
+        Change(new JournalEntry(stepId, "dword", key, name, before, null, _clock.GetUtcNow()) { Applied = value }, () => system.SetDword(key, name, value));
         return system.GetDword(key, name) == value
-            ? new StepResult(true, "ajuste feito e conferido.")
+            ? new StepResult(true, "ajuste feito e conferido.") { Before = was, After = value.ToString() }
             : new StepResult(false, "gravei, mas ao ler de novo o valor não é o esperado.");
     }
 
@@ -180,21 +231,25 @@ public sealed class SharingStepRunner(
         switch (system.IsGuestEnabled())
         {
             case null: return new StepResult(false, "não encontrei a conta Convidado neste computador.");
-            case true: return new StepResult(true, "a conta Convidado já estava ativa.");
+            case true: return new StepResult(true, "a conta Convidado já estava ativa.", Changed: false) { Before = "ativa", After = "ativa" };
         }
 
-        Change(new JournalEntry(stepId, "guest", null, null, 0, null, _clock.GetUtcNow()), () => system.SetGuestEnabled(true));
+        Change(new JournalEntry(stepId, "guest", null, null, 0, null, _clock.GetUtcNow()) { Applied = 1 }, () => system.SetGuestEnabled(true));
         return system.IsGuestEnabled() == true
-            ? new StepResult(true, "conta Convidado ativada e conferida.")
+            ? new StepResult(true, "conta Convidado ativada e conferida.") { Before = "desativada", After = "ativa" }
             : new StepResult(false, "tentei ativar, mas a conta continua desativada.");
     }
 
     private StepResult CreateSupportAccount(string stepId)
     {
-        if (system.UserExists(SupportAccountName))
-            return new StepResult(false, $"a conta {SupportAccountName} já existe; use a senha que foi mostrada quando ela foi criada.");
-
         var password = PasswordGenerator.Create();
+        if (system.UserExists(SupportAccountName))
+        {
+            // Redefinir a senha não é "criar a conta": não entra no histórico, senão o desfazer apagaria uma conta que já existia.
+            system.SetUserPassword(SupportAccountName, password);
+            return new StepResult(true, $"a conta {SupportAccountName} já existia: gerei uma senha nova.", Secret: password);
+        }
+
         Change(new JournalEntry(stepId, "user", null, SupportAccountName, null, null, _clock.GetUtcNow()), () => system.CreateUser(SupportAccountName, password));
         return system.UserExists(SupportAccountName)
             ? new StepResult(true, $"conta comum {SupportAccountName} criada.", Secret: password)
@@ -211,6 +266,14 @@ public sealed class SharingStepRunner(
         return new StepResult(true, "credencial guardada no Windows.");
     }
 
+    // Fechar conexões não se desfaz (o catálogo marca "none"), então não vira linha do histórico.
+    private StepResult ClearConnections()
+    {
+        if (server is null) return new StepResult(false, "não há servidor para limpar conexões.");
+        var closed = system.ClearConnections(server);
+        return new StepResult(true, closed == 0 ? "não havia conexões antigas." : $"fechei {closed} conexão(ões) antiga(s).", Changed: closed > 0);
+    }
+
     /// <summary>
     /// Liga um grupo de regras do firewall em TODOS os tipos de rede e garante que os serviços dele estejam automáticos e ligados.
     /// O estado de antes (por tipo de rede) vai para o diário; no fim, LÊ de novo e só diz que aplicou se as três redes ficaram ligadas.
@@ -222,19 +285,21 @@ public sealed class SharingStepRunner(
             if (system.GetServiceStartMode(service) is not { } mode) continue;   // um serviço que este Windows não tem não impede o resto
             if (mode != Automatic)
             {
-                Change(new JournalEntry(stepId, "service", null, service, mode, null, _clock.GetUtcNow()), () => system.SetServiceStartMode(service, Automatic));
+                Change(new JournalEntry(stepId, "service", null, service, mode, null, _clock.GetUtcNow()) { Applied = Automatic }, () => system.SetServiceStartMode(service, Automatic));
             }
             system.StartService(service);
         }
 
+        var changed = services.Any(s => journal.Entries.Any(e => e.IsActive && e.StepId == stepId && e.Name == s));
         var before = system.GetFirewallGroupProfiles(group);
         if (before != AllProfiles)
         {
-            Change(new JournalEntry(stepId, "firewall", null, group, before, null, _clock.GetUtcNow()), () => system.SetFirewallGroupProfiles(group, AllProfiles));
+            Change(new JournalEntry(stepId, "firewall", null, group, before, null, _clock.GetUtcNow()) { Applied = AllProfiles }, () => system.SetFirewallGroupProfiles(group, AllProfiles));
         }
 
         return system.GetFirewallGroupProfiles(group) == AllProfiles
-            ? new StepResult(true, before == AllProfiles ? "já estava ligado em todos os tipos de rede." : "ligado em todos os tipos de rede e conferido.")
+            ? new StepResult(true, before == AllProfiles ? "já estava ligado em todos os tipos de rede." : "ligado em todos os tipos de rede e conferido.",
+                Changed: changed || before != AllProfiles) { Before = SharingHistory.Profiles(before), After = SharingHistory.Profiles(AllProfiles) }
             : new StepResult(false, "configurei, mas ao ler de novo o firewall não mostra o grupo ligado nas três redes.");
     }
 
@@ -244,61 +309,121 @@ public sealed class SharingStepRunner(
             : new StepResult(false, "não consegui reiniciar o serviço de impressão.");
 }
 
-/// <summary>Desfaz, na ordem inversa, o que o diário guardou. O que não deu para desfazer continua no diário.</summary>
+/// <summary>
+/// Desfaz, na ordem inversa, as linhas ativas do histórico (ou só uma). DESFAZER NUNCA REDUZ A PROTEÇÃO: o arquivo do histórico
+/// pode ser editado, e a restauração roda como administrador, então cada linha é conferida contra o catálogo e contra o estado
+/// atual do computador. O que não deu para desfazer continua ativo; o que foi recusado fica registrado com o motivo.
+/// </summary>
 public static class SharingRestorer
 {
     public sealed record Result(int Restored, IReadOnlyList<string> Failures);
 
-    public static async Task<Result> RestoreAsync(IUndoJournal journal, ISharingSystem system, KnowledgeTable table, CancellationToken ct)
+    private const string Unknown = "entrada desconhecida no histórico: ignorei, por segurança.";
+    private const string Unsafe = "desfazer reduziria a proteção deste computador: recusei.";
+
+    public static async Task<Result> RestoreAsync(
+        IUndoJournal journal, ISharingSystem system, KnowledgeTable table, CancellationToken ct,
+        IPrinterSharing? sharing = null, Guid? only = null)
     {
-        var kept = new List<JournalEntry>();
+        var lines = journal.Entries.ToList();
         var failures = new List<string>();
         var restored = 0;
+        var restartSpooler = false;
 
-        foreach (var entry in journal.Entries.Reverse())
+        for (var i = lines.Count - 1; i >= 0; i--)
         {
-            if (!IsKnown(entry))
-            {
-                failures.Add($"entrada desconhecida no diário ({entry.StepId}): ignorei e descartei, por segurança.");
-                continue;
-            }
+            var entry = lines[i];
+            if (!entry.IsActive || (only is not null && entry.Id != only) || !CanUndo(table, entry)) continue;
 
             try
             {
-                switch (entry.Kind)
+                var refusal = await UndoAsync(entry, system, table, sharing, ct);
+                if (refusal is null)
                 {
-                    case "dword" when entry.Previous is { } before: system.SetDword(entry.Key!, entry.Name!, before); break;
-                    case "dword": system.DeleteValue(entry.Key!, entry.Name!); break;
-                    case "guest": system.SetGuestEnabled(entry.Previous == 1); break;
-                    case "user": if (system.UserExists(entry.Name!)) system.DeleteUser(entry.Name!); break;
-                    case "credential": system.DeleteCredential(entry.Target!); break;
-                    case "firewall": system.SetFirewallGroupProfiles(entry.Name!, entry.Previous ?? 0); break;
-                    case "service": system.SetServiceStartMode(entry.Name!, entry.Previous ?? 3); break;
+                    lines[i] = entry with { UndoneAtUtc = DateTimeOffset.UtcNow };
+                    restored++;
+                    restartSpooler |= table.Steps[entry.StepId].Effect == "spooler-restart";
                 }
-                restored++;
+                else
+                {
+                    lines[i] = entry with { Refusal = refusal };
+                    failures.Add($"{Name(table, entry.StepId)}: {refusal}");
+                }
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or InvalidOperationException or System.Runtime.InteropServices.ExternalException)
             {
-                kept.Add(entry);
-                failures.Add($"{Name(table, entry.StepId)}: {ex.Message}");
+                failures.Add($"{Name(table, entry.StepId)}: {ex.Message}");   // continua ativa: dá para tentar de novo
             }
         }
 
-        journal.Replace([.. kept.AsEnumerable().Reverse()]);
-        if (restored > 0) await system.RestartSpoolerAsync(ct);   // as chaves de impressão só valem de novo depois disso
+        journal.Replace(lines);
+        if (restartSpooler) await system.RestartSpoolerAsync(ct);   // as chaves de impressão só valem de novo depois disso
         return new Result(restored, failures);
     }
 
-    private static bool IsKnown(JournalEntry entry) => entry.Kind switch
+    /// <summary>
+    /// Há linhas que ficam no histórico mas não se desfazem (ligar a proteção por senha): não são falha de restauração.
+    /// </summary>
+    public static bool CanUndo(KnowledgeTable table, JournalEntry entry) =>
+        !table.Steps.TryGetValue(entry.StepId, out var step) || step.SafeDirection != "none";
+
+    /// <returns>null = desfeito; texto = por que me recusei.</returns>
+    private static async Task<string?> UndoAsync(
+        JournalEntry entry, ISharingSystem system, KnowledgeTable table, IPrinterSharing? sharing, CancellationToken ct)
     {
-        "dword" => SharingStepRunner.IsKnownRegistryValue(entry.Key, entry.Name),
-        "guest" => true,
-        "user" => string.Equals(entry.Name, SharingStepRunner.SupportAccountName, StringComparison.OrdinalIgnoreCase),
-        "credential" => !string.IsNullOrWhiteSpace(entry.Target),
-        "firewall" => SharingStepRunner.IsKnownFirewallGroup(entry.Name) && entry.Previous is >= 0 and <= SharingStepRunner.AllProfiles,
-        "service" => SharingStepRunner.IsKnownService(entry.Name) && entry.Previous is 2 or 3 or 4,
-        _ => false
-    };
+        if (!table.Steps.TryGetValue(entry.StepId, out var step)) return Unknown;
+
+        switch (entry.Kind)
+        {
+            case "dword":
+            {
+                if (SharingStepRunner.RegistryValueOf(entry.StepId) is not { } value
+                    || !string.Equals(value.Key, entry.Key, StringComparison.OrdinalIgnoreCase) || value.Name != entry.Name) return Unknown;
+
+                // "absent" = o seguro é o padrão do Windows. "value:N" = só volta a N (ou ao padrão, se o valor não existia).
+                if (step.SafeDirection == "absent" || entry.Previous is null) { system.DeleteValue(value.Key, value.Name); return null; }
+                if (step.SafeDirection != $"value:{entry.Previous}") return Unsafe;
+                system.SetDword(value.Key, value.Name, entry.Previous.Value);
+                return null;
+            }
+            case "guest":
+                if (entry.StepId != "printing.share.guest-account-on") return Unknown;
+                if (entry.Previous != 0) return Unsafe;
+                system.SetGuestEnabled(false);
+                return null;
+            case "user":
+                if (entry.StepId != "printing.share.support-account"
+                    || !string.Equals(entry.Name, SharingStepRunner.SupportAccountName, StringComparison.OrdinalIgnoreCase)) return Unknown;
+                if (system.UserExists(SharingStepRunner.SupportAccountName)) system.DeleteUser(SharingStepRunner.SupportAccountName);
+                return null;
+            case "credential":
+                if (entry.StepId != "printing.share.credential-save" || string.IsNullOrWhiteSpace(entry.Target)) return Unknown;
+                system.DeleteCredential(entry.Target);
+                return null;
+            case "firewall":
+                if (!SharingStepRunner.IsKnownFirewallGroup(entry.Name) || !SharingStepRunner.StepTouches(entry.StepId, entry.Name)
+                    || entry.Previous is not (>= 0 and <= SharingStepRunner.AllProfiles)) return Unknown;
+                // Só pode DESLIGAR tipos de rede em relação a agora, nunca ligar.
+                if ((entry.Previous.Value & ~system.GetFirewallGroupProfiles(entry.Name!)) != 0) return Unsafe;
+                system.SetFirewallGroupProfiles(entry.Name!, entry.Previous.Value);
+                return null;
+            case "service":
+                if (!SharingStepRunner.IsKnownService(entry.Name) || !SharingStepRunner.StepTouches(entry.StepId, entry.Name)
+                    || entry.Previous is not (2 or 3 or 4)) return Unknown;
+                // 2 = automático, 3 = manual, 4 = desativado: número menor expõe mais.
+                if (system.GetServiceStartMode(entry.Name!) is { } now && entry.Previous < now) return Unsafe;
+                system.SetServiceStartMode(entry.Name!, entry.Previous.Value);
+                return null;
+            case "share":
+                if (entry.StepId != "printing.share.enable" || string.IsNullOrWhiteSpace(entry.Name)) return Unknown;
+                if (sharing is null) throw new InvalidOperationException("não há como desligar o compartilhamento aqui.");
+                var result = await sharing.DisableAsync(entry.Name, ct);
+                if (!result.Succeeded) throw new InvalidOperationException(result.Detail ?? "o Windows não permitiu.");
+                return null;
+            default:
+                return Unknown;
+        }
+    }
 
     public static string Name(KnowledgeTable table, string stepId) => table.Steps.TryGetValue(stepId, out var s) ? s.Name : stepId;
 }

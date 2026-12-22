@@ -399,7 +399,7 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
     /// Um comando que a automação acabou de dar: a fala (digitada como as outras) e, dentro da MESMA bolha, um "Ver mais"
     /// que abre o que ele faz, por que agora, o que reduz, como desfazer e o equivalente técnico (só para o técnico ler).
     /// </summary>
-    public async Task ShowExplanationAsync(string title, StepNote note)
+    public async Task ShowExplanationAsync(string title, StepNote note, string? transcript = null)
     {
         DimPrevious();
         var bubble = ShowTyping();
@@ -420,7 +420,26 @@ public sealed class ChatView(ScrollViewer scroll, Panel chat, ChatPacing pacing,
         Line(GuidedSpeech.WhyNow, note.Why);
         Line(GuidedSpeech.WhatItLowers, note.Lowers);
         Line(GuidedSpeech.HowToUndo, note.Undo);
-        if (note.Equivalent is { Length: > 0 } equivalent) Line(GuidedSpeech.Equivalent, equivalent, mono: true);
+        // "Terminal": o comando equivalente e o que foi conferido. Cores fixas, para parecer um terminal nos dois temas.
+        if ((transcript ?? (note.Equivalent is { Length: > 0 } e ? $"> {e}" : null)) is { } terminal)
+            details.Children.Add(new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0x0C, 0x0C, 0x0C)), CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 10, 0, 0),
+                Child = new StackPanel
+                {
+                    Children =
+                    {
+                        new TextBlock { Text = GuidedSpeech.Equivalent.ToLowerInvariant(), FontSize = 10, Foreground = new SolidColorBrush(Color.FromRgb(0x8A, 0x8A, 0x8A)) },
+                        new TextBox
+                        {
+                            Text = terminal, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0),
+                            Background = Brushes.Transparent, Foreground = new SolidColorBrush(Color.FromRgb(0xD6, 0xE8, 0xD6)),
+                            FontFamily = new FontFamily("Consolas"), FontSize = 12
+                        }
+                    }
+                }
+            });
 
         var toggle = new Button
         {

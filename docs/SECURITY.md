@@ -49,25 +49,30 @@ O app roda como **usuário comum**. Só um programa separado e pequeno, `Host.El
 
 ## Compartilhamento de impressora e modo administrador permanente (2026-12-18)
 
-Duas ajudas novas ("Compartilhar impressora" no computador que tem a impressora e "Conectar a uma impressora compartilhada" no que vai imprimir) mais "Restaurar proteções". Desenho: `docs/superpowers/specs/2026-12-18-compartilhamento-de-impressora-design.md`. Todos os comandos, com descrição e risco: **`docs/CATALOGO-COMPARTILHAMENTO.md`** (gerado do `knowledge.json`).
+Três ajudas: "Compartilhar impressora" (no computador que tem a impressora), "Conectar a uma impressora compartilhada" (no que vai imprimir) e "Restaurar proteções" (o histórico). Especificação: anexos A (catálogo) e B (fluxo) em `docs/superpowers/specs/2026-12-18-*`. Todos os comandos, com descrição, risco e confiança: **`docs/CATALOGO-COMPARTILHAMENTO.md`** (gerado do `knowledge.json`).
 
 **Muda uma regra anterior.** O app deixa de rodar sempre como usuário comum: o exe **publicado com `-p:AutomaxionAdmin=true`** leva o manifesto `requireAdministrator` e pede o aviso do Windows (UAC) **uma vez, ao abrir**. Nesse exe o programa inteiro é administrador, e as ações da lista fixa do executor rodam dentro do próprio processo (`InProcessElevatedExecutor`, mesma lista, mesmos parâmetros validados, mesma revalidação). O `dotnet run` e a compilação comum continuam como usuário comum. Motivo: o compartilhamento muda várias coisas em sequência (registro, contas, serviço) e um aviso por mudança não é viável. Consequência: **quem não tem credencial de administrador não consegue abrir esse exe.**
 
 **Compensações (o que continua valendo):**
-- Nenhuma porta aberta, nenhum comando em texto livre, nenhum PowerShell como motor. A inteligência só escolhe a sequência entre passos NOMEADOS do catálogo; o catálogo é validado ao carregar.
-- Entrada da pessoa validada: o endereço do servidor só aceita letras, números, ponto e hífen (`SharingAddress`); nome de compartilhamento idem.
-- Antes de qualquer mudança que reduz proteção, **uma confirmação lista tudo** (com o risco de cada item). Cada passo é **lido de volta** antes de dizer que foi aplicado.
-- **Diário de alterações** (`%LOCALAPPDATA%\Automaxion\diario-de-alteracoes.json`): guarda o valor anterior de cada mudança. "Restaurar proteções" desfaz na ordem inversa e **só aceita entradas que o catálogo conhece** (um arquivo adulterado não vira escrita em chave qualquer nem apaga conta alheia). O diário nunca tem senha.
-- **Senhas:** a conta de compartilhamento é **comum** (sem administrador), com nome fixo `automaxion-print` e **senha gerada** (16 caracteres, aleatório criptográfico), mostrada **uma única vez** na tela do servidor e nunca escrita em relatório, diário ou log. A credencial digitada no cliente vai direto ao Gerenciador de Credenciais, em campo mascarado.
-- **O relatório guarda:** o código numérico de cada erro, os passos aplicados, a versão da tabela de conhecimento, a versão do Windows e o **nome** do servidor (só quando foi digitado um nome). **Não guarda:** IP, usuário e senha da conta, nem o que a pessoa digitou (a pergunta fica na linha do tempo; a resposta, só como "informado").
+- Nenhuma porta é aberta por este programa para escutar, nenhum comando em texto livre, nenhum PowerShell como motor. A decisão só escolhe a sequência entre passos NOMEADOS do catálogo, validado ao carregar.
+- Entrada da pessoa validada: endereço, nome de compartilhamento e **cada campo do código de conexão** (vem de fora: é recusado se algo não bate).
+- **Código de conexão** (`AMX1:…`): nome, IPs, compartilhamento, modo, edição e build do servidor, passos aplicados e horário. **Nunca a senha.** Não é cifrado nem assinado: é só texto codificado. Quem o alterar pode, no máximo, apontar o cliente para outro computador, onde o Windows ainda exigirá as confirmações e credenciais.
+- Antes de qualquer mudança que reduz proteção, **uma confirmação lista tudo** com o risco. Cada passo é **lido de volta** antes de dizer que foi aplicado.
+- Se o computador está em um **domínio**, o programa avisa e para; só continua se o técnico mandar.
+- Erro que é do servidor **nunca** muda nada no cliente. No cliente, a única ativação sem depender de erro é a da rede (descoberta e compartilhamento de arquivos e impressoras, em todos os perfis, **inclusive pública**), com confirmação própria e aviso em notebook.
+- **Histórico de alterações** (`%ProgramData%\Automaxion\historico-compartilhamento.json`): antes e depois de cada mudança, nunca senha. **Desfazer nunca reduz a proteção:** o firewall só pode ser desligado, um serviço só pode ficar mais restrito, o registro só volta ao valor seguro do catálogo, e linha que peça o contrário é recusada e fica registrada. Não há permissão especial no arquivo; é essa conferência que impede um arquivo adulterado de virar ataque. Arquivo corrompido é guardado à parte.
+- **Senhas:** a conta `automaxion-print` é **comum** (sem administrador), com **senha gerada** (16 caracteres, aleatório criptográfico), mostrada uma vez no servidor. No cliente, a senha digitada vai direto ao Gerenciador de Credenciais.
+- **O relatório guarda:** código de cada erro, passos e grupos, versão do catálogo, modo, edição e build dos dois lados, resultado da sondagem e o **nome** do servidor (só quando foi usado um nome). **Não guarda:** IP, senha, nem o que a pessoa digitou.
 
-**O que os passos fazem (resumo; detalhe e risco no catálogo):** os de risco **alto** reabrem brechas conhecidas (aceitar convidado sem senha, não exigir assinatura SMB, instalar driver sem ser administrador — PrintNightmare) e só entram no pacote final, depois de a pessoa confirmar. Para o erro de driver, a alternativa segura (instalar o driver à mão como administrador) está no catálogo.
+**O que os passos fazem (detalhe e risco no catálogo):** os de risco **alto** reabrem brechas conhecidas (Convidado sem senha, assinatura SMB não exigida, firewall aberto em rede pública). O **modo conta de impressão** é o que menos reduz proteção e é o recomendado na janela. Instalar driver sem ser administrador (`point-and-print-off`, PrintNightmare) ficou só documentado, fora de todos os grupos.
 
 **Limites conhecidos (não verificados em máquina real):**
-- As chaves de registro e os códigos de erro são **semente** a confirmar no ensaio em duas máquinas Windows. A camada do Windows (`Platform.Windows/Sharing`) só foi testada com o computador falso.
-- Um antivírus/EDR pode bloquear ou apagar o exe: ele não é assinado e mexe em registro, contas e SMB, o que lembra comportamento de malware.
-- Impressora conectada e credencial salva são **por usuário do Windows**: se o administrador que aprovou o UAC for outra conta que a do cliente, a conexão aparece para o administrador, não para o cliente.
-- Passos de risco alto deixam o computador do cliente menos protegido **depois** que o técnico sai: use "Restaurar proteções" quando o motivo acabar.
+- Chaves de registro e códigos de erro são **semente** a confirmar no ensaio (`docs/ENSAIO-COMPARTILHAMENTO.md`). `Platform.Windows/Sharing` só foi testado com o computador falso.
+- Um antivírus/EDR pode bloquear ou apagar o exe: ele não é assinado e mexe em registro, contas e SMB.
+- Impressora conectada e credencial salva são **por usuário do Windows**: se o administrador do UAC for outra conta que a do cliente, a conexão aparece para o administrador.
+- Passos de risco alto deixam o computador menos protegido **depois** que o técnico sai: use o histórico quando o motivo acabar.
+- Trocar o servidor para o modo conta não desativa sozinho a conta Convidado que o modo sem senha ligou.
+- Se o processo do Windows para conectar travar, o programa para de esperar em 90 s, mas a chamada segue por trás.
 
 ## Conexão da impressora (2026-12-21)
 

@@ -90,6 +90,39 @@ public sealed class WindowsSharingSystem : ISharingSystem
         if (code != 0) throw new Win32Exception(code);
     }
 
+    // A validar no ensaio: NetUserSetInfo nível 1003 troca só a senha.
+    public void SetUserPassword(string name, string password)
+    {
+        var info = new UserInfo1003 { Password = password };
+        var code = NetUserSetInfo(null, name, 1003, ref info, out _);
+        if (code != 0) throw new Win32Exception(code);
+    }
+
+    // ---------- conexões com o servidor (a validar no ensaio) ----------
+
+    public int ClearConnections(string server)
+    {
+        var closed = 0;
+        foreach (var target in new[] { $@"\\{server}\IPC$", $@"\\{server}" })
+        {
+            var code = WNetCancelConnection2(target, 0, false);
+            if (code == 0) closed++;
+            else if (code != ErrorNotConnected) throw new Win32Exception(code);
+        }
+        return closed;
+    }
+
+    // ---------- serviço Servidor e estado do spooler (a validar no ensaio) ----------
+
+    public async Task<bool> RestartServerServiceAsync(CancellationToken cancellationToken) =>
+        (await new WmiServiceControl().RestartAsync("LanmanServer", cancellationToken)).Succeeded;
+
+    public bool IsSpoolerRunning()
+    {
+        using var spooler = FindService("Spooler");
+        return spooler?["State"] as string == "Running";
+    }
+
     // ---------- Gerenciador de Credenciais (a senha passa direto para o Windows) ----------
 
     public void WriteCredential(string target, string userName, string password)
@@ -186,6 +219,19 @@ public sealed class WindowsSharingSystem : ISharingSystem
     private const uint CredTypeDomainPassword = 2;
     private const uint CredPersistLocalMachine = 2;
     private const int ErrorNotFound = 1168;
+    private const int ErrorNotConnected = 2250;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct UserInfo1003
+    {
+        public string Password;
+    }
+
+    [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern int NetUserSetInfo(string? server, string name, int level, ref UserInfo1003 buffer, out int parameterError);
+
+    [DllImport("mpr.dll", EntryPoint = "WNetCancelConnection2W", CharSet = CharSet.Unicode)]
+    private static extern int WNetCancelConnection2(string name, int flags, bool force);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct UserInfo1

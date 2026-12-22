@@ -80,19 +80,19 @@ public static class AppComposition
     /// <summary>O fluxo do computador que TEM a impressora: compartilha e prepara este computador para receber conexões.</summary>
     public static GuidedShareServerFlow CreateShareServerFlow(IUserInteraction user) =>
         new(Sharing.Printing, Sharing.Sharing, Sharing.Info, Sharing.Table, new SharingStepRunner(Sharing.System, Sharing.Journal, Sharing.Table),
-            new RemediationPipeline(new InMemoryAuditLog()), new ActionCatalog([new PrintTestPageAction(Sharing.Printing, Sharing.Control)]), user,
+            new RemediationPipeline(new InMemoryAuditLog()), new ActionCatalog([new PrintTestPageAction(Sharing.Printing, Sharing.Control)]), Sharing.Probe, Sharing.System, Sharing.Journal, Sharing.Network, user,
             isAdministrator: Sharing.IsAdministrator);
 
     /// <summary>O fluxo do computador que VAI IMPRIMIR: conecta à impressora de outro computador, tratando os erros no caminho.</summary>
     public static GuidedConnectFlow CreateConnectFlow(IUserInteraction user) =>
-        new(Sharing.Network, Sharing.Info, Sharing.Table, Sharing.Policy,
+        new(Sharing.Network, Sharing.Info, Sharing.Table, context => new RulesTablePolicy(Sharing.Table, context),
             (server, credentials) => new SharingStepRunner(Sharing.System, Sharing.Journal, Sharing.Table, null, server, credentials),
             new ActionCatalog([new PrintTestPageAction(Sharing.Printing, Sharing.Control)]), new RemediationPipeline(new InMemoryAuditLog()),
-            Sharing.QueueNameFor, user, isAdministrator: Sharing.IsAdministrator);
+            Sharing.QueueNameFor, Sharing.Probe, Sharing.System, user, isAdministrator: Sharing.IsAdministrator);
 
     /// <summary>"Restaurar proteções": desfaz o que o diário guardou.</summary>
     public static GuidedRestoreFlow CreateRestoreFlow(IUserInteraction user) =>
-        new(Sharing.Journal, Sharing.System, Sharing.Table, user, isAdministrator: Sharing.IsAdministrator);
+        new(Sharing.Journal, Sharing.System, Sharing.Table, user, isAdministrator: Sharing.IsAdministrator, sharing: Sharing.Sharing);
 
     public static DiagnosticRegistry CreateRegistry() =>
         PrintingDemoName is null

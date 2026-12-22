@@ -61,7 +61,7 @@ public partial class MainWindow : Window
                     "Este computador vai imprimir: eu conecto à impressora de outro computador e resolvo os erros no caminho.",
                     () => StartAsync("Conectar a uma impressora compartilhada", AppComposition.CreateConnectFlow)),
                 new("btn-share-restore", "", "Restaurar proteções",
-                    "Desfaço os ajustes de segurança que eu fiz neste computador para o compartilhamento funcionar.",
+                    "Mostro cada ajuste que fiz neste computador para o compartilhamento e desfaço um deles ou todos.",
                     () => StartAsync("Restaurar proteções", AppComposition.CreateRestoreFlow))
             ]),
         // Próximo passo do projeto. Até o fluxo existir, o cartão só ocupa o lugar dele, sem levar a nada.

@@ -1,6 +1,6 @@
 {
-  "version": 2,
-  "notes": "SEMENTE, não verdade: nasceu dos comandos que o autor usou à mão em 2026-12 (Windows 11 e 10) e cada chave do registro, grupo do firewall e código de erro precisa ser confirmado no ensaio em duas máquinas antes de valer. implemented = a automação executa o passo; false = só documentado (o técnico faz à mão). Risco: Low = não reduz proteção; Medium = reduz um pouco ou cria algo no computador; High = reduz uma proteção importante (inclui abrir o computador em redes públicas).",
+  "version": 3,
+  "notes": "SEMENTE, não verdade: nasceu dos comandos que o autor usou à mão em 2026-12 (Windows 11 e 10) e cada chave do registro, grupo do firewall e código de erro precisa ser confirmado no ensaio em duas máquinas antes de valer. implemented = a automação executa o passo; false = só documentado (o técnico faz à mão). Risco: Low = não reduz proteção; Medium = reduz um pouco ou cria algo no computador; High = reduz uma proteção importante (inclui abrir o computador em redes públicas). Versão 3 (2026-12-18, anexos A e B em docs/superpowers/specs): campos mode, effect, safeDirection, requires e confidence nos passos; side, sensor, confidence e clientGroups nos erros; grupos G1–G4 (servidor) e K1–K4 (cliente). Confiança: doc = documentação da Microsoft; field = relato consistente de técnicos; seed = só a nossa experiência. A automação decide pelos grupos; rules, clientPackage e serverPackage da versão 2 saíram.",
   "steps": {
     "printing.share.enable": {
       "name": "Compartilhar a impressora",
@@ -11,6 +11,10 @@
       "why": "Sem compartilhamento ligado o outro computador não encontra a impressora (erro 0x00000043).",
       "lowers": "Nada além de permitir que a impressora apareça na rede local.",
       "undo": "Desmarcar \"Compartilhar esta impressora\" nas propriedades da impressora.",
+      "mode": "both",
+      "effect": "immediate",
+      "safeDirection": "off",
+      "confidence": "doc",
       "implemented": true
     },
     "printing.share.guest-account-on": {
@@ -22,6 +26,10 @@
       "why": "Mesmo com o compartilhamento protegido por senha desligado, o Windows 11 recusa conexões sem senha se a conta Convidado estiver desativada.",
       "lowers": "Qualquer computador da rede local passa a poder entrar nesta máquina como Convidado.",
       "undo": "Botão Restaurar proteções (a conta volta a ficar desativada).",
+      "mode": "no-password",
+      "effect": "immediate",
+      "safeDirection": "off",
+      "confidence": "doc",
       "implemented": true
     },
     "printing.share.support-account": {
@@ -33,6 +41,10 @@
       "why": "O servidor usa conta Microsoft com PIN, que não serve para autenticar pela rede. Para só imprimir, não é preciso administrador.",
       "lowers": "Existe uma conta nova neste computador (sem poder de administrador). A senha é mostrada uma vez e nunca é guardada pelo programa.",
       "undo": "Botão Restaurar proteções (a conta é apagada).",
+      "mode": "account",
+      "effect": "immediate",
+      "safeDirection": "absent",
+      "confidence": "doc",
       "implemented": true
     },
     "printing.share.rpc-privacy-off": {
@@ -44,6 +56,11 @@
       "why": "Quando um lado exige o reforço e o outro não, a conexão falha com 0x0000011B (\"credenciais insuficientes\").",
       "lowers": "A conversa de impressão com outros computadores deixa de exigir criptografia e autenticação reforçadas.",
       "undo": "Botão Restaurar proteções (o valor anterior volta).",
+      "mode": "both",
+      "effect": "spooler-restart",
+      "safeDirection": "value:1",
+      "confidence": "doc",
+      "confidenceNote": "doc para o lado do servidor; no cliente há relato de efeito nulo (field). A necessidade de reiniciar o spooler falta confirmar no ensaio.",
       "implemented": true
     },
     "printing.share.rpc-protocols": {
@@ -55,6 +72,11 @@
       "why": "O servidor pode estar recusando o protocolo que o cliente usa, e a conexão falha.",
       "lowers": "O servidor aceita mais de uma forma de conexão de impressão, o que amplia a superfície de acesso.",
       "undo": "Botão Restaurar proteções (o valor anterior volta).",
+      "mode": "both",
+      "effect": "spooler-restart",
+      "safeDirection": "absent",
+      "confidence": "doc",
+      "confidenceNote": "doc para o lado e o valor; a necessidade de reiniciar o spooler falta confirmar no ensaio.",
       "implemented": true
     },
     "printing.share.rpc-named-pipe": {
@@ -66,6 +88,15 @@
       "why": "Erros como 0x00000709 costumam sumir quando o cliente usa o protocolo que o servidor aceita.",
       "lowers": "Muda a forma de conexão de impressão deste computador; o ganho é compatibilidade, e o risco é pequeno.",
       "undo": "Botão Restaurar proteções (o valor anterior volta).",
+      "mode": "both",
+      "effect": "spooler-restart",
+      "safeDirection": "absent",
+      "requires": [
+        "printing.share.rpc-protocols",
+        "printing.share.rpc-privacy-off"
+      ],
+      "confidence": "doc",
+      "confidenceNote": "doc para o lado e o valor; a necessidade de reiniciar o spooler falta confirmar no ensaio.",
       "implemented": true
     },
     "printing.share.point-and-print-off": {
@@ -77,6 +108,10 @@
       "why": "Desde as atualizações de 2021 (PrintNightmare) o Windows só deixa o administrador instalar esse driver; sem isso a conexão falha (0x00000BCB).",
       "lowers": "Reabre a brecha PrintNightmare: um usuário comum pode instalar um driver vindo de um servidor qualquer da rede. Preferir instalar o driver à mão (passo printing.share.driver-manual).",
       "undo": "Botão Restaurar proteções (o valor anterior volta).",
+      "mode": "both",
+      "effect": "spooler-restart",
+      "safeDirection": "value:1",
+      "confidence": "doc",
       "implemented": true
     },
     "printing.share.insecure-guest-on": {
@@ -88,6 +123,11 @@
       "why": "Versões recentes do Windows 11 bloqueiam esse tipo de acesso por padrão, e a conexão é recusada.",
       "lowers": "Este computador passa a aceitar, de outros computadores da rede, acesso sem senha e sem verificar quem é, o que facilita acesso indevido.",
       "undo": "Botão Restaurar proteções (o valor anterior volta).",
+      "mode": "no-password",
+      "effect": "immediate",
+      "safeDirection": "value:0",
+      "confidence": "doc",
+      "confidenceNote": "seed: se vale na hora.",
       "implemented": true
     },
     "printing.share.smb-signing-off": {
@@ -99,6 +139,11 @@
       "why": "Builds recentes do Windows 11 exigem a assinatura, e um servidor sem ela é recusado.",
       "lowers": "Pacotes da rede podem ser adulterados no caminho sem que este computador perceba.",
       "undo": "Botão Restaurar proteções (o valor anterior volta).",
+      "mode": "no-password",
+      "effect": "immediate",
+      "safeDirection": "value:1",
+      "confidence": "doc",
+      "confidenceNote": "seed: se vale na hora.",
       "implemented": true
     },
     "printing.share.credential-save": {
@@ -110,6 +155,25 @@
       "why": "Sem credencial salva o Windows pede usuário e senha a cada conexão, e erros como 0x0000052E (senha inválida) aparecem.",
       "lowers": "Fica uma credencial guardada neste usuário do Windows (a senha fica com o Windows; o programa não a registra).",
       "undo": "Botão Restaurar proteções (a credencial é apagada).",
+      "mode": "account",
+      "effect": "immediate",
+      "safeDirection": "absent",
+      "confidence": "doc",
+      "implemented": true
+    },
+    "printing.server.restart": {
+      "name": "Reiniciar o serviço Servidor",
+      "side": "server",
+      "risk": "Low",
+      "command": "Restart-Service LanmanServer",
+      "what": "Reinicia o serviço que atende as conexões de rede deste computador, para ele ler as mudanças de compartilhamento.",
+      "why": "Algumas configurações de compartilhamento só valem depois que o serviço Servidor é reiniciado.",
+      "lowers": "Nada, mas derruba por um instante as conexões que outros computadores têm abertas com este (inclusive pastas compartilhadas).",
+      "undo": "Não precisa desfazer.",
+      "mode": "both",
+      "effect": "immediate",
+      "safeDirection": "none",
+      "confidence": "seed",
       "implemented": true
     },
     "printing.spooler.restart": {
@@ -121,6 +185,10 @@
       "why": "As chaves de registro de impressão só valem depois que o serviço de impressão é reiniciado.",
       "lowers": "Nada. Os documentos que estão na fila são mantidos.",
       "undo": "Não precisa desfazer.",
+      "mode": "both",
+      "effect": "immediate",
+      "safeDirection": "none",
+      "confidence": "doc",
       "implemented": true
     },
     "printing.share.network-private": {
@@ -132,6 +200,10 @@
       "why": "Em rede pública o Windows esconde o computador e bloqueia compartilhamento (erro 0x00000035, caminho não encontrado).",
       "lowers": "O computador passa a ser visível para os outros da rede local.",
       "undo": "Set-NetConnectionProfile -NetworkCategory Public",
+      "mode": "both",
+      "effect": "immediate",
+      "safeDirection": "off",
+      "confidence": "doc",
       "implemented": false
     },
     "printing.share.use-ip": {
@@ -143,6 +215,10 @@
       "why": "Quando o nome não resolve, o IP contorna a resolução de nomes.",
       "lowers": "Nada.",
       "undo": "Não precisa desfazer.",
+      "mode": "both",
+      "effect": "immediate",
+      "safeDirection": "none",
+      "confidence": "seed",
       "implemented": false
     },
     "printing.share.clear-connections": {
@@ -154,7 +230,11 @@
       "why": "O Windows não aceita duas contas diferentes para o mesmo servidor na mesma sessão (erro 0x000004C3).",
       "lowers": "Nada: a conexão é refeita na hora.",
       "undo": "Não precisa desfazer.",
-      "implemented": false
+      "mode": "both",
+      "effect": "immediate",
+      "safeDirection": "none",
+      "confidence": "doc",
+      "implemented": true
     },
     "printing.share.driver-manual": {
       "name": "Instalar o driver da impressora à mão no cliente",
@@ -165,6 +245,11 @@
       "why": "É a alternativa segura ao Point and Print aberto: com o driver já instalado, o Windows não precisa baixá-lo do servidor (erro 0x00000BCB).",
       "lowers": "Nada.",
       "undo": "Remove-PrinterDriver -Name '<nome do driver>'",
+      "mode": "both",
+      "effect": "immediate",
+      "safeDirection": "none",
+      "confidence": "seed",
+      "confidenceNote": "Passo futuro (Instalar drivers).",
       "implemented": false
     },
     "printing.share.local-token-filter": {
@@ -176,6 +261,10 @@
       "why": "Só é necessário se a conta usada para conectar for administrador local. Com a conta comum que o programa cria, não é preciso.",
       "lowers": "Contas de administrador local ganham poder total pela rede: facilita movimentação de um ataque entre computadores.",
       "undo": "Voltar o valor para 0 (ou apagar a chave).",
+      "mode": "both",
+      "effect": "immediate",
+      "safeDirection": "value:0",
+      "confidence": "seed",
       "implemented": false
     },
     "printing.share.network-discovery-all": {
@@ -187,6 +276,10 @@
       "why": "Sem ela o computador não aparece para os outros e o nome dele pode não resolver (erro 0x00000035, caminho de rede não encontrado).",
       "lowers": "Em rede pública o computador passa a ser visível e a responder a outros: em um Wi-Fi aberto isso o expõe.",
       "undo": "Botão Restaurar proteções (as regras e o tipo de inicialização dos serviços voltam ao que eram).",
+      "mode": "both",
+      "effect": "immediate",
+      "safeDirection": "previous",
+      "confidence": "field",
       "implemented": true
     },
     "printing.share.file-printer-sharing-all": {
@@ -198,180 +291,91 @@
       "why": "Sem essas regras a porta 445 não responde e a conexão não chega ao servidor (erros 0x00000035 e 0x00000040).",
       "lowers": "As portas de compartilhamento (SMB) ficam abertas em todas as redes, inclusive as públicas.",
       "undo": "Botão Restaurar proteções (as regras e o serviço voltam ao que eram).",
+      "mode": "both",
+      "effect": "immediate",
+      "safeDirection": "previous",
+      "confidence": "field",
       "implemented": true
     },
     "printing.share.password-protection-off": {
       "name": "Desligar a proteção por senha do compartilhamento",
       "side": "server",
       "risk": "High",
-      "command": "reg add \"HKLMSYSTEMCurrentControlSetControlLsa\" /v forceguest /t REG_DWORD /d 1 /f   (equivale a Desativar compartilhamento protegido por senha, nas Configurações de compartilhamento avançadas)",
+      "command": "reg add \"HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\" /v forceguest /t REG_DWORD /d 1 /f   (equivale a Desativar compartilhamento protegido por senha, nas Configurações de compartilhamento avançadas)",
       "what": "Faz o acesso pela rede a este computador ser feito como Convidado, sem pedir usuário e senha.",
       "why": "É a opção que o técnico desliga à mão para o outro computador conectar sem credencial.",
       "lowers": "Qualquer computador da rede passa a acessar o que está compartilhado aqui sem senha.",
       "undo": "Botão Restaurar proteções (o valor anterior volta).",
+      "mode": "no-password",
+      "effect": "server-service-restart",
+      "safeDirection": "value:0",
+      "confidence": "doc",
+      "confidenceNote": "doc para o que o valor faz; seed: se é só isso que o botão do Windows muda, e se precisa reiniciar o serviço Servidor.",
+      "implemented": true
+    },
+    "printing.share.password-protection-on": {
+      "name": "Ligar a proteção por senha do compartilhamento",
+      "side": "server",
+      "risk": "Low",
+      "command": "reg add \"HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\" /v forceguest /t REG_DWORD /d 0 /f",
+      "what": "Faz o acesso pela rede a este computador exigir usuário e senha de uma conta local, em vez de tratar todos como Convidado.",
+      "why": "No modo conta de impressão a conta criada só é respeitada se o Windows não transformar todo acesso em Convidado.",
+      "lowers": "Nada: aumenta a proteção. Quem entrava sem senha passa a precisar de credencial.",
+      "undo": "Não é desfeito pelo programa: voltar ao acesso sem senha reduziria a proteção (é a troca de modo, com confirmação própria).",
+      "mode": "account",
+      "effect": "server-service-restart",
+      "safeDirection": "none",
+      "confidence": "doc",
+      "confidenceNote": "seed: se precisa reiniciar o serviço Servidor.",
+      "implemented": true
+    },
+    "printing.share.server-smb-signing-off": {
+      "name": "Não exigir assinatura SMB nas conexões que chegam (servidor)",
+      "side": "server",
+      "risk": "High",
+      "command": "Set-SmbServerConfiguration -RequireSecuritySignature $false -Force",
+      "what": "Deixa este computador aceitar conexões de rede sem assinatura dos pacotes.",
+      "why": "O Windows 11 24H2 Pro, Enterprise e Education exige assinatura também na entrada, e o acesso como Convidado não assina.",
+      "lowers": "Pacotes da rede podem ser adulterados no caminho sem que este computador perceba.",
+      "undo": "Voltar a exigir a assinatura (RequireSecuritySignature = 1).",
+      "mode": "no-password",
+      "effect": "server-service-restart",
+      "safeDirection": "value:1",
+      "confidence": "doc",
+      "confidenceNote": "doc para o comportamento; seed para a chave do registro e para o reinício do serviço.",
       "implemented": true
     }
   },
-  "rules": [
-    {
-      "error": "0x0000011B",
-      "steps": [
-        "printing.share.rpc-privacy-off",
-        "printing.spooler.restart"
-      ]
-    },
-    {
-      "error": "0x00000709",
-      "steps": [
-        "printing.share.rpc-privacy-off",
-        "printing.share.rpc-named-pipe",
-        "printing.spooler.restart"
-      ]
-    },
-    {
-      "error": "0x00000BCB",
-      "steps": [
-        "printing.share.point-and-print-off",
-        "printing.spooler.restart"
-      ]
-    },
-    {
-      "error": "0x0000052E",
-      "steps": [
-        "printing.share.credential-save"
-      ]
-    },
-    {
-      "error": "0x00000005",
-      "steps": [
-        "printing.share.credential-save",
-        "printing.share.insecure-guest-on"
-      ]
-    }
-  ],
-  "clientPackage": [
-    "printing.share.insecure-guest-on",
-    "printing.share.smb-signing-off",
-    "printing.share.credential-save",
-    "printing.share.rpc-privacy-off",
-    "printing.share.rpc-named-pipe",
-    "printing.share.point-and-print-off",
-    "printing.spooler.restart"
-  ],
-  "serverPackage": [
-    "printing.share.guest-account-on",
-    "printing.share.network-discovery-all",
-    "printing.share.file-printer-sharing-all",
-    "printing.share.password-protection-off",
-    "printing.spooler.restart"
-  ],
   "errors": [
-    {
-      "code": "0x0000011B",
-      "name": "Credenciais insuficientes (RPC)",
-      "meaning": "\"As credenciais fornecidas são insuficientes para acessar esta impressora\" ou \"Operação falhou com erro 0x0000011b\".",
-      "causes": [
-        "Reforço de segurança do RPC de impressão (atualizações de 2021/2022) ligado em um lado e desligado no outro."
-      ],
-      "fixes": [
-        "printing.share.rpc-privacy-off",
-        "printing.spooler.restart"
-      ],
-      "confidence": "seed"
-    },
-    {
-      "code": "0x00000709",
-      "name": "Não foi possível concluir a operação",
-      "meaning": "\"Não foi possível concluir a operação (erro 0x00000709)\" ao conectar ou ao definir a impressora padrão.",
-      "causes": [
-        "Protocolo RPC que o cliente usa não é o que o servidor aceita.",
-        "Chaves de impressão de atualizações recentes."
-      ],
-      "fixes": [
-        "printing.share.rpc-privacy-off",
-        "printing.share.rpc-named-pipe",
-        "printing.spooler.restart"
-      ],
-      "confidence": "seed"
-    },
-    {
-      "code": "0x00000BCB",
-      "name": "Driver não instalado / Point and Print restrito",
-      "meaning": "\"O driver de impressora especificado não está instalado no computador\" ou \"Windows não pode se conectar à impressora\" (0x00000bcb).",
-      "causes": [
-        "Só o administrador pode instalar driver vindo da rede (PrintNightmare) e o usuário não é administrador.",
-        "O driver do servidor não existe para a arquitetura do cliente (x86 e x64)."
-      ],
-      "fixes": [
-        "printing.share.driver-manual",
-        "printing.share.point-and-print-off",
-        "printing.spooler.restart"
-      ],
-      "confidence": "seed"
-    },
-    {
-      "code": "0x0000052E",
-      "name": "Usuário ou senha inválidos",
-      "meaning": "\"Falha de logon: nome de usuário desconhecido ou senha incorreta\" (1326).",
-      "causes": [
-        "A conta não existe no servidor ou a senha está errada.",
-        "Conta Microsoft com PIN, que não autentica pela rede."
-      ],
-      "fixes": [
-        "printing.share.support-account",
-        "printing.share.credential-save",
-        "printing.share.clear-connections"
-      ],
-      "confidence": "seed"
-    },
-    {
-      "code": "0x00000005",
-      "name": "Acesso negado",
-      "meaning": "\"Acesso negado\" ao listar ou conectar à impressora.",
-      "causes": [
-        "Convidado desativado no servidor.",
-        "Acesso sem senha bloqueado no cliente.",
-        "Conta sem permissão de imprimir."
-      ],
-      "fixes": [
-        "printing.share.guest-account-on",
-        "printing.share.insecure-guest-on",
-        "printing.share.credential-save"
-      ],
-      "confidence": "seed"
-    },
     {
       "code": "0x00000035",
       "name": "Caminho de rede não encontrado",
       "meaning": "\"O caminho de rede não foi encontrado\" (53, ou 0x80070035).",
       "causes": [
-        "Nome do servidor não resolve.",
-        "Rede marcada como pública.",
-        "Firewall bloqueando a porta 445.",
-        "Servidor desligado ou em outra rede."
+        "O nome do servidor não resolve.",
+        "A porta 445 está fechada no servidor (firewall ou serviço Servidor parado).",
+        "O servidor está desligado ou em outra rede.",
+        "Caso especial: o nome resolve e a 445 responde, mas o cliente 24H2 barra o Convidado por exigir assinatura SMB."
       ],
       "fixes": [
         "printing.share.use-ip",
-        "printing.share.network-private",
+        "printing.share.network-discovery-all",
         "printing.share.file-printer-sharing-all",
-        "printing.share.network-discovery-all"
+        "printing.share.insecure-guest-on",
+        "printing.share.smb-signing-off"
       ],
-      "confidence": "seed"
-    },
-    {
-      "code": "0x00000040",
-      "name": "O nome de rede especificado não está mais disponível",
-      "meaning": "A conexão caiu ou foi recusada no meio.",
-      "causes": [
-        "Firewall ou assinatura SMB incompatível.",
-        "Servidor reiniciou o serviço de compartilhamento."
+      "side": "server",
+      "sensor": [
+        "windows-error",
+        "probe",
+        "connection-code",
+        "client-edition"
       ],
-      "fixes": [
-        "printing.share.file-printer-sharing-all",
-        "printing.share.smb-signing-off",
-        "printing.share.use-ip"
+      "clientGroups": [
+        "K4"
       ],
-      "confidence": "seed"
+      "confidence": "field",
+      "confidenceNote": "doc para o caso especial do Convidado. K4 só vale nesse caso."
     },
     {
       "code": "0x00000043",
@@ -383,7 +387,82 @@
       "fixes": [
         "printing.share.enable"
       ],
-      "confidence": "seed"
+      "side": "server",
+      "sensor": [
+        "windows-error"
+      ],
+      "clientGroups": [],
+      "confidence": "field"
+    },
+    {
+      "code": "0x000004F8",
+      "name": "Logon de convidado bloqueado",
+      "meaning": "\"As políticas de segurança da sua organização bloqueiam o acesso de convidado não autenticado\" (1272).",
+      "causes": [
+        "O Windows do cliente desativa o acesso de Convidado e, no 24H2 Pro/Enterprise/Education, exige a assinatura SMB, que o Convidado não faz."
+      ],
+      "fixes": [
+        "printing.share.insecure-guest-on",
+        "printing.share.smb-signing-off"
+      ],
+      "side": "client",
+      "sensor": [
+        "windows-error",
+        "connection-code",
+        "client-edition"
+      ],
+      "clientGroups": [
+        "K4"
+      ],
+      "confidence": "doc",
+      "confidenceNote": "seed: qual código o AddPrinterConnection devolve nesse caso."
+    },
+    {
+      "code": "0xC000A000",
+      "name": "Assinatura criptográfica inválida",
+      "meaning": "STATUS_INVALID_SIGNATURE: \"A assinatura criptográfica é inválida\".",
+      "causes": [
+        "Um lado exige a assinatura SMB e o outro não assina."
+      ],
+      "fixes": [
+        "printing.share.smb-signing-off",
+        "printing.share.server-smb-signing-off"
+      ],
+      "side": "both",
+      "sensor": [
+        "windows-error",
+        "connection-code",
+        "client-edition"
+      ],
+      "clientGroups": [
+        "K4"
+      ],
+      "confidence": "doc"
+    },
+    {
+      "code": "0x00000040",
+      "name": "O nome de rede especificado não está mais disponível",
+      "meaning": "A conexão caiu ou foi recusada no meio.",
+      "causes": [
+        "Assinatura SMB incompatível.",
+        "O serviço Servidor foi reiniciado.",
+        "Queda de rede."
+      ],
+      "fixes": [
+        "printing.share.smb-signing-off",
+        "printing.share.file-printer-sharing-all"
+      ],
+      "side": "both",
+      "sensor": [
+        "windows-error",
+        "probe",
+        "connection-code"
+      ],
+      "clientGroups": [
+        "K4"
+      ],
+      "confidence": "seed",
+      "confidenceNote": "Tentar de novo uma vez antes de tratar como assinatura (modo sem senha)."
     },
     {
       "code": "0x000004C3",
@@ -393,9 +472,288 @@
         "Já existe uma conexão com o servidor, aberta com outra conta."
       ],
       "fixes": [
-        "printing.share.clear-connections"
+        "printing.share.clear-connections",
+        "printing.share.credential-save"
+      ],
+      "side": "client",
+      "sensor": [
+        "windows-error",
+        "connection-code"
+      ],
+      "clientGroups": [
+        "K1",
+        "K2"
+      ],
+      "confidence": "field"
+    },
+    {
+      "code": "0x0000052E",
+      "name": "Usuário ou senha inválidos",
+      "meaning": "\"Falha de logon: nome de usuário desconhecido ou senha incorreta\" (1326).",
+      "causes": [
+        "Sem senha: a conta Convidado está desativada no servidor.",
+        "Modo conta: a senha está errada ou a credencial guardada é antiga."
+      ],
+      "fixes": [
+        "printing.share.guest-account-on",
+        "printing.share.clear-connections",
+        "printing.share.credential-save"
+      ],
+      "side": "client",
+      "sideByMode": {
+        "no-password": "server",
+        "account": "client"
+      },
+      "sensor": [
+        "windows-error",
+        "connection-code"
+      ],
+      "clientGroups": [
+        "K1",
+        "K2"
+      ],
+      "confidence": "doc",
+      "confidenceNote": "doc para o modo sem senha."
+    },
+    {
+      "code": "0x00000056",
+      "name": "Senha de rede incorreta",
+      "meaning": "\"A senha de rede especificada não está correta\" (86).",
+      "causes": [
+        "A senha guardada ou digitada não é a atual da conta de impressão."
+      ],
+      "fixes": [
+        "printing.share.clear-connections",
+        "printing.share.credential-save"
+      ],
+      "side": "client",
+      "sensor": [
+        "windows-error",
+        "connection-code"
+      ],
+      "clientGroups": [
+        "K1",
+        "K2"
       ],
       "confidence": "seed"
+    },
+    {
+      "code": "0x00000005",
+      "name": "Acesso negado",
+      "meaning": "\"Acesso negado\" ao listar ou conectar à impressora.",
+      "causes": [
+        "Permissão do compartilhamento ou Convidado desativado no servidor.",
+        "Modo sem senha: acesso de Convidado bloqueado no cliente."
+      ],
+      "fixes": [
+        "printing.share.guest-account-on",
+        "printing.share.insecure-guest-on",
+        "printing.share.smb-signing-off"
+      ],
+      "side": "server",
+      "sensor": [
+        "windows-error",
+        "connection-code"
+      ],
+      "clientGroups": [
+        "K4"
+      ],
+      "confidence": "field",
+      "confidenceNote": "Primeiro o servidor; o cliente só no modo sem senha."
+    },
+    {
+      "code": "0x0000011B",
+      "name": "Credenciais insuficientes (RPC)",
+      "meaning": "\"As credenciais fornecidas são insuficientes para acessar esta impressora\" ou \"Operação falhou com erro 0x0000011b\".",
+      "causes": [
+        "Reforço de privacidade do RPC de impressão no servidor."
+      ],
+      "fixes": [
+        "printing.share.rpc-privacy-off"
+      ],
+      "side": "server",
+      "sensor": [
+        "windows-error"
+      ],
+      "clientGroups": [],
+      "confidence": "doc",
+      "confidenceNote": "doc para o lado; field para o efeito. No cliente há relato de efeito nulo."
+    },
+    {
+      "code": "0x00000709",
+      "name": "Não foi possível concluir a operação",
+      "meaning": "\"Não foi possível concluir a operação (erro 0x00000709)\" ao conectar ou ao definir a impressora padrão.",
+      "causes": [
+        "RPC por TCP sem as portas abertas no servidor (135 e 49152–65535).",
+        "Cliente usando pipes nomeados com um servidor que não os aceita."
+      ],
+      "fixes": [
+        "printing.share.file-printer-sharing-all",
+        "printing.share.rpc-protocols",
+        "printing.share.rpc-privacy-off",
+        "printing.share.rpc-named-pipe"
+      ],
+      "side": "both",
+      "sensor": [
+        "windows-error",
+        "connection-code"
+      ],
+      "clientGroups": [
+        "K3"
+      ],
+      "confidence": "doc",
+      "confidenceNote": "seed: se as regras de impressão do firewall cobrem a 135 e as portas do spooler."
+    },
+    {
+      "code": "0x00000BCB",
+      "name": "Driver não instalado / Point and Print restrito",
+      "meaning": "\"O driver de impressora especificado não está instalado no computador\" ou \"Windows não pode se conectar à impressora\" (0x00000bcb).",
+      "causes": [
+        "O driver não pode ser baixado sem administrador (improvável com o programa elevado).",
+        "Driver sem catálogo válido ou não assinado, comum em impressoras térmicas.",
+        "O servidor não tem driver para a arquitetura do cliente (x86/x64)."
+      ],
+      "fixes": [
+        "printing.share.driver-manual",
+        "printing.share.point-and-print-off"
+      ],
+      "side": "client",
+      "sensor": [
+        "windows-error"
+      ],
+      "clientGroups": [],
+      "confidence": "doc",
+      "confidenceNote": "field para os casos de driver sem catálogo e de arquitetura."
+    },
+    {
+      "code": "0x000006BA",
+      "name": "O servidor RPC não está disponível",
+      "meaning": "\"O servidor RPC não está disponível\" (1722).",
+      "causes": [
+        "Spooler parado no servidor.",
+        "Firewall bloqueando o RPC."
+      ],
+      "fixes": [
+        "printing.share.file-printer-sharing-all"
+      ],
+      "side": "server",
+      "sensor": [
+        "windows-error",
+        "probe"
+      ],
+      "clientGroups": [],
+      "confidence": "seed"
+    },
+    {
+      "code": "0x0000007E",
+      "name": "Módulo não encontrado",
+      "meaning": "\"Não foi possível encontrar o módulo especificado\" (126).",
+      "causes": [
+        "Ainda não investigado: anotar quando aparecer."
+      ],
+      "fixes": [],
+      "side": "client",
+      "sensor": [
+        "windows-error"
+      ],
+      "clientGroups": [],
+      "confidence": "seed"
+    }
+  ],
+  "groups": [
+    {
+      "id": "G1",
+      "side": "server",
+      "mode": "both",
+      "steps": [
+        "printing.share.enable"
+      ]
+    },
+    {
+      "id": "G2",
+      "side": "server",
+      "mode": "both",
+      "steps": [
+        "printing.share.network-discovery-all",
+        "printing.share.file-printer-sharing-all"
+      ]
+    },
+    {
+      "id": "G3",
+      "side": "server",
+      "mode": "no-password",
+      "steps": [
+        "printing.share.guest-account-on",
+        "printing.share.password-protection-off",
+        "printing.share.server-smb-signing-off"
+      ],
+      "when": {
+        "printing.share.server-smb-signing-off": "server-requires-inbound-signing"
+      }
+    },
+    {
+      "id": "G3",
+      "side": "server",
+      "mode": "account",
+      "steps": [
+        "printing.share.password-protection-on",
+        "printing.share.support-account"
+      ]
+    },
+    {
+      "id": "G4",
+      "side": "server",
+      "mode": "both",
+      "steps": [
+        "printing.share.rpc-protocols",
+        "printing.share.rpc-privacy-off"
+      ]
+    },
+    {
+      "id": "K0",
+      "side": "client",
+      "mode": "both",
+      "steps": [
+        "printing.share.network-discovery-all",
+        "printing.share.file-printer-sharing-all"
+      ],
+      "always": true
+    },
+    {
+      "id": "K1",
+      "side": "client",
+      "mode": "both",
+      "steps": [
+        "printing.share.clear-connections"
+      ]
+    },
+    {
+      "id": "K2",
+      "side": "client",
+      "mode": "account",
+      "steps": [
+        "printing.share.credential-save"
+      ]
+    },
+    {
+      "id": "K3",
+      "side": "client",
+      "mode": "both",
+      "steps": [
+        "printing.share.rpc-named-pipe"
+      ]
+    },
+    {
+      "id": "K4",
+      "side": "client",
+      "mode": "no-password",
+      "steps": [
+        "printing.share.insecure-guest-on",
+        "printing.share.smb-signing-off"
+      ],
+      "when": {
+        "printing.share.smb-signing-off": "client-requires-signing"
+      }
     }
   ]
 }
