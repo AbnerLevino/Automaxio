@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "notes": "Tabela de VID/PID para identificar o MODELO de uma impressora USB quando ela não envia o texto IEEE 1284 (MFG/MDL). Começa VAZIA: nenhum código foi inventado. Cada linha deve nascer de uma coleta em atendimento real (dispositivo visto de verdade), com a evidência de onde veio. Não serve para impressora ligada por conversor USB-serial (porta COM): ali o VID/PID é do chip, não do equipamento.",
+  "devices": []
+}
