@@ -115,6 +115,8 @@ public class PrinterIdentificationCheckTests
 
         Assert.Equal(CheckVerdict.Problem, snapshot.DeviceError.Verdict);
         Assert.Contains("sem driver", snapshot.DeviceError.Summary);
+        Assert.DoesNotContain("nada a avaliar", snapshot.DeviceError.Summary);
+        Assert.DoesNotContain("0 de 0", snapshot.DeviceError.Summary);
         Assert.Equal(28, snapshot.DeviceError.Facts!.Single().ErrorCode);
         var cause = Assert.Single(analysis.Causes, c => c.Code == CauseCodes.DeviceError);
         Assert.Contains("os drivers do dispositivo não estão instalados", cause.Description);
@@ -308,4 +310,92 @@ public class ConnectionCardTests
         Assert.False(board.Apply(new ConnectionChecked("sem cartão", new Dictionary<string, string>())));
         Assert.Empty(board.Connections);
     }
+}
+
+/// <summary>A escolha da impressora vem ANTES das verificações, e a lista já diz o que cada fila é.</summary>
+public class ChooseBeforeChecksTests
+{
+    private static GuidedWorld WorldWithArgox(out FakePrinterConnectionProvider connection)
+    {
+        var world = new GuidedWorld();
+        world.Printers(new PrinterStateInfo("Argox", "USB002", false, 3, 2, true, "Argox OS-214 plus series PPLA"), GuidedWorld.Pdf());
+        connection = new FakePrinterConnectionProvider
+        {
+            UsbDevices = SourceResult<UsbPrintDeviceInfo>.Ok(
+                [new UsbPrintDeviceInfo("USB002", "Argox", true, null, null, 0, [@"USBPRINT\ARGOX_OS-214_plus_PP8D5D"], [], "1664", "019A")])
+        };
+        return world;
+    }
+
+    private static async Task<(List<GuidedEvent> Events, IReadOnlyList<string> Offered)> Run(GuidedWorld world, FakePrinterConnectionProvider connection, string? choose)
+    {
+        var events = new EventLog();
+        IReadOnlyList<string> offered = [];
+        var user = new ScriptedChoice(choose, o => offered = o);
+        var flow = new GuidedNotPrintingFlow(NotPrintingScenario.Create(world.Sys, world.Dev, connection),
+            new AutomationPlatform.Engine.ActionCatalog([]), new AutomationPlatform.Engine.RemediationPipeline(new AutomationPlatform.Engine.InMemoryAuditLog()), user);
+        await flow.RunAsync(events);
+        return (events.Events, offered);
+    }
+
+    [Fact]
+    public async Task A_pergunta_acontece_antes_da_primeira_verificacao_e_ja_mostra_o_modelo()
+    {
+        var world = WorldWithArgox(out var connection);
+
+        var (events, offered) = await Run(world, connection, "Argox");
+
+        var firstStep = events.FindIndex(e => e is StepStarted);
+        var firstCard = events.FindIndex(e => e is ConnectionChecked);
+        Assert.True(firstStep >= 0 && firstCard >= 0 && firstCard < firstStep, "o cartão do modelo vem antes das verificações");
+        Assert.Contains("Argox — porta USB002 · modelo ARGOX OS-214 plus PP", offered);
+        Assert.Contains("Microsoft Print to PDF (virtual)", offered);
+    }
+
+    [Fact]
+    public async Task Virtuais_ficam_por_ultimo_na_lista()
+    {
+        var world = WorldWithArgox(out var connection);
+        world.Printers(GuidedWorld.Pdf(), new PrinterStateInfo("Argox", "USB002", false, 3, 2, true, "Argox OS-214 plus series PPLA"));
+
+        var (_, offered) = await Run(world, connection, "Argox");
+
+        Assert.EndsWith("(virtual)", offered[^1]);
+    }
+
+    [Fact]
+    public async Task O_cartao_do_modelo_nao_se_repete_na_verificacao()
+    {
+        var world = WorldWithArgox(out var connection);
+
+        var (events, _) = await Run(world, connection, "Argox");
+
+        Assert.Single(events.OfType<ConnectionChecked>());
+    }
+
+    [Fact]
+    public async Task Cancelar_na_escolha_nao_verifica_nada_e_conclui_como_cancelado()
+    {
+        var world = WorldWithArgox(out var connection);
+
+        var (events, _) = await Run(world, connection, choose: null);
+
+        Assert.DoesNotContain(events, e => e is StepStarted);
+        Assert.Contains(events.OfType<FlowClosed>(), c => c.Closing.Result == FlowResult.Cancelled);
+    }
+}
+
+/// <summary>Usuário falso: responde só à escolha das impressoras (marca a pedida, ou cancela com null) e anota o que foi oferecido.</summary>
+internal sealed class ScriptedChoice(string? choose, Action<IReadOnlyList<string>> onOffered) : IUserInteraction
+{
+    public Task<bool> ConfirmAsync(ConfirmationPrompt prompt, CancellationToken ct) => Task.FromResult(false);
+    public Task<Choice?> ChooseAsync(string question, IReadOnlyList<Choice> options, CancellationToken ct) => Task.FromResult<Choice?>(null);
+    public Task<IReadOnlyList<Choice>?> ChooseManyAsync(string question, IReadOnlyList<Choice> options, CancellationToken ct)
+    {
+        onOffered(options.Select(o => o.Label).ToList());
+        return Task.FromResult<IReadOnlyList<Choice>?>(choose is null ? null : [options.Single(o => o.Id == choose)]);
+    }
+    public Task<string?> AskTextAsync(TextPrompt prompt, CancellationToken ct) => Task.FromResult<string?>(null);
+    public Task<PhysicalActionReply> RequestPhysicalActionAsync(string instruction, CancellationToken ct) => Task.FromResult(PhysicalActionReply.Skipped);
+    public Task<ResolutionAnswer> AskIfResolvedAsync(string question, CancellationToken ct) => Task.FromResult(ResolutionAnswer.Worked);
 }

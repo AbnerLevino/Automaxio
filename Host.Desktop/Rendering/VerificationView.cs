@@ -126,13 +126,17 @@ public sealed class VerificationView
 
         // Enquanto roda, diz quantas já foram ("3 de 7"); quando termina, diz quantas foram.
         var progress = board is { ExpectedSteps: > 0 } ? $" {counts.Healthy + counts.Problem + counts.NotEvaluable} de {board.ExpectedSteps}" : "";
-        var title = verifying
+        // Antes da primeira verificação a pessoa escolhe a impressora: ainda não há o que dizer sobre "verificando".
+        var choosing = board is { Steps.Count: 0 } && _pending is not null;
+        var title = choosing ? "Escolha a impressora"
+            : verifying
             ? (recheck ? "Conferindo de novo…" : "Verificando…") + progress
             : recheck ? $"Conferi de novo os {counts.Total} pontos" : $"Verifiquei {counts.Total} pontos";
         _left.Children.Add(Text(title, 17, Theme.Text, FontWeights.SemiBold));
 
         // "Nada foi mudado" só vale até a primeira correção: depois dela, a leitura é a conferência.
-        var support = board?.HasApplied == true || recheck
+        var support = choosing ? "Ainda não verifiquei nada: primeiro você marca o que eu devo analisar."
+            : board?.HasApplied == true || recheck
             ? "Li o computador de novo para ver o que a correção mudou."
             : "Só observei até aqui: nada foi mudado no seu computador.";
         _left.Children.Add(Text(support, 12.5, Theme.TextMuted, margin: new Thickness(0, 3, 0, 0)));
@@ -277,9 +281,12 @@ public sealed class VerificationView
 
         if (board is null || !board.HasRanking)
         {
-            _right.Children.Add(Heading(
-                board?.IsRecheck == true ? "Conferindo de novo" : "O que encontrei",
-                board?.IsRecheck == true ? "Estou lendo o computador de novo para ver o que a correção mudou." : "Ainda estou verificando. Mostro aqui o que eu encontrar."));
+            var choosing = board is { Steps.Count: 0 } && _pending is not null;
+            _right.Children.Add(choosing
+                ? Heading("Qual impressora?", "Veja o que o computador mostra de cada uma e marque as que você quer que eu analise.")
+                : Heading(
+                    board?.IsRecheck == true ? "Conferindo de novo" : "O que encontrei",
+                    board?.IsRecheck == true ? "Estou lendo o computador de novo para ver o que a correção mudou." : "Ainda estou verificando. Mostro aqui o que eu encontrar."));
             AddConnections(board);
             if (board is { IsRecheck: true, Actions.Count: > 0 }) _right.Children.Add(ActionsCard(board));
             Standalone(ref placed);
@@ -318,9 +325,9 @@ public sealed class VerificationView
     /// O modelo de cada impressora USB, à vista (não só no "Ver mais"): o modelo em destaque, de onde veio e, se houver, o
     /// cuidado a ter. "Não identificado" também aparece, com o motivo: calar sobre isso pareceria que está tudo certo.
     /// </summary>
-    private void AddConnections(GuidedBoard board)
+    private void AddConnections(GuidedBoard? board)
     {
-        if (board.Connections.Count == 0) return;
+        if (board is null || board.Connections.Count == 0) return;
 
         var body = new StackPanel();
         body.Children.Add(Text("Impressora ligada por USB", 12.5, Theme.TextMuted, FontWeights.SemiBold));

@@ -348,7 +348,7 @@ public class GuidedFlowTests
         var question = Assert.Single(kit.User.Questions);
         Assert.Contains("Quais impressoras", question);
         var offered = Assert.Single(kit.User.Offered);
-        Assert.Contains("Impressora X", offered);
+        Assert.Contains(offered, label => label.StartsWith("Impressora X", StringComparison.Ordinal));
         Assert.Contains(offered, label => label.EndsWith("(virtual)", StringComparison.Ordinal));
     }
 

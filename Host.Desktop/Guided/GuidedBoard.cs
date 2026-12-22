@@ -174,7 +174,6 @@ public sealed class GuidedBoard
         _applied = [];
         _steps.Clear();
         _causes.Clear();
-        _connections.Clear();
         HasRanking = false;
         Round++;
     }

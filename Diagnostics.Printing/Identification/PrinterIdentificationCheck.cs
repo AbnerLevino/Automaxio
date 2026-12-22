@@ -109,14 +109,14 @@ public sealed class PrinterIdentificationCheck(
             });
         }
 
+        // Só diz o que há: "0 de 0 impressora(s)" não ajuda ninguém quando o único achado é uma impressora sem driver.
         var disagree = printers.Count(p => p.QueueDisagrees);
-        var summary = (printers.Count, withoutDriver.Count) switch
-        {
-            (0, 0) => "Nenhuma impressora USB para identificar.",
-            _ => $"{printers.Count(p => p.Status == IdentificationStatus.Identified)} de {printers.Count} impressora(s) com modelo identificado" +
-                 (withoutDriver.Count > 0 ? $"; {withoutDriver.Count} conectada(s) sem driver ou com erro" : "") +
-                 (disagree > 0 ? $"; {disagree} com a fila diferente do USB" : "") + "."
-        };
+        var parts = new List<string>();
+        if (printers.Count > 0)
+            parts.Add($"{printers.Count(p => p.Status == IdentificationStatus.Identified)} de {printers.Count} impressora(s) com modelo identificado");
+        if (withoutDriver.Count > 0) parts.Add($"{withoutDriver.Count} impressora(s) USB conectada(s) sem driver ou com erro");
+        if (disagree > 0) parts.Add($"{disagree} com a fila diferente do USB");
+        var summary = parts.Count == 0 ? "Nenhuma impressora USB para identificar." : string.Join("; ", parts) + ".";
 
         return new CheckResult<UsbIdentificationFacts>
         {
@@ -149,7 +149,9 @@ public sealed class PrinterIdentificationCheck(
         return device with
         {
             Verdict = identification.Verdict == CheckVerdict.Problem ? CheckVerdict.Problem : device.Verdict,
-            Summary = $"{device.Summary} {identification.Summary}",
+            Summary = device.Verdict == CheckVerdict.NotEvaluable && identification.Verdict == CheckVerdict.Problem
+                ? identification.Summary   // "nada a avaliar" contradiria o achado
+                : $"{device.Summary} {identification.Summary}",
             Facts = extra.Count == 0 ? device.Facts : [.. known, .. extra],
             Findings = [.. device.Findings, .. identification.Findings],
             Evidence = [.. device.Evidence, .. identification.Evidence],

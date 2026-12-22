@@ -80,13 +80,46 @@ public sealed class PrintingSnapshotCollector(
             var found = await identification.RunAsync(progress, cancellationToken);
             result = PrinterIdentificationCheck.MergeInto(result, found);
             identified = found.Facts;
-            foreach (var p in found.Facts?.Printers ?? [])
-                events?.Report(new ConnectionChecked(p.Describe(), ConnectionData(p), p.ToCard()));
+            ReportConnections(events, found.Facts?.Printers ?? []);
         }
         events?.Report(new StepFinished(step.Key, step.Label, result.Verdict, result.Summary, PrintingSteps.DetailOf(step.Key, result.Evidence)));
         return (result, identified);
     }
 
+    /// <summary>
+    /// A leitura leve que vem ANTES das verificações, para a pessoa escolher a impressora: as filas, a porta de cada uma e,
+    /// nas USB, o modelo que o USB mostra. Só lê (as mesmas fontes das verificações); não conclui nada sobre o estado delas.
+    /// </summary>
+    public async Task<IReadOnlyList<ListedPrinter>> ListPrintersAsync(
+        IProgress<DiagnosticProgress> progress, IProgress<GuidedEvent>? events, CancellationToken cancellationToken)
+    {
+        var state = await printerState.RunAsync(progress, cancellationToken);
+        var queues = state.Facts ?? [];
+        IReadOnlyList<PrinterIdentification> identified = [];
+        if (identification is not null && queues.Count > 0)
+        {
+            identified = (await identification.RunAsync(progress, cancellationToken)).Facts?.Printers ?? [];
+            ReportConnections(events, identified);
+        }
+
+        return [.. queues.Select(a => new ListedPrinter(
+            a.Printer.Name, a.Printer.PortName, a.IsVirtual, a.Printer.IsDefault == true,
+            identified.FirstOrDefault(i => string.Equals(i.PrinterName, a.Printer.Name, StringComparison.OrdinalIgnoreCase))))];
+    }
+
+    // O que já foi dito, por fila: a lista e a verificação leem o mesmo, e o relatório não precisa do mesmo fato duas vezes.
+    private readonly Dictionary<string, string> _reportedConnections = new(StringComparer.OrdinalIgnoreCase);
+
+    private void ReportConnections(IProgress<GuidedEvent>? events, IReadOnlyList<PrinterIdentification> printers)
+    {
+        foreach (var p in printers)
+        {
+            var said = p.Describe();
+            if (_reportedConnections.TryGetValue(p.PrinterName, out var before) && before == said) continue;
+            _reportedConnections[p.PrinterName] = said;
+            events?.Report(new ConnectionChecked(said, ConnectionData(p), p.ToCard()));
+        }
+    }
     private static IReadOnlyDictionary<string, string> ConnectionData(PrinterIdentification p) =>
         GuidedTimeline.D("type", "connection-check", "printer", p.PrinterName, "port", p.PortName, "status", p.Status.ToString(),
             "source", p.Source?.ToString(), "model", p.ModelText is { Length: > 0 } m ? m : null, "catalogId", p.CatalogId,
