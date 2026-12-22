@@ -81,7 +81,7 @@ public sealed class PrintingSnapshotCollector(
             result = PrinterIdentificationCheck.MergeInto(result, found);
             identified = found.Facts;
             foreach (var p in found.Facts?.Printers ?? [])
-                events?.Report(new ConnectionChecked(p.Describe(), ConnectionData(p)));
+                events?.Report(new ConnectionChecked(p.Describe(), ConnectionData(p), p.ToCard()));
         }
         events?.Report(new StepFinished(step.Key, step.Label, result.Verdict, result.Summary, PrintingSteps.DetailOf(step.Key, result.Evidence)));
         return (result, identified);

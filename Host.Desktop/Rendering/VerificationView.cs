@@ -280,6 +280,7 @@ public sealed class VerificationView
             _right.Children.Add(Heading(
                 board?.IsRecheck == true ? "Conferindo de novo" : "O que encontrei",
                 board?.IsRecheck == true ? "Estou lendo o computador de novo para ver o que a correção mudou." : "Ainda estou verificando. Mostro aqui o que eu encontrar."));
+            AddConnections(board);
             if (board is { IsRecheck: true, Actions.Count: > 0 }) _right.Children.Add(ActionsCard(board));
             Standalone(ref placed);
             return;
@@ -296,6 +297,7 @@ public sealed class VerificationView
         else
             _right.Children.Add(Heading("O que encontrei", "Em ordem: primeiro o que impede de imprimir"));
 
+        AddConnections(board);
         if (board.Actions.Count > 0) _right.Children.Add(ActionsCard(board));
 
         var number = 0;
@@ -310,6 +312,39 @@ public sealed class VerificationView
         if (board.Causes.Any(c => c.IsBlocking))
             _right.Children.Add(Text("Se nada disso resolver, o atendimento vai ao suporte com tudo o que foi verificado.",
                 12.5, Theme.TextMuted, margin: new Thickness(2, 2, 0, 0)));
+    }
+
+    /// <summary>
+    /// O modelo de cada impressora USB, à vista (não só no "Ver mais"): o modelo em destaque, de onde veio e, se houver, o
+    /// cuidado a ter. "Não identificado" também aparece, com o motivo: calar sobre isso pareceria que está tudo certo.
+    /// </summary>
+    private void AddConnections(GuidedBoard board)
+    {
+        if (board.Connections.Count == 0) return;
+
+        var body = new StackPanel();
+        body.Children.Add(Text("Impressora ligada por USB", 12.5, Theme.TextMuted, FontWeights.SemiBold));
+        for (var i = 0; i < board.Connections.Count; i++)
+        {
+            var card = board.Connections[i];
+            var (fg, bg) = card.Tone switch
+            {
+                ConnectionTone.Confirmed => (Theme.StatusOk, Theme.StatusOkSoft),
+                ConnectionTone.Warning => (Theme.Warning, Theme.WarningSoft),
+                _ => (Theme.StatusUnknown, Theme.StatusUnknownSoft)
+            };
+
+            var item = new StackPanel { Margin = new Thickness(0, i == 0 ? 8 : 14, 0, 0) };
+            item.Children.Add(Pill(card.Tag, fg, bg));
+            item.Children.Add(Text(card.Headline, 16, Theme.Text, FontWeights.SemiBold, new Thickness(0, 2, 0, 0)));
+            item.Children.Add(Text($"Fila \"{card.PrinterName}\"" + (card.Port is null ? "" : $" · porta {card.Port}"), 12.5, Theme.TextMuted, margin: new Thickness(0, 2, 0, 0)));
+            item.Children.Add(Text(card.Source, 13, Theme.TextMuted, margin: new Thickness(0, 4, 0, 0)));
+            if (card.Note is not null)
+                item.Children.Add(Text(card.Note, 13, card.Tone == ConnectionTone.Warning ? Theme.Warning : Theme.TextMuted, FontWeights.Normal, new Thickness(0, 4, 0, 0)));
+            AutomationProperties.SetName(item, $"{card.Tag}: {card.Headline}, fila {card.PrinterName}");
+            body.Children.Add(item);
+        }
+        _right.Children.Add(new Border { Style = Theme.BoardCard, Margin = new Thickness(0, 0, 0, 12), Child = body });
     }
 
     /// <summary>Pergunta que não achou onde se pendurar (ex.: "quais impressoras?") ganha um cartão próprio.</summary>

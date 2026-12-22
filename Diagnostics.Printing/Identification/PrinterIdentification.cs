@@ -1,3 +1,5 @@
+using AutomationPlatform.Contracts;
+
 namespace AutomationPlatform.Diagnostics.Printing.Identification;
 
 /// <summary>De onde veio a identificação do modelo, da mais confiável para a menos.</summary>
@@ -53,6 +55,38 @@ public sealed record PrinterIdentification(
     };
 
     public string ModelText => string.Join(" ", new[] { Manufacturer, Model }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    /// <summary>
+    /// O cartão do quadro: o modelo (ou "não identificado") à vista, de onde veio e o cuidado a ter. As mesmas palavras do
+    /// <see cref="Describe"/>, mas partidas para a tela poder dar peso diferente a cada parte.
+    /// </summary>
+    public ConnectionCard ToCard()
+    {
+        if (Status != IdentificationStatus.Identified)
+            return new(PrinterName, PortName, "Não identificado", "Modelo não identificado", WhyNot(), null, ConnectionTone.Unknown);
+
+        var note = new List<string>();
+        if (TextMayBeCut) note.Add("O Windows corta este texto em 20 caracteres: o nome pode estar incompleto.");
+        if (QueueDisagrees) note.Add($"A fila usa o driver \"{QueueDriver}\", que não parece ser deste modelo. Confira.");
+
+        if (Source == IdentificationSource.QueueDriver)
+            return new(PrinterName, PortName, "Só pelo nome do driver", ModelText,
+                "Não consegui identificar o modelo pelo USB; este é o nome do driver da fila.", null, ConnectionTone.Unknown);
+
+        return new(PrinterName, PortName, QueueDisagrees ? "Confira o driver" : "Lido do USB", ModelText,
+            $"Identificado pelo {SourceLabel}.", note.Count == 0 ? null : string.Join(" ", note),
+            QueueDisagrees ? ConnectionTone.Warning : ConnectionTone.Confirmed);
+    }
+
+    private string WhyNot() => Status switch
+    {
+        IdentificationStatus.NotIdentified => "Não consegui identificar o modelo pelo USB.",
+        IdentificationStatus.Disconnected => "O Windows conhece o dispositivo, mas ele não está conectado agora.",
+        IdentificationStatus.NotLinked => "Não achei um dispositivo USB de impressão nessa porta; não consegui ligar a fila ao equipamento.",
+        IdentificationStatus.Ambiguous => "Há mais de um dispositivo presente nessa porta; não escolhi nenhum.",
+        IdentificationStatus.SerialBridge => "A porta é serial (COM), possivelmente um conversor USB-serial: o VID/PID seria do chip, não da impressora.",
+        _ => ""
+    };
 
     /// <summary>Uma linha para a tela e para o relatório: diz o que achou e de onde, ou por que não identificou.</summary>
     public string Describe()

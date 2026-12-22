@@ -222,3 +222,90 @@ public class PrinterIdentificationCheckTests
             Assert.NotNull(DemoPrintingProvider.Create(name));
     }
 }
+
+/// <summary>O cartão que fica à vista no quadro (o modelo não pode ficar só no "Ver mais").</summary>
+public class ConnectionCardTests
+{
+    private static readonly PrinterIdentification Argox = new(
+        "Argox", "USB002", IdentificationStatus.Identified, IdentificationSource.Ieee1284, Model: "ARGOX OS-214 plus PP",
+        TextMayBeCut: true, QueueDriver: "Argox OS-214 plus series PPLA");
+
+    [Fact]
+    public void Modelo_lido_do_usb_vira_cartao_confirmado_com_o_modelo_em_destaque_e_o_aviso_do_corte()
+    {
+        var card = Argox.ToCard();
+
+        Assert.Equal(ConnectionTone.Confirmed, card.Tone);
+        Assert.Equal("ARGOX OS-214 plus PP", card.Headline);
+        Assert.Equal("Lido do USB", card.Tag);
+        Assert.Contains("ID que a própria impressora envia", card.Source);
+        Assert.Contains("20 caracteres", card.Note);
+    }
+
+    [Fact]
+    public void Fila_diferente_do_usb_vira_cartao_de_aviso()
+    {
+        var card = (Argox with { QueueDisagrees = true, QueueDriver = "EPSON TM-T20X Receipt" }).ToCard();
+
+        Assert.Equal(ConnectionTone.Warning, card.Tone);
+        Assert.Equal("Confira o driver", card.Tag);
+        Assert.Contains("EPSON TM-T20X Receipt", card.Note);
+    }
+
+    [Fact]
+    public void Modelo_so_pelo_driver_nao_se_apresenta_como_lido_do_usb()
+    {
+        var card = (Argox with { Source = IdentificationSource.QueueDriver, Model = "Argox OS-214 plus series PPLA", TextMayBeCut = false }).ToCard();
+
+        Assert.Equal(ConnectionTone.Unknown, card.Tone);
+        Assert.Equal("Só pelo nome do driver", card.Tag);
+        Assert.Contains("Não consegui identificar o modelo pelo USB", card.Source);
+    }
+
+    [Theory]
+    [InlineData(IdentificationStatus.NotIdentified, "Não consegui identificar o modelo pelo USB")]
+    [InlineData(IdentificationStatus.Disconnected, "não está conectado agora")]
+    [InlineData(IdentificationStatus.NotLinked, "não consegui ligar a fila")]
+    [InlineData(IdentificationStatus.Ambiguous, "mais de um dispositivo")]
+    [InlineData(IdentificationStatus.SerialBridge, "do chip, não da impressora")]
+    public void Sem_modelo_o_cartao_diz_que_nao_identificou_e_por_que(IdentificationStatus status, string reason)
+    {
+        var card = new PrinterIdentification("Fila", "USB001", status).ToCard();
+
+        Assert.Equal("Modelo não identificado", card.Headline);
+        Assert.Equal(ConnectionTone.Unknown, card.Tone);
+        Assert.Contains(reason, card.Source);
+    }
+
+    [Fact]
+    public async Task O_evento_chega_com_o_cartao_e_o_quadro_o_guarda_e_o_substitui_por_impressora()
+    {
+        var world = new GuidedWorld();
+        world.Printers(new PrinterStateInfo("Argox", "USB002", false, 3, 2, true, "Argox OS-214 plus series PPLA"));
+        var connection = new FakePrinterConnectionProvider
+        {
+            UsbDevices = SourceResult<UsbPrintDeviceInfo>.Ok(
+                [new UsbPrintDeviceInfo("USB002", "Argox", true, null, null, 0, [@"USBPRINT\ARGOX_OS-214_plus_PP8D5D"], [], "1664", "019A")])
+        };
+        var events = new EventLog();
+        await NotPrintingScenario.Create(world.Sys, world.Dev, connection).AnalyzeAsync(new NullDiagnosticProgress(), CancellationToken.None, events);
+
+        var board = new AutomationPlatform.Host.Desktop.Guided.GuidedBoard();
+        foreach (var e in events.Events) board.Apply(e);
+
+        var shown = Assert.Single(board.Connections);
+        Assert.Equal("ARGOX OS-214 plus PP", shown.Headline);
+
+        board.Apply(new ConnectionChecked("de novo", new Dictionary<string, string>(), shown with { Headline = "outro" }));
+        Assert.Equal("outro", Assert.Single(board.Connections).Headline);
+    }
+
+    [Fact]
+    public void Evento_sem_cartao_nao_muda_o_quadro()
+    {
+        var board = new AutomationPlatform.Host.Desktop.Guided.GuidedBoard();
+
+        Assert.False(board.Apply(new ConnectionChecked("sem cartão", new Dictionary<string, string>())));
+        Assert.Empty(board.Connections);
+    }
+}

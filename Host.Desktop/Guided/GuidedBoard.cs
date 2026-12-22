@@ -38,6 +38,7 @@ public sealed class GuidedBoard
 {
     private readonly List<StepRow> _steps = [];
     private readonly List<PrinterRow> _printers = [];
+    private readonly List<ConnectionCard> _connections = [];
     private readonly List<RankedCause> _causes = [];
     private readonly List<ActionRecord> _actions = [];
 
@@ -53,6 +54,9 @@ public sealed class GuidedBoard
 
     public IReadOnlyList<StepRow> Steps => _steps;
     public IReadOnlyList<PrinterRow> Printers => _printers;
+
+    /// <summary>O modelo de cada impressora USB (o cartão à vista na coluna da direita); vazio = nada a dizer.</summary>
+    public IReadOnlyList<ConnectionCard> Connections => _connections;
 
     /// <summary>Uma correção do programa já rodou: dali em diante, "nada foi mudado no seu computador" deixa de ser verdade.</summary>
     public bool HasApplied { get; private set; }
@@ -147,6 +151,11 @@ public sealed class GuidedBoard
                 _printers.AddRange(p.Printers.Select(c => new PrinterRow(c.Name, c.IsVirtual, c.IsDefault, c.State, c.StateText)));
                 return true;
 
+            case ConnectionChecked { Card: { } card }:
+                var at2 = _connections.FindIndex(x => string.Equals(x.PrinterName, card.PrinterName, StringComparison.OrdinalIgnoreCase));
+                if (at2 >= 0) _connections[at2] = card; else _connections.Add(card);
+                return true;
+
             case PrinterStateChanged c:
                 var i = _printers.FindIndex(r => string.Equals(r.Name, c.Name, StringComparison.OrdinalIgnoreCase));
                 if (i < 0) return false;
@@ -165,6 +174,7 @@ public sealed class GuidedBoard
         _applied = [];
         _steps.Clear();
         _causes.Clear();
+        _connections.Clear();
         HasRanking = false;
         Round++;
     }

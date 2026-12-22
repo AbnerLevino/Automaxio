@@ -165,7 +165,24 @@ public sealed record TechnicalNote(string Message) : GuidedEvent;
 
 /// <summary>
 /// Um fato medido sobre a conexão de uma impressora (ex.: o modelo que o USB mostra e de onde veio). Vai para a linha do
-/// tempo do relatório como observação técnica com dados (<c>type = connection-check</c>); a tela não o desenha à parte,
-/// porque o mesmo texto já aparece na verificação "Dispositivos de impressão".
+/// tempo do relatório como observação técnica com dados (<c>type = connection-check</c>) e, pelo <paramref name="Card"/>,
+/// para um cartão à vista no quadro (não só no "Ver mais" da verificação).
 /// </summary>
-public sealed record ConnectionChecked(string Message, IReadOnlyDictionary<string, string> Data) : GuidedEvent;
+public sealed record ConnectionChecked(string Message, IReadOnlyDictionary<string, string> Data, ConnectionCard? Card = null) : GuidedEvent;
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum ConnectionTone
+{
+    /// <summary>O modelo veio do equipamento (ID da impressora ou VID/PID).</summary>
+    Confirmed,
+    /// <summary>Há algo a conferir (ex.: a fila usa o driver de outro modelo).</summary>
+    Warning,
+    /// <summary>Não se sabe o modelo, ou só se sabe pelo nome do driver.</summary>
+    Unknown
+}
+
+/// <summary>O que o cartão do quadro diz de uma impressora ligada por USB, já em palavras para ler.</summary>
+/// <param name="Headline">O modelo ("ARGOX OS-214 plus PP") ou "Modelo não identificado".</param>
+/// <param name="Source">De onde veio, ou por que não deu para identificar.</param>
+/// <param name="Note">Cuidado a ter com o que foi dito (texto cortado, driver de outro modelo); null = nenhum.</param>
+public sealed record ConnectionCard(string PrinterName, string? Port, string Tag, string Headline, string Source, string? Note, ConnectionTone Tone);
