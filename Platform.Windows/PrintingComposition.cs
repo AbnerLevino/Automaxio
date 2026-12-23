@@ -43,7 +43,8 @@ public static class PrintingComposition
     /// </summary>
     private static IElevatedExecutor CreateElevatedExecutor() =>
         new WindowsElevationProbe().IsElevated
-            ? new InProcessElevatedExecutor(new ElevatedActionRunner(new WmiServiceControl(), new WindowsElevationProbe(), DriverInstallParts.CreateDefault()))
+            ? new InProcessElevatedExecutor(new ElevatedActionRunner(
+                new WmiServiceControl(), new WindowsElevationProbe(), DriverInstallParts.CreateDefault(), PrinterAdminParts.CreateDefault()))
             : CreateLauncher();
 
     private static ElevatedProcessLauncher CreateLauncher() => new(

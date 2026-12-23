@@ -163,6 +163,22 @@ public sealed class GuidedTimeline(TimeProvider clock)
             return text;
         }
 
+        /// <summary>O cartão da impressora instalada: pergunta e resposta na linha do tempo (o efeito de salvar vai em "actions").</summary>
+        public async Task<PrinterCardReply> ReviewInstalledPrinterAsync(InstalledPrinterCard card, CancellationToken cancellationToken)
+        {
+            timeline.Add(TimelineKind.Question, $"Sua impressora está no Windows: '{card.Name}' na porta {card.Port}.",
+                D("type", "printer-card", "printer", card.Name, "port", card.Port, "default", card.IsDefault ? "true" : "false"));
+            var reply = await inner.ReviewInstalledPrinterAsync(card, cancellationToken);
+            var text = reply.Command switch
+            {
+                PrinterCardCommand.Save => $"Salvar: nome '{reply.Name}'{(reply.MakeDefault ? ", usar como padrão" : "")}",
+                PrinterCardCommand.PrintTestPage => "Imprimir página de teste",
+                _ => "Seguir"
+            };
+            timeline.Add(TimelineKind.Answer, text, D("type", "printer-card", "answer", reply.Command.ToString()));
+            return reply;
+        }
+
         public async Task<ResolutionAnswer> AskIfResolvedAsync(string question, CancellationToken cancellationToken)
         {
             timeline.Add(TimelineKind.Question, question, D("type", "resolved"));

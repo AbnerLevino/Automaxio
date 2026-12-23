@@ -34,8 +34,11 @@ public enum ActionStatus
     ElevationDenied
 }
 
-/// <summary>O que foi tentado fazer. <see cref="PrinterName"/> null = vale para o sistema todo.</summary>
-public sealed record ActionTarget(string? PrinterName = null);
+/// <summary>
+/// O que foi tentado fazer. <see cref="PrinterName"/> null = vale para o sistema todo. <see cref="NewName"/> = só para renomear
+/// uma impressora: o nome novo.
+/// </summary>
+public sealed record ActionTarget(string? PrinterName = null, string? NewName = null);
 
 public sealed record PreconditionResult(bool Met, string? Reason = null)
 {

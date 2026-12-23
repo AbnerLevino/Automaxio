@@ -12,7 +12,7 @@ public class ElevatedProtocolTests
     public void A_lista_fixa_tem_so_o_que_foi_aprovado()
     {
         // Se alguém acrescentar uma ação, este teste lembra de que ela precisa de manipulador, validação e teste próprios.
-        Assert.Equal([PrinterActionIds.RestartSpooler, PrinterActionIds.InstallArgoxDriver], ElevatedProtocol.AllowedActions);
+        Assert.Equal([PrinterActionIds.RestartSpooler, PrinterActionIds.InstallArgoxDriver, PrinterActionIds.RenamePrinter], ElevatedProtocol.AllowedActions);
     }
 
     // ---------- leitura do pedido ----------

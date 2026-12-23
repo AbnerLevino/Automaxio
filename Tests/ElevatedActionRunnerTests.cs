@@ -151,8 +151,8 @@ public class ElevatedActionRunnerTests
     }
 
     [Fact]
-    public void Hoje_nenhuma_acao_recebe_o_nome_de_impressora()
+    public void So_renomear_recebe_o_nome_de_impressora()
     {
-        Assert.Empty(ElevatedProtocol.ActionsWithPrinter);
+        Assert.Equal([PrinterActionIds.RenamePrinter], ElevatedProtocol.ActionsWithPrinter);
     }
 }

@@ -18,6 +18,13 @@ public static class PrinterActionIds
     public const string SharePrinter = "printing.share.enable";
     /// <summary>Instala o driver da Argox OS-214 plus (fase 3/4: endpoint do catálogo + Host.Elevado). Um id por modelo com pacote.</summary>
     public const string InstallArgoxDriver = "printing.driver.install.argox";
+    /// <summary>Muda o nome de uma fila (cartão "Sua impressora está no Windows"). Fora do catálogo das causas.</summary>
+    public const string RenamePrinter = "printing.printer.rename";
+    /// <summary>
+    /// Marca a fila como padrão do USUÁRIO, pelo cartão. Diferente de <see cref="SetDefaultPrinter"/> (a correção da causa "sem
+    /// padrão", ainda não implementada): não entra no catálogo das causas, só o cartão a usa.
+    /// </summary>
+    public const string MakeDefaultFromCard = "printing.printer.make-default";
 }
 
 /// <summary>Códigos estáveis das causas, para testes e para as fases seguintes.</summary>

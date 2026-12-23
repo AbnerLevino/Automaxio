@@ -25,7 +25,9 @@ public interface IElevationProbe
 /// revalida a condição de agir antes de mexer em qualquer coisa. Devolve um código de saída (ver o protocolo).
 /// </summary>
 /// <param name="drivers">Peças para instalar drivers; null = as ações de instalar driver são recusadas (sem manipulador).</param>
-public sealed class ElevatedActionRunner(IServiceControl services, IElevationProbe probe, DriverInstallParts? drivers = null)
+/// <param name="printers">Peças para renomear uma fila; null = renomear é recusado (sem manipulador).</param>
+public sealed class ElevatedActionRunner(
+    IServiceControl services, IElevationProbe probe, DriverInstallParts? drivers = null, PrinterAdminParts? printers = null)
 {
     /// <summary>O único serviço que esta ação mexe. Fixo no código, nunca vem do pedido.</summary>
     public const string SpoolerServiceName = "Spooler";
@@ -43,6 +45,7 @@ public sealed class ElevatedActionRunner(IServiceControl services, IElevationPro
         // 1b. Parâmetro que a ação não aceita: recusa já aqui, para todo pedido inválido ter o mesmo código, elevado ou não.
         if (request.Printer is not null && !ElevatedProtocol.ActionsWithPrinter.Contains(request.ActionId, StringComparer.Ordinal))
             return (ElevatedProtocol.Refused, null);
+        if (request.NewName is not null && request.ActionId != PrinterActionIds.RenamePrinter) return (ElevatedProtocol.Refused, null);
 
         // 2. Sem elevação de verdade não há o que fazer (ex.: alguém abriu o executor sem passar pela aprovação).
         if (!probe.IsElevated) return (ElevatedProtocol.NotElevated, null);
@@ -51,8 +54,27 @@ public sealed class ElevatedActionRunner(IServiceControl services, IElevationPro
         {
             PrinterActionIds.RestartSpooler => (await RestartSpoolerAsync(request, cancellationToken), null),
             PrinterActionIds.InstallArgoxDriver => await InstallDriverAsync(request, cancellationToken),
+            PrinterActionIds.RenamePrinter => (await RenamePrinterAsync(request, cancellationToken), null),
             _ => (ElevatedProtocol.Refused, null)   // na lista mas sem manipulador: recusa, nunca "tenta algo parecido"
         };
+    }
+
+    /// <summary>
+    /// Renomeia uma fila. Não confia no pedido: relê as filas aqui dentro, confere que a fila existe e aplica de novo as regras do
+    /// nome (vazio, caracteres proibidos, repetido). Só renomeia; nada é apagado.
+    /// </summary>
+    private async Task<int> RenamePrinterAsync(ElevatedRequest request, CancellationToken ct)
+    {
+        if (printers is null || request.Printer is not { } printer || request.NewName is not { } newName) return ElevatedProtocol.Refused;
+
+        var queues = await printers.System.GetPrinterStatesAsync(ct);
+        if (!queues.IsConsulted) return ElevatedProtocol.PreconditionNotMet;
+        var names = queues.Items.Select(q => q.Name).ToList();
+        if (!names.Contains(printer, StringComparer.OrdinalIgnoreCase)) return ElevatedProtocol.PreconditionNotMet;
+        if (PrinterNameRules.Problem(newName, printer, names) is not null) return ElevatedProtocol.Refused;
+
+        var result = await printers.Settings.RenameAsync(printer, newName.Trim(), ct);
+        return result.Succeeded ? ElevatedProtocol.Done : ElevatedProtocol.Failed;
     }
 
     /// <summary>
@@ -126,4 +148,10 @@ public sealed class ElevatedActionRunner(IServiceControl services, IElevationPro
         var result = await services.RestartAsync(SpoolerServiceName, ct);
         return result.Succeeded ? ElevatedProtocol.Done : ElevatedProtocol.Failed;
     }
+}
+
+/// <summary>O que o executor usa para renomear uma fila: a leitura das filas (para revalidar) e a ordem de renomear.</summary>
+public sealed record PrinterAdminParts(IPrintSystemProvider System, IPrinterSettings Settings)
+{
+    public static PrinterAdminParts CreateDefault() => new(new WmiPrintSystemProvider(), new WmiPrinterControl());
 }

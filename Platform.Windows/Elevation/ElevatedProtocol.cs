@@ -5,9 +5,10 @@ namespace AutomationPlatform.Platform.Windows.Elevation;
 
 /// <summary>
 /// Um pedido já validado ao executor elevado: uma ação da lista fixa e, se couber, uma impressora.
-/// <paramref name="RequestId"/> = o identificador aleatório que dá nome ao arquivo de resultado (<see cref="ElevatedResultFile"/>).
+/// <paramref name="RequestId"/> = o identificador aleatório que dá nome ao arquivo de resultado (<see cref="ElevatedResultFile"/>);
+/// <paramref name="NewName"/> = só para renomear: o nome novo da impressora.
 /// </summary>
-public sealed record ElevatedRequest(string ActionId, string? Printer, Guid? RequestId = null);
+public sealed record ElevatedRequest(string ActionId, string? Printer, Guid? RequestId = null, string? NewName = null);
 
 /// <summary>
 /// O "contrato" entre o app e o executor elevado: quais ações existem, como o pedido é escrito na linha de comando e
@@ -20,10 +21,11 @@ public sealed record ElevatedRequest(string ActionId, string? Printer, Guid? Req
 public static class ElevatedProtocol
 {
     /// <summary>A lista fixa. Qualquer outra ação é recusada. Cresce na fase F, uma ação por vez, com teste.</summary>
-    public static IReadOnlyList<string> AllowedActions { get; } = [PrinterActionIds.RestartSpooler, PrinterActionIds.InstallArgoxDriver];
+    public static IReadOnlyList<string> AllowedActions { get; } =
+        [PrinterActionIds.RestartSpooler, PrinterActionIds.InstallArgoxDriver, PrinterActionIds.RenamePrinter];
 
-    /// <summary>As ações que recebem o nome de uma impressora. As demais recusam o parâmetro. (Nenhuma ainda.)</summary>
-    public static IReadOnlyList<string> ActionsWithPrinter { get; } = [];
+    /// <summary>As ações que recebem o nome de uma impressora (e, renomear, o nome novo). As demais recusam o parâmetro.</summary>
+    public static IReadOnlyList<string> ActionsWithPrinter { get; } = [PrinterActionIds.RenamePrinter];
 
     public const int Done = 0;
     public const int Failed = 10;
@@ -41,6 +43,7 @@ public static class ElevatedProtocol
     private const string ActionFlag = "--action";
     private const string PrinterFlag = "--printer";
     private const string RequestFlag = "--pedido";
+    private const string NewNameFlag = "--novo-nome";
     private const int MaxPrinterLength = 256;
 
     /// <summary>As ações que devolvem evidência por arquivo (recebem <c>--pedido</c>): as de instalar driver.</summary>
@@ -50,7 +53,7 @@ public static class ElevatedProtocol
     /// <summary>Lê a linha de comando do executor. Estrito: qualquer coisa fora do formato esperado devolve null.</summary>
     public static ElevatedRequest? Parse(string[] args)
     {
-        string? action = null, printer = null, request = null;
+        string? action = null, printer = null, request = null, newName = null;
         for (var i = 0; i < args.Length; i += 2)
         {
             if (i + 1 >= args.Length) return null;
@@ -59,11 +62,13 @@ public static class ElevatedProtocol
                 case ActionFlag when action is null: action = args[i + 1]; break;
                 case PrinterFlag when printer is null: printer = args[i + 1]; break;
                 case RequestFlag when request is null: request = args[i + 1]; break;
+                case NewNameFlag when newName is null: newName = args[i + 1]; break;
                 default: return null;   // flag desconhecida ou repetida
             }
         }
         if (action is null || !IsValidActionId(action)) return null;
         if (printer is not null && !IsValidPrinterName(printer)) return null;
+        if (newName is not null && !IsValidPrinterName(newName)) return null;
         Guid? requestId = null;
         if (request is not null)
         {
@@ -71,15 +76,17 @@ public static class ElevatedProtocol
             if (!Guid.TryParseExact(request, "N", out var parsed) || request.Any(char.IsUpper)) return null;
             requestId = parsed;
         }
-        return new ElevatedRequest(action, printer, requestId);
+        return new ElevatedRequest(action, printer, requestId, newName);
     }
 
     /// <summary>Escreve o pedido para a linha de comando. Null se algum valor não for aceitável (nada é lançado).</summary>
-    public static string? BuildArguments(string actionId, string? printer, Guid? requestId = null)
+    public static string? BuildArguments(string actionId, string? printer, Guid? requestId = null, string? newName = null)
     {
         if (!IsValidActionId(actionId)) return null;
         if (printer is not null && !IsValidPrinterName(printer)) return null;
+        if (newName is not null && !IsValidPrinterName(newName)) return null;
         var text = printer is null ? $"{ActionFlag} {actionId}" : $"{ActionFlag} {actionId} {PrinterFlag} \"{printer}\"";
+        if (newName is not null) text += $" {NewNameFlag} \"{newName}\"";
         return requestId is { } id ? $"{text} {RequestFlag} {id:N}" : text;
     }
 

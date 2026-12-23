@@ -17,12 +17,14 @@ public sealed class InProcessElevatedExecutor(ElevatedActionRunner runner) : IEl
             return new ExecutionResult(ExecutionOutcome.Refused, "essa ação não está na lista de ações permitidas.");
         if (target.PrinterName is not null && !ElevatedProtocol.IsValidPrinterName(target.PrinterName))
             return new ExecutionResult(ExecutionOutcome.Refused, "o pedido tem valores que não são aceitos.");
+        if (target.NewName is not null && !ElevatedProtocol.IsValidPrinterName(target.NewName))
+            return new ExecutionResult(ExecutionOutcome.Refused, "o pedido tem valores que não são aceitos.");
 
-        string[] arguments = target.PrinterName is null
-            ? ["--action", actionId]
-            : ["--action", actionId, "--printer", target.PrinterName];
+        List<string> arguments = ["--action", actionId];
+        if (target.PrinterName is not null) arguments.AddRange(["--printer", target.PrinterName]);
+        if (target.NewName is not null) arguments.AddRange(["--novo-nome", target.NewName]);
         // Aqui dentro a evidência volta direto na memória, sem arquivo.
-        var (exitCode, report) = await runner.RunWithReportAsync(arguments, cancellationToken);
+        var (exitCode, report) = await runner.RunWithReportAsync([.. arguments], cancellationToken);
         return ElevatedProtocol.ToResult(exitCode) with { Output = report?.ToText() };
     }
 }

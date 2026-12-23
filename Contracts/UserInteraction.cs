@@ -54,4 +54,11 @@ public interface IUserInteraction : IConfirmation
         var one = await ChooseAsync(question, options, cancellationToken);
         return one is null ? null : [one];
     }
+
+    /// <summary>
+    /// Mostra o cartão "Sua impressora está no Windows" e espera a pessoa salvar, pedir a página de teste ou seguir.
+    /// Implementação padrão: quem não sabe mostrar o cartão (terminal, testes antigos) responde "seguir", nunca inventa edição.
+    /// </summary>
+    Task<PrinterCardReply> ReviewInstalledPrinterAsync(InstalledPrinterCard card, CancellationToken cancellationToken) =>
+        Task.FromResult(PrinterCardReply.Close);
 }

@@ -88,7 +88,7 @@ public sealed class ElevatedProcessLauncher(
         if (!ElevatedProtocol.AllowedActions.Contains(actionId, StringComparer.Ordinal))
             return new ExecutionResult(ExecutionOutcome.Refused, "essa ação não está na lista de ações permitidas.");
         Guid? requestId = ElevatedProtocol.ReportsEvidence(actionId) ? Guid.NewGuid() : null;
-        if (ElevatedProtocol.BuildArguments(actionId, target.PrinterName, requestId) is not { } arguments)
+        if (ElevatedProtocol.BuildArguments(actionId, target.PrinterName, requestId, target.NewName) is not { } arguments)
             return new ExecutionResult(ExecutionOutcome.Refused, "o pedido tem valores que não são aceitos.");
 
         // 2. O executor existe e está num lugar protegido (ou o modo de desenvolvimento foi pedido de propósito).
