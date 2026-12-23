@@ -210,7 +210,15 @@ public sealed class GuidedNotPrintingFlow(
         if (installed is not null && record.Status == ActionStatus.Resolved
             && Drivers.DriverCatalog.Default.FindByAction(record.ActionId) is { } model)
         {
-            var review = await new InstalledPrinterReview(installed, catalog, runner).RunAsync(model, User, actions, events, ct);
+            // Depois de cada "Salvar" que mudou o Windows, as verificações rodam de novo: o quadro nunca fica com causas velhas
+            // (ex.: "a padrão é virtual" com a impressora já marcada como padrão no cartão).
+            async Task RecheckAsync()
+            {
+                var (again, againAnalysis) = await AnalyzeAsync(events, scope, ct);
+                PublishPrinterStates(events, again, againAnalysis);
+                PublishRanking(events, againAnalysis);
+            }
+            var review = await new InstalledPrinterReview(installed, catalog, runner).RunAsync(model, User, actions, events, ct, RecheckAsync);
             return await CloseWithUserAsync(objective, review.TestPage is null ? ClosingTexts.Printing : ClosingTexts.TestPage, ct);
         }
 

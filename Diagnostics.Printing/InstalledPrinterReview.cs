@@ -24,8 +24,10 @@ public sealed class InstalledPrinterReview(InstalledPrinterTools tools, IActionC
         public Task<bool> ConfirmAsync(ConfirmationPrompt prompt, CancellationToken cancellationToken) => Task.FromResult(true);
     }
 
+    /// <param name="recheck">Roda depois de cada "Salvar" que mudou algo no Windows (o fluxo relê as verificações e as causas); null = não relê.</param>
     public async Task<ReviewOutcome> RunAsync(
-        DriverModel model, IUserInteraction user, List<ActionRecord> actions, IProgress<GuidedEvent> events, CancellationToken ct)
+        DriverModel model, IUserInteraction user, List<ActionRecord> actions, IProgress<GuidedEvent> events, CancellationToken ct,
+        Func<Task>? recheck = null)
     {
         string? message = null;
         var isError = false;
@@ -65,7 +67,10 @@ public sealed class InstalledPrinterReview(InstalledPrinterTools tools, IActionC
                     continue;
 
                 case PrinterCardCommand.Save:
+                    var before = actions.Count;
                     (message, isError) = await SaveAsync(card, reply, actions, events, ct);
+                    // Algo foi executado (mesmo que só parte): o Windows pode ter mudado, então as causas são relidas.
+                    if (recheck is not null && actions.Skip(before).Any(Changed)) await recheck();
                     continue;
             }
         }
@@ -100,6 +105,10 @@ public sealed class InstalledPrinterReview(InstalledPrinterTools tools, IActionC
 
         return ("Alterações salvas. Conferi no Windows.", false);
     }
+
+    /// <summary>A ação chegou a executar (houve efeito a reler), em vez de parar na pré-condição ou falhar antes.</summary>
+    private static bool Changed(ActionRecord record) =>
+        record.Status is ActionStatus.Resolved or ActionStatus.NotResolved or ActionStatus.Inconclusive;
 
     private async Task<ActionRecord> RunAsync(
         IRemediationAction action, ActionTarget target, List<ActionRecord> actions, IProgress<GuidedEvent> events, CancellationToken ct)

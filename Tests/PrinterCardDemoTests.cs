@@ -72,6 +72,54 @@ public class PrinterCardDemoTests
     }
 
     [Fact]
+    public async Task Depois_de_salvar_no_cartao_as_causas_sao_relidas_e_a_padrao_virtual_some()
+    {
+        // Defeito visto na janela: a causa "a padrão é virtual" continuava no quadro com a Argox já marcada como padrão.
+        var parts = PrintingComposition.CreateDemoGuidedParts("usb-sem-fila-argox")!;
+        var events = new EventLog();
+        var user = new FakeUserInteraction()
+            .WillChooseMany(["ARGOX OS-214 plus PP (sem fila, porta USB002)"])
+            .WillConfirm(true)
+            .WillReviewCard(new PrinterCardReply(PrinterCardCommand.Save, Queue, MakeDefault: true))
+            .WillAnswerResolved(ResolutionAnswer.Worked);
+
+        await new GuidedNotPrintingFlow(parts.Scenario, new ActionCatalog(parts.Actions), new RemediationPipeline(new InMemoryAuditLog()),
+            user, installed: parts.Installed).RunAsync(events);
+
+        var rounds = events.Of<CausesRanked>().ToList();
+        Assert.Contains(rounds[^2].Causes, c => c.Code == CauseCodes.DefaultIsVirtual);   // depois de instalar: a padrão ainda era o PDF
+        Assert.DoesNotContain(rounds[^1].Causes, c => c.Code == CauseCodes.DefaultIsVirtual);   // depois de salvar: relido, sumiu
+    }
+
+    [Fact]
+    public async Task Salvar_recusado_nao_rele_as_verificacoes()
+    {
+        var parts = PrintingComposition.CreateDemoGuidedParts("usb-sem-fila-argox")!;
+        var events = new EventLog();
+        var user = new FakeUserInteraction()
+            .WillChooseMany(["ARGOX OS-214 plus PP (sem fila, porta USB002)"])
+            .WillConfirm(true)
+            .WillReviewCard(new PrinterCardReply(PrinterCardCommand.Save, ""))
+            .WillAnswerResolved(ResolutionAnswer.Worked);
+
+        var withoutSave = await CountRoundsAsync(new FakeUserInteraction()
+            .WillChooseMany(["ARGOX OS-214 plus PP (sem fila, porta USB002)"]).WillConfirm(true).WillAnswerResolved(ResolutionAnswer.Worked));
+        await new GuidedNotPrintingFlow(parts.Scenario, new ActionCatalog(parts.Actions), new RemediationPipeline(new InMemoryAuditLog()),
+            user, installed: parts.Installed).RunAsync(events);
+
+        Assert.Equal(withoutSave, events.Of<CausesRanked>().Count());
+    }
+
+    private static async Task<int> CountRoundsAsync(FakeUserInteraction user)
+    {
+        var parts = PrintingComposition.CreateDemoGuidedParts("usb-sem-fila-argox")!;
+        var events = new EventLog();
+        await new GuidedNotPrintingFlow(parts.Scenario, new ActionCatalog(parts.Actions), new RemediationPipeline(new InMemoryAuditLog()),
+            user, installed: parts.Installed).RunAsync(events);
+        return events.Of<CausesRanked>().Count();
+    }
+
+    [Fact]
     public async Task Nome_de_outra_impressora_da_demonstracao_e_recusado()
     {
         var screen = new FakeGuidedScreen()
