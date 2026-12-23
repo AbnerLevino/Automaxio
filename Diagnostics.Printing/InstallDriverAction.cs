@@ -27,7 +27,8 @@ public sealed class InstallDriverAction(
     public string DescribeForConfirmation(ActionTarget target) =>
         $"A impressora {model.DisplayName} está conectada, mas o Windows não tem o driver dela, então não existe fila para imprimir. " +
         $"Posso instalar o driver oficial ({_package.Provider}, versão {_package.Version})? Vou pedir a aprovação de um administrador " +
-        "e conferir a assinatura do pacote antes de instalar. Nada será apagado.";
+        "e conferir a assinatura do pacote antes de instalar. Se o Windows não criar a impressora sozinho em alguns segundos, " +
+        "eu a crio com esse driver na porta da impressora, na mesma aprovação. Nada será apagado.";
 
     public async Task<PreconditionResult> CheckPreconditionAsync(ActionTarget target, CancellationToken cancellationToken)
     {

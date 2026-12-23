@@ -22,6 +22,9 @@ public sealed record ElevatedReport
     /// <summary>Só com 3010: o motivo traduzido e as linhas do log que o sustentam.</summary>
     public string? RebootCause { get; init; }
     public IReadOnlyList<string> SetupLogLines { get; init; } = [];
+    /// <summary>Quem criou a fila que ficou (<see cref="QueueProvisioning"/>) e a frase que explica; null = não houve espera.</summary>
+    public string? QueueOutcome { get; init; }
+    public string? QueueDetail { get; init; }
 
     /// <summary>O texto que vai ao relatório (campo <c>executionOutput</c>), com no máximo <see cref="MaxTextLength"/> caracteres.</summary>
     public string ToText()
@@ -37,6 +40,8 @@ public sealed record ElevatedReport
                 false => $"Driver '{QueueDriver}' registrado no spooler: não.",
                 null => $"Driver '{QueueDriver}' registrado no spooler: não foi possível ler."
             });
+
+        if (QueueDetail is not null) text.AppendLine($"Fila: {QueueDetail}");
 
         if (RebootCause is not null)
         {

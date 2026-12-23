@@ -102,6 +102,14 @@ public sealed class ElevatedActionRunner(IServiceControl services, IElevationPro
             var lines = drivers.SetupLog?.Read() is { } log ? SetupLogSection.RebootLines(log, inf, started) : [];
             report = report with { RebootCause = RebootReasons.Classify(lines).Text, SetupLogLines = lines };
         }
+
+        // Na MESMA aprovação: espera a fila do Windows e só cria se a conferência disser "não encontrada".
+        if (drivers is { Spooler: { } system, Devices: { } devices, Queues: { } queues }
+            && drivers.Catalog.FindByAction(request.ActionId) is { } model)
+        {
+            var provision = await new QueueProvisioner(system, devices, queues, drivers.Delay).ProvisionAsync(model, ct);
+            report = report with { QueueOutcome = provision.Outcome.ToString(), QueueDetail = provision.Detail };
+        }
         return (ElevatedProtocol.Done, report);
     }
 

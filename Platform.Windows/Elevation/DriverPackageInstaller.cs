@@ -64,17 +64,20 @@ public sealed class WindowsSetupLog : ISetupLog
 /// Tudo de que o executor precisa para instalar drivers. <paramref name="Root"/> = a pasta <c>drivers\</c> ao lado do executor.
 /// <paramref name="Spooler"/> = de onde ler os drivers do spooler depois de instalar; <paramref name="SetupLog"/> = o log do
 /// Windows, lido só quando o pnputil devolve 3010. Null = não lê (a instalação acontece igual, com menos evidência).
+/// <paramref name="Devices"/> e <paramref name="Queues"/> = o que espera e, só se a conferência disser "não encontrada", cria a
+/// fila (<see cref="QueueProvisioner"/>); null = não espera nem cria (só o pnputil). <paramref name="Delay"/> = espera, para testes.
 /// </summary>
 public sealed record DriverInstallParts(
     IDriverPackageSource Catalog, IDriverPackageInstaller Installer, IAclReader Acl, string Root,
-    IPrintSystemProvider? Spooler = null, ISetupLog? SetupLog = null)
+    IPrintSystemProvider? Spooler = null, ISetupLog? SetupLog = null,
+    IPrinterConnectionProvider? Devices = null, IPrintQueueSetup? Queues = null, Func<TimeSpan, CancellationToken, Task>? Delay = null)
 {
     /// <summary>A pasta <c>drivers\</c> mora ao lado do executor, que só roda de pasta protegida (<see cref="ExecutableTrust"/>).</summary>
     public static string DefaultRoot() => Path.Combine(AppContext.BaseDirectory, "drivers");
 
     public static DriverInstallParts CreateDefault() =>
         new(DriverCatalog.Default, new WindowsDriverPackageInstaller(), new WindowsAclReader(), DefaultRoot(),
-            new WmiPrintSystemProvider(), new WindowsSetupLog());
+            new WmiPrintSystemProvider(), new WindowsSetupLog(), new WindowsPrinterConnectionProvider(), new WindowsPrintQueueSetup());
 }
 
 /// <summary>
