@@ -14,6 +14,9 @@ public interface IGuidedScreen
     /// <summary>Mostra o quadro (cria na primeira vez, atualiza nas seguintes).</summary>
     void ShowBoard(GuidedBoard board);
 
+    /// <summary>O protocolo deste atendimento (o que o usuário leva ao suporte), conhecido desde o começo. Quem não o mostra ignora.</summary>
+    void SetProtocol(string protocol) { }
+
     Task<bool> ConfirmAsync(ConfirmationPrompt prompt, CancellationToken cancellationToken);
     Task<Choice?> ChooseAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken);
     /// <summary>Pergunta "quais?": a pessoa marca uma ou mais opções. Null = cancelou. Quem só sabe escolher uma devolve a única escolhida.</summary>

@@ -65,8 +65,8 @@ public class ReportTimelineTests
         Assert.All(new[] { "Microsoft Print to PDF (virtual)", "Impressora A", "Impressora B" }, label => Assert.Contains(label, question.Data["options"]));
         var answer = report.Timeline[report.Timeline.ToList().IndexOf(question) + 1];
         Assert.Equal(TimelineKind.Answer, answer.Kind);
-        Assert.Equal("Impressora A", answer.Text);
-        Assert.Equal("Impressora A", answer.Data!["answer"]);
+        Assert.Equal("Impressora A — porta USB001", answer.Text);   // o rótulo da opção: nome e porta
+        Assert.Equal("Impressora A", answer.Data!["answer"]);   // o id da opção, sem o rótulo
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public class ReportTimelineTests
         var report = await Flow(world, user).RunAsync(new EventLog());
 
         var answers = report.Timeline.Where(e => e.Kind == TimelineKind.Answer).Select(e => e.Text).ToList();
-        Assert.Equal(["Impressora X", "Fiz", "Continua sem funcionar"], answers);   // a 1ª resposta é a escolha das impressoras
+        Assert.Equal(["Impressora X — porta USB001", "Fiz", "Continua sem funcionar"], answers);   // a 1ª resposta é a escolha das impressoras
     }
 
     [Fact]
@@ -249,7 +249,7 @@ public class ReportTimelineTests
         Assert.All(kit.Drafts, d => Assert.Equal(FlowResult.Abandoned, d.Closing!.Result));
         // Enquanto a pergunta esperava, o rascunho já existia, sem a resposta; o último já tem a escolha.
         Assert.Contains(kit.Drafts, d => d.Timeline.Any(e => e.Kind == TimelineKind.Question) && !d.Timeline.Any(e => e.Kind == TimelineKind.Answer));
-        Assert.Contains(kit.Drafts[^1].Timeline, e => e is { Kind: TimelineKind.Answer, Text: "Impressora A" });
+        Assert.Contains(kit.Drafts[^1].Timeline, e => e is { Kind: TimelineKind.Answer, Text: "Impressora A — porta USB001" });
     }
 
     // ---------- reconferir a condição quando a confirmação demora ----------

@@ -25,6 +25,9 @@ public sealed class GuidedNotPrintingFlow(
     private static readonly TimeSpan DefaultCollectTimeout = TimeSpan.FromSeconds(30);
     private const string Headline = "Sintoma investigado: impressora não está imprimindo.";
 
+    /// <summary>O estado dado às impressoras que a pessoa não marcou para analisar (a tela as reconhece por ele).</summary>
+    public const string NotAnalysedText = "não avaliada";
+
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly TimeSpan _collectTimeout = collectTimeout ?? DefaultCollectTimeout;
     private readonly GuidedTimeline _timeline = new(clock ?? TimeProvider.System);
@@ -94,27 +97,27 @@ public sealed class GuidedNotPrintingFlow(
         DateTimeOffset started, IProgress<GuidedEvent> events, List<ActionRecord> actions, CancellationToken ct)
     {
         Say(events, "Vou olhar o que está acontecendo. Por enquanto só observo: não mudo nada no seu computador.");
-        var (snapshot, analysis) = await AnalyzeAsync(events, PrinterScope.Default, ct);
 
-        // 1. SEMPRE pergunta quais impressoras analisar, mesmo com uma só: a lista traz todas as filas do computador, as virtuais
-        //    (PDF...) marcadas como tal. O motor não sabe qual é a do usuário, e o padrão do Windows não prova isso.
+        // 1. SEMPRE pergunta quais impressoras analisar, mesmo com uma só, e ANTES das verificações: a lista traz todas as filas
+        //    do computador (as virtuais marcadas como tal) com o que as identifica, a porta e o modelo que o USB mostra. O motor
+        //    não sabe qual é a do usuário, e o padrão do Windows não prova isso.
         var scope = PrinterScope.Default;
-        var queues = snapshot.PrinterState.Facts ?? [];
-        if (queues.Count > 0)
+        var listed = await ListPrintersAsync(events, ct);
+        if (listed.Count > 0)
         {
-            var options = queues.Select(a => new Choice(a.Printer.Name, a.IsVirtual ? $"{a.Printer.Name} (virtual)" : a.Printer.Name)).ToList();
+            var options = listed.OrderBy(p => p.IsVirtual).Select(p => new Choice(p.Name, p.Label)).ToList();
             var chosen = await User.ChooseManyAsync("Quais impressoras você quer que eu analise? Marque uma ou mais.", options, ct);
             if (chosen is null or { Count: 0 })
-                return Finish(started, actions, analysis, snapshot,
-                    new FlowClosing(FlowResult.Cancelled, ClosingBasis.None, "Você cancelou. Nada foi alterado."), events);
+                return CancelledBeforeChecks(started, actions, events);
 
             scope = new PrinterScope(Selected: [.. chosen.Select(c => c.Id)]);
-            analysis = Narrow(snapshot, analysis, scope);
-            lock (_actions) _last = (snapshot, analysis);   // o relatório parcial e a escolha do teste devem enxergar SÓ as impressoras marcadas
-            Say(events, $"Certo, vou analisar: {string.Join(", ", chosen.Select(c => c.Label))}.");
+            Say(events, $"Certo, vou analisar: {string.Join(", ", chosen.Select(c => listed.First(p => p.Name == c.Id) is { IsVirtual: true } v ? $"{v.Name} (virtual)" : c.Id))}.");
         }
 
+        // 1b. Agora sim, as verificações; a escolha decide o alvo da análise (o relatório parcial já enxerga SÓ as impressoras marcadas).
+        var (snapshot, analysis) = await AnalyzeAsync(events, scope, ct);
         PublishPrinterStates(events, snapshot, analysis);
+        PublishRanking(events, analysis);
 
         // 2. Sem causa: o motor não finge que está tudo bem. A página de teste deixa o usuário conferir com os próprios olhos.
         if (analysis.Primary is not { } primary)
@@ -187,10 +190,12 @@ public sealed class GuidedNotPrintingFlow(
                 return new FlowClosing(FlowResult.NotResolved, ClosingBasis.None, record.Summary);
         }
 
-        // A ação rodou. O usuário vê a conferência acontecer: as seis verificações rodam de novo e os cartões mudam.
+        // A ação rodou. O usuário vê a conferência acontecer: as sete verificações rodam de novo e os cartões mudam.
+        if (Executed(record)) events.Report(new ActionApplied(record.ActionId, record.PrinterName));
         Say(events, "Vou conferir de novo para ter certeza.");
         var (snapshot, analysis) = await AnalyzeAsync(events, scope, ct);
         PublishPrinterStates(events, snapshot, analysis);
+        PublishRanking(events, analysis);
         events.Report(new ActionFinished(record));   // agora sim: o resultado, depois de conferido
 
         var objective = record.Status switch
@@ -294,6 +299,7 @@ public sealed class GuidedNotPrintingFlow(
             var (snapshot, analysis) = await AnalyzeAsync(events, scope, ct);
             // A nova rodada reenvia as impressoras no estado inicial: os cartões precisam do estado atualizado.
             PublishPrinterStates(events, snapshot, analysis);
+            PublishRanking(events, analysis);
 
             if (analysis.Primary is { } now)
             {
@@ -353,6 +359,22 @@ public sealed class GuidedNotPrintingFlow(
         }
     }
 
+    /// <summary>A leitura leve que antecede a escolha (mesmo limite de tempo das verificações).</summary>
+    private async Task<IReadOnlyList<ListedPrinter>> ListPrintersAsync(IProgress<GuidedEvent> events, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(_collectTimeout);
+        try
+        {
+            return await scenario.ListPrintersAsync(new NarrationProgress(events), events, timeout.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new TimeoutException();
+        }
+    }
+
     private static ScenarioAnalysis Narrow(PrintingSnapshot snapshot, ScenarioAnalysis analysis, PrinterScope scope) =>
         scope.Selected is { } selected ? CauseAnalyzer.Analyze(snapshot, selected) : analysis;
 
@@ -370,7 +392,7 @@ public sealed class GuidedNotPrintingFlow(
             var name = a.Printer.Name;
             if (!analysis.TargetPrinters.Contains(name, StringComparer.OrdinalIgnoreCase))
             {
-                events.Report(new PrinterStateChanged(name, PrinterCardState.Unknown, "não avaliada"));
+                events.Report(new PrinterStateChanged(name, PrinterCardState.Unknown, NotAnalysedText));
                 continue;
             }
 
@@ -383,6 +405,34 @@ public sealed class GuidedNotPrintingFlow(
                 events.Report(new PrinterStateChanged(name, PrinterCardState.Ok, "nada encontrado"));
         }
     }
+
+    /// <summary>
+    /// Diz à tela todas as causas desta rodada, em ordem, e qual é a ativa (a principal, a que o fluxo trata). O tratamento
+    /// segue a mesma regra do fluxo: ação conhecida = o programa corrige; erro do equipamento = uma pessoa; o resto = suporte.
+    /// </summary>
+    private void PublishRanking(IProgress<GuidedEvent> events, ScenarioAnalysis analysis)
+    {
+        var primary = analysis.Primary;
+        events.Report(new CausesRanked([.. analysis.Causes.Select(c => new RankedCause(
+            c.Code, c.Title, c.Description, c.PrinterName, c.CandidateActionId, TreatmentOf(c), StepKeyOf(c.Code),
+            c.IsBlocking, IsActive: ReferenceEquals(c, primary)))]));
+    }
+
+    private CauseTreatment TreatmentOf(ProbableCause cause) =>
+        cause.CandidateActionId is { } id && catalog.Find(id) is not null ? CauseTreatment.Fix
+        : NeedsPersonAtEquipment(cause) ? CauseTreatment.Person
+        : CauseTreatment.Support;
+
+    /// <summary>Em qual das sete verificações cada causa aparece.</summary>
+    private static string StepKeyOf(string causeCode) => causeCode switch
+    {
+        CauseCodes.SpoolerNotRunning => PrintingSteps.Spooler.Key,
+        CauseCodes.PrinterNoPort => PrintingSteps.Port.Key,
+        CauseCodes.DeviceError => PrintingSteps.DeviceError.Key,
+        CauseCodes.StuckJobs => PrintingSteps.Queue.Key,
+        CauseCodes.DefaultIsVirtual or CauseCodes.NoDefaultPrinter => PrintingSteps.DefaultPrinter.Key,
+        _ => PrintingSteps.PrinterState.Key   // pausada, offline, erro ou aviso do equipamento
+    };
 
     private static string ShortLabel(ProbableCause cause) => cause.Code switch
     {
@@ -416,6 +466,30 @@ public sealed class GuidedNotPrintingFlow(
             Recommendations = outcome.Recommendations,
             Actions = CopyOf(actions),
             Closing = closing,
+            Timeline = _timeline.Snapshot()
+        };
+    }
+
+    /// <summary>
+    /// A pessoa cancelou na escolha da impressora, antes de qualquer verificação: é um atendimento concluído como cancelado
+    /// (a tela diz "Cancelado: nada foi alterado"), mas sem achados, porque nada foi verificado.
+    /// </summary>
+    private DiagnosticReport CancelledBeforeChecks(DateTimeOffset started, List<ActionRecord> actions, IProgress<GuidedEvent> events)
+    {
+        var closing = new FlowClosing(FlowResult.Cancelled, ClosingBasis.None, "Você cancelou antes das verificações. Nada foi alterado.");
+        events.Report(new FlowClosed(closing));
+        return new DiagnosticReport
+        {
+            ReportId = _reportId,
+            DiagnosticId = NotPrintingScenario.DiagnosticId,
+            ExecutionStatus = ExecutionStatus.Completed,
+            OverallStatus = OverallStatus.NotEvaluated,
+            StartedAtUtc = started,
+            CompletedAtUtc = _clock.GetUtcNow(),
+            Summary = $"{Headline} Conclusão: {closing.Message}",
+            Actions = CopyOf(actions),
+            Closing = closing,
+            Limitations = ["Nenhuma verificação foi feita: o atendimento foi cancelado na escolha da impressora."],
             Timeline = _timeline.Snapshot()
         };
     }

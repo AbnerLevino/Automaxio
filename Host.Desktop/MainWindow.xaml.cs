@@ -1,6 +1,7 @@
 using System.IO;
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using AutomationPlatform.Contracts;
 using AutomationPlatform.Diagnostics.Printing.Sharing;
@@ -47,7 +48,7 @@ public partial class MainWindow : Window
     [
         new("btn-not-printing", "", "Impressora não imprime",
             "Descubro por que a impressão não sai e corrijo o que eu puder, com a sua confirmação.",
-            () => StartAsync("Impressora não imprime", AppComposition.CreateGuidedFlow)),
+            () => StartAsync("Impressora não imprime", AppComposition.CreateGuidedFlow, verification: true)),
         new("btn-sharing", "", "Compartilhamento",
             "Compartilhar uma impressora com outros computadores da rede, ou conectar a uma que já está compartilhada.",
             null,
@@ -146,7 +147,10 @@ public partial class MainWindow : Window
         Header.Visibility = screen == Screen.Welcome ? Visibility.Collapsed : Visibility.Visible;
         ChoicePanel.Visibility = screen == Screen.Choice ? Visibility.Visible : Visibility.Collapsed;
         Scroll.Visibility = Footer.Visibility = screen == Screen.Chat ? Visibility.Visible : Visibility.Collapsed;
-        if (screen != Screen.Chat) BoardHost.Visibility = Visibility.Collapsed;
+        if (screen != Screen.Chat) VerificationHost.Visibility = Visibility.Collapsed;
+        ResetHeader();
+        AuroraLayer.Visibility = Visibility.Visible;   // o quadro de verificação a desliga (EnterVerification)
+        Background = (System.Windows.Media.Brush)FindResource("Brush.Background");
 
         Motion.Enter(screen switch { Screen.Welcome => WelcomePanel, Screen.Choice => ChoicePanel, _ => Scroll });
     }
@@ -216,6 +220,61 @@ public partial class MainWindow : Window
         return card;
     }
 
+    private const string DefaultSubtitle = "Assistente de impressão · só altero algo com a sua confirmação";
+
+    /// <summary>Largura em que as duas colunas do quadro cabem sem apertar (a tela pequena usa o que tem).</summary>
+    private const double BoardWidth = 1080;
+    private const double BoardHeight = 820;
+
+    /// <summary>O cabeçalho volta ao padrão (subtítulo do assistente, sem protocolo) sempre que a tela troca.</summary>
+    private void ResetHeader()
+    {
+        HeaderSubtitle.Text = DefaultSubtitle;
+        ProtocolBadge.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>Troca a conversa pelo quadro de verificação e dá a ele a largura das duas colunas.</summary>
+    private void EnterVerification()
+    {
+        Scroll.Visibility = Visibility.Collapsed;
+        VerificationHost.Visibility = Visibility.Visible;
+        AuroraLayer.Visibility = Visibility.Collapsed;   // o quadro não tem aurora: fundo cinza-claro, cartões brancos
+        Background = Theme.BoardCanvas;
+        HeaderSubtitle.Text = "Impressora não imprime";
+
+        var area = SystemParameters.WorkArea;
+        var wanted = Math.Min(BoardWidth, area.Width - 40);
+        if (WindowState == WindowState.Normal)
+        {
+            var center = Left + Width / 2;
+            if (Width < wanted) Width = wanted;
+            Left = Math.Max(area.Left, Math.Min(center - Width / 2, area.Right - Width));
+
+            // O quadro e, no fim, a conversa embaixo dele precisam de altura.
+            var tall = Math.Min(BoardHeight, area.Height - 20);
+            if (Height < tall) Height = tall;
+            Top = Math.Max(area.Top, Math.Min(Top, area.Bottom - Height));
+        }
+        Motion.Enter(VerificationHost);
+    }
+
+    private void ShowProtocol(string protocol)
+    {
+        ProtocolText.Text = $"Protocolo {protocol}";
+        AutomationProperties.SetName(ProtocolText, $"Protocolo do atendimento: {protocol}");
+        ProtocolBadge.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>O fim do atendimento: a conversa reaparece embaixo do quadro (conclusão, avaliação), sem esconder o que foi verificado.</summary>
+    private void ShowConversationBelowBoard()
+    {
+        ChatPanel.Children.Clear();   // a saudação e a escolha do começo não interessam mais; fica só a conversa do fim
+        Grid.SetRow(Scroll, 2);
+        Scroll.MaxHeight = 300;
+        Scroll.Visibility = Visibility.Visible;
+        Motion.Enter(Scroll);
+    }
+
     /// <summary>Traz a janela de volta (clique no ícone, ou o programa aberto de novo pelo atalho).</summary>
     public void BringBack()
     {
@@ -241,28 +300,40 @@ public partial class MainWindow : Window
         _closing.Cancel();
     }
 
-    private async Task StartAsync(string chosen, Func<IUserInteraction, IGuidedFlow> createFlow)
+    /// <param name="verification">true = o atendimento é um quadro de verificação (duas colunas) em vez de uma conversa.</param>
+    private async Task StartAsync(string chosen, Func<IUserInteraction, IGuidedFlow> createFlow, bool verification = false)
     {
         // Um atendimento por vez: a escolha só fica disponível de novo quando o anterior termina.
         if (_inService) return;
         _inService = true;
         OtherHelpButton.IsEnabled = false;
 
-        // O quadro do atendimento anterior não pode aparecer no novo: ele volta quando o fluxo mandar o primeiro quadro.
-        BoardHost.Child = null;
+        // O quadro do atendimento anterior não pode aparecer no novo; a conversa volta para o lugar de sempre.
+        VerificationHost.Child = null;
+        Grid.SetRow(Scroll, 1);
+        Scroll.MaxHeight = double.PositiveInfinity;
         ShowScreen(Screen.Chat);
         _view.AddBubble(fromComputer: false, out var choice);
         choice.Text = chosen;
 
+        VerificationFrame? frame = null;
+        if (verification)
+        {
+            var board = new VerificationView();
+            VerificationHost.Child = board.Root;
+            frame = new VerificationFrame(board, text => HeaderSubtitle.Text = text, ShowProtocol, ShowConversationBelowBoard);
+            EnterVerification();
+        }
+
         try
         {
-            // Dá um instante para a escolha "ser lida" antes de o computador começar a digitar.
-            await _view.WaitAsync(_view.Pacing.AfterUserMessage);
+            // Dá um instante para a escolha "ser lida" antes de o computador começar a digitar (só na conversa).
+            if (!verification) await _view.WaitAsync(_view.Pacing.AfterUserMessage);
             var presenter = new GuidedPresenter(_view.Pacing, AppComposition.ReportSink, AppComposition.Config.InactivityLimit)
             {
                 Drafts = AppComposition.Outbox is { } outbox ? partial => SaveDraft(outbox, partial) : null
             };
-            var report = await presenter.RunAsync(createFlow, new WpfGuidedScreen(_view, BoardHost), _closing.Token);
+            var report = await presenter.RunAsync(createFlow, new WpfGuidedScreen(_view, frame), _closing.Token);
             ShowDelivery(report);
         }
         catch (OperationCanceledException) { /* o programa está fechando de verdade */ }

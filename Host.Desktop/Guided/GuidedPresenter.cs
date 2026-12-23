@@ -36,6 +36,7 @@ public sealed class GuidedPresenter(ChatPacing pacing, IReportSink sink, TimeSpa
         var queue = Channel.CreateUnbounded<ScreenItem>(new UnboundedChannelOptions { SingleReader = true });
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var flow = createFlow(new WindowInteraction(queue.Writer));
+        screen.SetProtocol(ReportToChat.Protocol(flow.ReportId));
 
         var running = Task.Run(async () =>
         {

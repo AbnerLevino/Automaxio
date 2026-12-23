@@ -15,8 +15,14 @@ public sealed class NotPrintingScenario(PrintingSnapshotCollector collector) : I
     public string DisplayName => "Impressora não está imprimindo";
     public string Symptom => "Impressora não está imprimindo";
 
-    public static NotPrintingScenario Create(IPrintSystemProvider system, IPrintDeviceProvider devices) =>
-        new(PrintingSnapshotCollector.Create(system, devices));
+    /// <summary>As filas e o que as identifica (porta, modelo USB), sem verificar nada: para a pessoa escolher antes das verificações.</summary>
+    public Task<IReadOnlyList<ListedPrinter>> ListPrintersAsync(
+        IProgress<DiagnosticProgress> progress, IProgress<GuidedEvent>? events, CancellationToken cancellationToken) =>
+        collector.ListPrintersAsync(progress, events, cancellationToken);
+
+    public static NotPrintingScenario Create(
+        IPrintSystemProvider system, IPrintDeviceProvider devices, IPrinterConnectionProvider? connection = null) =>
+        new(PrintingSnapshotCollector.Create(system, devices, connection));
 
     /// <summary>Análise tipada (causas, ações candidatas), usada pelas fases de correção e interação.</summary>
     public async Task<(PrintingSnapshot Snapshot, ScenarioAnalysis Analysis)> AnalyzeAsync(

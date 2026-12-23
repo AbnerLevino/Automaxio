@@ -8,7 +8,7 @@
         Três telas na mesma janela, uma depois da outra (quem troca é o MainWindow.xaml.cs):
         1. Boas-vindas (WelcomePanel): só a apresentação, sem cabeçalho nem rodapé.
         2. Escolha da ajuda (ChoicePanel): "Com o que eu posso ajudar?", um cartão por opção.
-        3. Conversa (Scroll + BoardHost + rodapé): o atendimento.
+        3. Conversa (Scroll + rodapé): o atendimento. O "Impressora não imprime" troca a conversa por um quadro de verificação (VerificationHost).
     -->
     <Grid>
         <Grid.RowDefinitions>
@@ -24,7 +24,7 @@
              Cada cortina é um retângulo de 4000 px de altura, bem maior que qualquer tela, preso ao CENTRO da janela
              por um Canvas de tamanho zero (o Canvas não recorta o que tem dentro): as pontas nunca aparecem, mesmo
              inclinada e deslocada. O Canvas.Left só define onde cada cortina começa (a largura 1000 vai de -500 a +500). -->
-        <Grid Grid.Row="0" Grid.RowSpan="4" ClipToBounds="True" IsHitTestVisible="False">
+        <Grid Grid.Row="0" Grid.RowSpan="4" x:Name="AuroraLayer" ClipToBounds="True" IsHitTestVisible="False">
             <Canvas Width="0" Height="0" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Rectangle x:Name="AuraBlue" Width="1000" Height="4000" Canvas.Left="-800" Canvas.Top="-2000" Fill="{StaticResource Brush.AuraBlue}" />
                 <Rectangle x:Name="AuraPurple" Width="1000" Height="4000" Canvas.Left="-350" Canvas.Top="-2000" Fill="{StaticResource Brush.AuraPurple}" />
@@ -42,13 +42,19 @@
                     <TextBlock Text="&#xE749;" FontFamily="Segoe MDL2 Assets" FontSize="19" Foreground="White"
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
+                <!-- O protocolo do atendimento (o que o usuário leva ao suporte): só no quadro de verificação. -->
+                <Border DockPanel.Dock="Right" x:Name="ProtocolBadge" Visibility="Collapsed" VerticalAlignment="Center"
+                        Background="{StaticResource Brush.PrimarySoft}" CornerRadius="10" Padding="10,4" Margin="12,0,0,0">
+                    <TextBlock x:Name="ProtocolText" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.PrimaryText}"
+                               AutomationProperties.AutomationId="protocol" />
+                </Border>
                 <Border DockPanel.Dock="Right" x:Name="DemoBadge" Visibility="Collapsed" VerticalAlignment="Center"
                         Background="{StaticResource Brush.WarningSoft}" CornerRadius="10" Padding="10,3" Margin="12,0,0,0">
                     <TextBlock Text="Demonstração" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}" />
                 </Border>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Automaxion" Foreground="{StaticResource Brush.Text}" FontSize="18" FontWeight="SemiBold" />
-                    <TextBlock Text="Assistente de impressão · só altero algo com a sua confirmação"
+                    <TextBlock x:Name="HeaderSubtitle" Text="Assistente de impressão · só altero algo com a sua confirmação"
                                Foreground="{StaticResource Brush.HeaderText}" FontSize="12" Margin="0,1,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </DockPanel>
@@ -107,10 +113,9 @@
             </Grid>
         </ScrollViewer>
 
-        <!-- O quadro de impressoras e etapas fica FIXO aqui embaixo e só muda de conteúdo. Aparece quando o fluxo começa. -->
-        <Border Grid.Row="2" x:Name="BoardHost" Visibility="Collapsed" Background="{StaticResource Brush.Glass}" Padding="16,12"
-                BorderBrush="{StaticResource Brush.GlassBorder}" BorderThickness="1" CornerRadius="8" Margin="18,0,18,14"
-                MaxWidth="{StaticResource ContentMaxWidth}" MaxHeight="300" />
+        <!-- 3b. Quadro de verificação ("Impressora não imprime"): ocupa o lugar da conversa. A conversa só volta no fim, embaixo
+             dele (a linha 2), para a conclusão, a avaliação e o "encerrado". O VerificationView é posto aqui pelo código. -->
+        <Border Grid.Row="1" x:Name="VerificationHost" Visibility="Collapsed" AutomationProperties.AutomationId="verification-board" />
 
         <Border Grid.Row="3" x:Name="Footer" Visibility="Collapsed" Background="{StaticResource Brush.Surface}" Padding="18,12"
                 BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,1,0,0">

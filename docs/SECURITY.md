@@ -2,7 +2,7 @@
 
 ## Diagnóstico: somente leitura
 
-- Toda investigação só lê o computador (consultas WMI `SELECT` e leitura de estado de serviços).
+- Toda investigação só lê o computador (consultas WMI `SELECT`, leitura de estado de serviços e, na conexão da impressora, a lista de dispositivos e chaves de registro; ver a seção "Conexão da impressora").
 - Não exige administrador. Se faltar permissão, a fonte é marcada `PermissionDenied` e o resultado vira `Inconclusive`; o programa não trava.
 - Não executa comandos arbitrários: a única entrada é o id de um diagnóstico já registrado.
 - Não coleta nomes de documentos da fila, conteúdo de arquivos, credenciais ou senhas.
@@ -73,6 +73,16 @@ Três ajudas: "Compartilhar impressora" (no computador que tem a impressora), "C
 - Passos de risco alto deixam o computador menos protegido **depois** que o técnico sai: use o histórico quando o motivo acabar.
 - Trocar o servidor para o modo conta não desativa sozinho a conta Convidado que o modo sem senha ligou.
 - Se o processo do Windows para conectar travar, o programa para de esperar em 90 s, mas a chamada segue por trás.
+
+## Conexão da impressora (2026-12-21)
+
+Desenho: `docs/superpowers/specs/2026-12-21-conexao-da-impressora-design.md`. A verificação de conexão passa a olhar se a impressora **está conectada**, e não só o que o Windows diz da fila.
+
+- **Fatia USB (leitura local):** lê a lista de dispositivos USB de impressão **inclusive os que não estão presentes** (API de dispositivos do Windows, só consulta) e as chaves `HKLM\SYSTEM\CurrentControlSet\Enum\USBPRINT\...\Device Parameters` (só leitura) para ligar a fila (porta `USB00x`) ao dispositivo. Não escreve nada, não liga log do Windows, não para serviço. Esperado funcionar sem administrador; **a confirmar no ensaio**.
+- **O relatório guarda** o nome da fila, se o dispositivo está presente ou ausente e as datas da última chegada e da última remoção. **Não guarda** o identificador da instância do dispositivo (pode conter o número de série do USB).
+- **Identificação do modelo (2026-12-22, leitura local):** além do acima, lê **IDs de hardware e IDs compatíveis** dos dispositivos USB de impressão, o **VID/PID** do dispositivo USB "pai" (tirados do identificador da instância; o número de série, que vem depois, nunca é lido) e os **dispositivos USB presentes com código de erro** (a impressora conectada sem driver aparece aí, não como impressora). Só consulta, sem administrador esperado. Script de coleta só leitura: `tools/ensaio/coletar-impressoras.ps1` (troca o número de série por `<serie>` e não grava usuário nem nome da máquina; o nome da fila vai como o Windows mostra). O que se identifica é guardado como observação técnica da linha do tempo (`type = connection-check`: nome da fila, porta, modelo, de onde veio, VID/PID, código de erro); **nem o identificador da instância nem o nome de outros dispositivos USB (mouse, teclado) vão ao relatório**: só entra USB da classe impressora com erro. O relatório continua **1.4**.
+- **Fatia compartilhada (ainda não construída):** vai fazer tráfego de rede a partir do computador do cliente (o servidor responde? o compartilhamento existe?). Esta seção será atualizada **antes** de ela ser escrita.
+- **Limite:** nada disso foi verificado em máquina real além da sonda de leitura de 2026-12-21; ver o ensaio com a impressora conectada e desconectada.
 
 ## Dados que aparecem no relatório
 

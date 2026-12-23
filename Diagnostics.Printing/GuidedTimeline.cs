@@ -35,6 +35,7 @@ public sealed class GuidedTimeline(TimeProvider clock)
         {
             case Narration n: Add(TimelineKind.Narration, n.Message); break;
             case TechnicalNote t: Add(TimelineKind.TechnicalNote, t.Message); break;
+            case ConnectionChecked c: Add(TimelineKind.TechnicalNote, c.Message, c.Data); break;
             case StepStarted s: Add(TimelineKind.StepStarted, s.Label, D("step", s.Key)); break;
             case StepFinished s:
                 Add(TimelineKind.StepFinished, $"{s.Label}: {s.Summary}", D("step", s.Key, "verdict", s.Verdict.ToString()));

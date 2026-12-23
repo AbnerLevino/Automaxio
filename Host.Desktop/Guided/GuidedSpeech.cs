@@ -66,6 +66,10 @@ public static class GuidedSpeech
     public const string Worked = "Sim";
     public const string StillBroken = "Não";
     public const string CannotTest = "Não consegui verificar";
+    // Os botões do cartão "Voltou a imprimir?" do quadro de verificação.
+    public const string PrintedFine = "Sim, saiu certo";
+    public const string NotYet = "Ainda não";
+    public const string PrintTestPage = "Imprimir uma página de teste";
     public const string CopySummary = "Copiar resumo para o suporte";
     public const string Copied = "Resumo copiado";
     public const string CouldNotCopy = "Não consegui copiar";

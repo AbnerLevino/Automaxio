@@ -348,7 +348,7 @@ public class GuidedFlowTests
         var question = Assert.Single(kit.User.Questions);
         Assert.Contains("Quais impressoras", question);
         var offered = Assert.Single(kit.User.Offered);
-        Assert.Contains("Impressora X", offered);
+        Assert.Contains(offered, label => label.StartsWith("Impressora X", StringComparison.Ordinal));
         Assert.Contains(offered, label => label.EndsWith("(virtual)", StringComparison.Ordinal));
     }
 
@@ -445,7 +445,7 @@ public class GuidedFlowTests
 
         var order = kit.Events.Events.Select(e => e.GetType().Name).Where(n => n is not nameof(Narration) and not nameof(TechnicalNote) and not nameof(StepStarted) and not nameof(StepFinished)).ToList();
         Assert.Equal(
-            [nameof(PrintersFound), nameof(PrinterDriversFound), nameof(PrinterStateChanged), nameof(CauseFound), nameof(PrinterStateChanged), nameof(PrintersFound), nameof(PrinterDriversFound), nameof(PrinterStateChanged), nameof(ActionFinished), nameof(FlowClosed)],
+            [nameof(PrintersFound), nameof(PrinterDriversFound), nameof(PrinterStateChanged), nameof(CausesRanked), nameof(CauseFound), nameof(PrinterStateChanged), nameof(ActionApplied), nameof(PrintersFound), nameof(PrinterDriversFound), nameof(PrinterStateChanged), nameof(CausesRanked), nameof(ActionFinished), nameof(FlowClosed)],
             order);
     }
 
