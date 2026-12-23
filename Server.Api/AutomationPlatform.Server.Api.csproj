@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Contracts\AutomationPlatform.Contracts.csproj" />
+    <!-- Só regra sem Windows (net10.0): o catálogo de drivers embutido é o mesmo que a janela e o executor elevado usam. -->
+    <ProjectReference Include="..\Diagnostics.Printing\AutomationPlatform.Diagnostics.Printing.csproj" />
   </ItemGroup>
 
   <ItemGroup>

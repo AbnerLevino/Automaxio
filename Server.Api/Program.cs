@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AutomationPlatform.Diagnostics.Printing.Drivers;
 using AutomationPlatform.Server.Api;
 using AutomationPlatform.Server.Api.Catalog;
 using AutomationPlatform.Server.Api.Data;
@@ -47,6 +48,7 @@ builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(connection));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(_ => PrinterCatalog.Load(
     builder.Configuration["Painel:CatalogPath"] is { Length: > 0 } catalogPath ? catalogPath : PrinterCatalog.DefaultPath));
+builder.Services.AddSingleton<IDriverPackageSource>(DriverCatalog.Default);
 builder.Services.AddScoped<ReportIngestor>();
 builder.Services.AddScoped<TicketQueries>();
 builder.Services.AddSingleton<ITicketNotifier, SignalRTicketNotifier>();

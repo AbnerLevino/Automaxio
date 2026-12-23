@@ -13,6 +13,8 @@
     <EmbeddedResource Include="Sharing\knowledge.json" LogicalName="knowledge.json" />
     <!-- Tabela de VID/PID para identificar o modelo da impressora USB; começa vazia e cresce com coletas reais. -->
     <EmbeddedResource Include="Identification\usb-ids.json" LogicalName="usb-ids.json" />
+    <!-- Catálogo dos pacotes de driver que o Automaxion sabe instalar (só a Argox OS-214 plus até aqui). -->
+    <EmbeddedResource Include="Drivers\drivers.json" LogicalName="drivers.json" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "notes": "Catálogo dos pacotes de driver que o Automaxion sabe instalar. Só a Argox OS-214 plus está cadastrada até aqui: é o único modelo com pacote conferido numa máquina real. Cada modelo diz como é reconhecido (o começo do texto IEEE 1284 que a própria impressora envia, ou o catalogId vindo da tabela VID/PID) e, se houver pacote, qual ação o instala e onde ele fica: <pasta do Automaxion>\\drivers\\<folder>\\<inf>. O executor elevado só instala dessa pasta, confere a assinatura do .cat (o signatário tem de ser exatamente 'signer') e roda o pnputil. Nada aqui foi inventado: cada linha diz de onde veio (evidence).",
+  "models": [
+    {
+      "id": "argox-os-214-plus",
+      "manufacturer": "Argox",
+      "model": "OS-214 plus",
+      "ieee1284Prefixes": [ "ARGOX OS-214 plus" ],
+      "evidence": "Ensaio real de 2026-12-22 (Windows 11 Pro, build 26300): a impressora conectada na USB002 enviou o ID USBPRINT\\ARGOX_OS-214_plus_PP8D5D (VID_1664/PID_019A).",
+      "package": {
+        "actionId": "printing.driver.install.argox",
+        "folder": "argox-os-214-plus",
+        "inf": "argox.inf",
+        "catalog": "Argox.cat",
+        "signer": "Seagull Software, LLC",
+        "provider": "Seagull",
+        "version": "2024.3.0.0",
+        "queueDriver": "Argox OS-214 plus series PPLA",
+        "evidence": "Lido em 2026-12-23 no repositório de drivers da máquina do ensaio: pnputil /enum-drivers (oem68.inf = argox.inf, provedor Seagull, 2024.3.0.0, signatário Seagull Software, LLC), Get-AuthenticodeSignature do Argox.cat (Valid) e Get-PrinterDriver (fila 'Argox OS-214 plus series PPLA'). 21 arquivos, cerca de 99 MB."
+      }
+    }
+  ]
+}

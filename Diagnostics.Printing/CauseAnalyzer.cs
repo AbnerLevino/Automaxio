@@ -1,4 +1,5 @@
 using AutomationPlatform.Contracts;
+using AutomationPlatform.Diagnostics.Printing.Drivers;
 
 namespace AutomationPlatform.Diagnostics.Printing;
 
@@ -25,17 +26,19 @@ public enum TargetMode
 public static class CauseAnalyzer
 {
     /// <param name="onlyPrinter">Quando o usuário escolheu a impressora, só ela é alvo. Causas do sistema todo continuam valendo.</param>
-    public static ScenarioAnalysis Analyze(PrintingSnapshot s, TargetMode mode, string? onlyPrinter = null) =>
-        AnalyzeCore(s, mode, onlyPrinter is null ? null : new[] { onlyPrinter });
+    /// <param name="drivers">Catálogo de pacotes de driver; null = o embutido (<see cref="DriverCatalog.Default"/>).</param>
+    public static ScenarioAnalysis Analyze(PrintingSnapshot s, TargetMode mode, string? onlyPrinter = null, IDriverPackageSource? drivers = null) =>
+        AnalyzeCore(s, mode, onlyPrinter is null ? null : new[] { onlyPrinter }, drivers ?? DriverCatalog.Default);
 
     /// <summary>
     /// O usuário marcou UMA OU MAIS impressoras para analisar: só elas são alvo (a causa principal é a mais grave entre todas).
     /// Causas do sistema todo (como o serviço de impressão parado) continuam valendo.
     /// </summary>
-    public static ScenarioAnalysis Analyze(PrintingSnapshot s, IReadOnlyCollection<string> onlyPrinters) =>
-        AnalyzeCore(s, TargetMode.DefaultOrPhysical, onlyPrinters);
+    public static ScenarioAnalysis Analyze(PrintingSnapshot s, IReadOnlyCollection<string> onlyPrinters, IDriverPackageSource? drivers = null) =>
+        AnalyzeCore(s, TargetMode.DefaultOrPhysical, onlyPrinters, drivers ?? DriverCatalog.Default);
 
-    private static ScenarioAnalysis AnalyzeCore(PrintingSnapshot s, TargetMode mode, IReadOnlyCollection<string>? only)
+    private static ScenarioAnalysis AnalyzeCore(
+        PrintingSnapshot s, TargetMode mode, IReadOnlyCollection<string>? only, IDriverPackageSource drivers)
     {
         var notes = new List<string>();
         var assessments = Or(s.PrinterState.Facts);
@@ -122,10 +125,11 @@ public static class CauseAnalyzer
 
         // 5b. Impressora identificada por USB, sem fila nenhuma instalada (o driver genérico ligou sem erro, falta
         // o do fabricante). Diferente do item 5: ali o Windows nem reconhece o dispositivo (erro de código).
+        // Ação candidata só quando o catálogo de drivers tem PACOTE para o modelo identificado (modelo conhecido sem pacote não basta).
         foreach (var o in Or(s.Identification?.Orphans))
         {
             var model = o.Identified ? o.ModelText : "modelo não identificado";
-            var candidateAction = ArgoxDriverCatalog.Matches(o) ? PrinterActionIds.InstallArgoxDriver : null;
+            var candidateAction = drivers.Match(o)?.Package?.ActionId;
             causes.Add(new ProbableCause(CauseCodes.ImpressoraNaoInstalada, 5,
                 $"Falta instalar o driver da impressora na porta {o.PortName} ({model})",
                 o.Identified
