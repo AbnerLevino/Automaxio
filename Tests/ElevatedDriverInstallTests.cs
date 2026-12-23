@@ -206,6 +206,22 @@ public sealed class ElevatedDriverInstallTests : IDisposable
         Assert.IsType<InstallDriverAction>(install);
     }
 
+    [Fact]
+    public async Task Demonstracao_argox_sem_fila_oferece_instalar_e_a_instalacao_simulada_resolve()
+    {
+        var parts = PrintingComposition.CreateDemoGuidedParts("usb-sem-fila-argox")!;
+        var (_, analysis) = await parts.Scenario.AnalyzeAsync(new NullDiagnosticProgress(), CancellationToken.None, new EventLog());
+
+        var cause = Assert.Single(analysis.Causes, c => c.Code == CauseCodes.ImpressoraNaoInstalada);
+        Assert.Equal(PrinterActionIds.InstallArgoxDriver, cause.CandidateActionId);
+
+        var install = parts.Actions.Single(a => a.Id == PrinterActionIds.InstallArgoxDriver);
+        var record = await new AutomationPlatform.Engine.RemediationPipeline(new AutomationPlatform.Engine.InMemoryAuditLog())
+            .RunAsync(install, new ActionTarget(), new FakeUserInteraction().WillConfirm(true));
+
+        Assert.Equal(ActionStatus.Resolved, record.Status);
+    }
+
     // ---------- conferência real da assinatura (WinVerifyTrust desta máquina) ----------
 
     [Fact]

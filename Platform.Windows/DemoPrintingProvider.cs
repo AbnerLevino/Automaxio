@@ -48,8 +48,15 @@ public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDevicePro
         ["usb-nao-identificada"] = "USB: não consegui identificar o modelo (sem ID, VID/PID fora da tabela, driver genérico)",
         ["usb-fila-diferente"] = "USB: a fila usa o driver de outro modelo",
         ["usb-sem-driver"] = "USB: impressora conectada sem driver (código 28)",
-        ["usb-serial"] = "Impressora em porta COM (conversor USB-serial): não identificada"
+        ["usb-serial"] = "Impressora em porta COM (conversor USB-serial): não identificada",
+        ["usb-sem-fila-argox"] = "USB: Argox OS-214 plus conectada e reconhecida, sem fila instalada (oferece instalar o driver)"
     };
+
+    // A Argox do ensaio real (2026-12-22): mesmo ID de hardware, porta e VID/PID; e o driver que o pacote cria.
+    private const string ArgoxQueue = "Argox OS-214 plus series PPLA";
+    private const string ArgoxPort = "USB002";
+    private static readonly UsbPrintDeviceInfo ArgoxDevice =
+        new(ArgoxPort, "Argox OS-214 plus", true, null, null, 0, [@"USBPRINT\ARGOX_OS-214_plus_PP8D5D"], [], "1664", "019A");
 
     private IReadOnlyList<PrintDeviceInfo> _devices = [];
     private IReadOnlyList<UsbPrintDeviceInfo> _usbDevices = [];
@@ -86,6 +93,14 @@ public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDevicePro
             case "usb-serial":
                 d.ChangeUsb(port: "COM3");
                 d._usbDevices = [];
+                break;
+            case "usb-sem-fila-argox":
+                // Máquina zerada: só o PDF instalado e a Argox ligada na USB002, saudável, sem fila nenhuma para ela.
+                d._devices = [new PrintDeviceInfo("Argox OS-214 plus", @"USBPRINT\ARGOX_OS-214_PLUS_PPLA_203DPI\DEMO", 0)];
+                d._usbDevices = [ArgoxDevice];
+                d._installed = [new InstalledPrinterInfo(Pdf, "PORTPROMPT:")];
+                d._states = [new PrinterStateInfo(Pdf, "PORTPROMPT:", false, 3, 2, true, PdfDriver)];
+                d._networkPorts = [];
                 break;
             case "spooler-parado": d._spooler = ServiceState.Stopped; break;
             case "pausada": d.ChangeUsb(extended: 8); break;
@@ -157,15 +172,26 @@ public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDevicePro
     }
 
     /// <summary>
-    /// Executor elevado "simulado": nenhum aviso do Windows aparece e nada é alterado de verdade; o serviço de impressão
-    /// dos dados falsos volta a funcionar.
+    /// Executor elevado "simulado": nenhum aviso do Windows aparece e nada é alterado de verdade. Reiniciar o spooler faz o
+    /// serviço dos dados falsos voltar; instalar o driver da Argox cria a fila dela nos dados falsos (nenhum pacote é lido
+    /// nem instalado, e a assinatura não é conferida).
     /// </summary>
     public Task<ExecutionResult> RunAsync(string actionId, ActionTarget target, CancellationToken cancellationToken)
     {
-        if (actionId != PrinterActionIds.RestartSpooler)
-            return Task.FromResult(new ExecutionResult(ExecutionOutcome.Refused, "essa ação não está na lista de ações permitidas."));
-        _spooler = ServiceState.Running;
-        return Task.FromResult(new ExecutionResult(ExecutionOutcome.Done));
+        switch (actionId)
+        {
+            case PrinterActionIds.RestartSpooler:
+                _spooler = ServiceState.Running;
+                return Task.FromResult(new ExecutionResult(ExecutionOutcome.Done));
+            case PrinterActionIds.InstallArgoxDriver when _usbDevices.Contains(ArgoxDevice) && _states.All(s => s.PortName != ArgoxPort):
+                _installed = [.. _installed, new InstalledPrinterInfo(ArgoxQueue, ArgoxPort)];
+                _states = [.. _states, new PrinterStateInfo(ArgoxQueue, ArgoxPort, false, 3, 2, false, ArgoxQueue)];
+                return Task.FromResult(new ExecutionResult(ExecutionOutcome.Done, "demonstração: nenhum driver foi instalado de verdade."));
+            case PrinterActionIds.InstallArgoxDriver:
+                return Task.FromResult(new ExecutionResult(ExecutionOutcome.Failed, "demonstração: não há Argox sem fila neste cenário."));
+            default:
+                return Task.FromResult(new ExecutionResult(ExecutionOutcome.Refused, "essa ação não está na lista de ações permitidas."));
+        }
     }
 
     /// <summary>Página de teste "simulada": nada é impresso nem enviado a lugar nenhum.</summary>
