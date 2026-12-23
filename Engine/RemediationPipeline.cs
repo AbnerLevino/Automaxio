@@ -20,7 +20,7 @@ public sealed class RemediationPipeline(IAuditLog audit, TimeProvider? clock = n
     {
         var started = _clock.GetUtcNow();
         var confirmed = false;
-        string? preconditionDetail = null, executionDetail = null, verificationDetail = null;
+        string? preconditionDetail = null, executionDetail = null, executionOutput = null, verificationDetail = null;
         ActionStatus status;
         string summary;
 
@@ -64,12 +64,13 @@ public sealed class RemediationPipeline(IAuditLog audit, TimeProvider? clock = n
         var execution = await Guard(() => action.ExecuteAsync(target, cancellationToken),
             e => new ExecutionResult(ExecutionOutcome.Failed, e.Message));
         executionDetail = execution.Detail;
+        executionOutput = execution.Output;
         if (execution.Outcome != ExecutionOutcome.Done)
         {
             status = execution.Outcome == ExecutionOutcome.ElevationDenied ? ActionStatus.ElevationDenied : ActionStatus.ExecutionFailed;
             summary = execution.Outcome == ExecutionOutcome.ElevationDenied
                 ? "Para continuar é preciso a aprovação de um administrador. Nada foi alterado."
-                : $"A ação não foi concluída: {execution.Detail ?? "falha na execução"}.";
+                : $"A ação não foi concluída: {execution.Detail?.TrimEnd('.', ' ') ?? "falha na execução"}.";
             return Finish();
         }
 
@@ -92,7 +93,8 @@ public sealed class RemediationPipeline(IAuditLog audit, TimeProvider? clock = n
                 ActionId = action.Id, DisplayName = action.DisplayName, Level = action.Level,
                 PrinterName = target.PrinterName, StartedAtUtc = started, CompletedAtUtc = _clock.GetUtcNow(),
                 Status = status, Confirmed = confirmed, Summary = summary,
-                PreconditionDetail = preconditionDetail, ExecutionDetail = executionDetail, VerificationDetail = verificationDetail
+                PreconditionDetail = preconditionDetail, ExecutionDetail = executionDetail, ExecutionOutput = executionOutput,
+                VerificationDetail = verificationDetail
             };
             audit.Append(record);
             return record;

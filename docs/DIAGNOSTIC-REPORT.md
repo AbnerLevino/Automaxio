@@ -18,7 +18,7 @@ JSON em camelCase, enums como texto, versão do esquema em `schemaVersion` (atua
 | `limitations` | O que não foi verificado ou não pode ser afirmado |
 | `recommendations` | Próximos passos sugeridos (só texto; nada é executado) |
 | `errorMessage` | Detalhe técnico quando `executionStatus` ≠ `Completed` |
-| `actions` | Correções tentadas (1.1) |
+| `actions` | Correções tentadas (1.1): `actionId`, `status`, `confirmed`, `summary`, `preconditionDetail`, `executionDetail`, `verificationDetail` e, opcional, `executionOutput` (evidência bruta da execução, até 4 mil caracteres: código e saída do `pnputil`, se o driver ficou no spooler, motivo de um 3010 lido do `setupapi.dev.log`; só informa, nunca decide o `status`. Acrescentado na 1.4 sem mudar a versão: quem não conhece o campo o ignora) |
 | `closing` | Como o fluxo guiado terminou: `result` (`Resolved`, `NotResolved`, `Inconclusive`, `Cancelled`, `Abandoned`) e `basis` (1.2) |
 | `feedback` | Nota e comentário do usuário (1.3) |
 | `reportId` | GUID do atendimento, criado na máquina; quem recebe usa para não contar o mesmo relatório duas vezes (1.4) |

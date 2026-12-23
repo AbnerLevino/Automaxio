@@ -126,6 +126,13 @@ public sealed record ActionRecord
 
     public string? PreconditionDetail { get; init; }
     public string? ExecutionDetail { get; init; }
+
+    /// <summary>
+    /// Evidência bruta da execução, para o suporte (ex.: código e saída do pnputil, se o driver ficou no spooler, motivo de um
+    /// 3010 lido do log do Windows). Opcional e só informativo: nada nele decide o <see cref="Status"/>. Até 4 mil caracteres.
+    /// </summary>
+    public string? ExecutionOutput { get; init; }
+
     public string? VerificationDetail { get; init; }
 }
 
