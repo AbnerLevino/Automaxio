@@ -154,6 +154,34 @@ public class PrinterCardViewTests
         });
     }
 
+    private static RankedCause Cause(string code, bool active = true) =>
+        new(code, $"Causa {code}", "descrição", "Argox", "acao", CauseTreatment.Fix, "printer-state", IsBlocking: true, IsActive: active);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Resposta_da_causa_so_aparece_sob_a_mesma_causa(bool sameCause)
+    {
+        // Defeito visto na janela: "Você respondeu: Sim, pode fazer" da instalação aparecia sob a causa NOVA (padrão virtual).
+        OnSta(() =>
+        {
+            var view = new VerificationView();
+            var board = new GuidedBoard();
+            board.Apply(new CausesRanked([Cause("PRINTER_NOT_INSTALLED")]));
+            view.Update(board);
+
+            var answer = view.AskAsync(QuestionSlot.Cause, "Posso instalar?", [new ChatButton<bool>("Sim, pode fazer", true, Primary: true)], CancellationToken.None);
+            Click(All(view.Root).OfType<Button>().Single(b => (string)b.Content == "Sim, pode fazer"));
+            Assert.True(answer.Result);
+            Assert.Contains("Você respondeu: Sim, pode fazer", Texts(view.Root));
+
+            board.Apply(new CausesRanked([sameCause ? Cause("PRINTER_NOT_INSTALLED") : Cause("DEFAULT_IS_VIRTUAL")]));
+            view.Update(board);
+
+            Assert.Equal(sameCause, Texts(view.Root).Contains("Você respondeu: Sim, pode fazer"));
+        });
+    }
+
     [Fact]
     public void Regra_do_salvar_sem_janela()
     {

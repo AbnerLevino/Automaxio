@@ -85,6 +85,10 @@ public sealed class VerificationView
     public void Update(GuidedBoard board)
     {
         _board = board;
+        // A causa ativa mudou (ex.: depois de instalar o driver, a nova é "a padrão é virtual"): a resposta dada à anterior não é
+        // dela. Só se compara com a ordem pronta; enquanto a conferência roda, a lista some por instantes e a resposta fica.
+        if (board.HasRanking && _answered.ContainsKey(QuestionSlot.Cause) && ActiveCause(board) != _answeredCause)
+            _answered.Remove(QuestionSlot.Cause);
         Render();
     }
 
@@ -678,9 +682,19 @@ public sealed class VerificationView
     {
         if (_pending?.Content != content) return;
         _pending = null;
-        if (answered is not null) _answered[slot] = answered;
+        if (answered is not null)
+        {
+            _answered[slot] = answered;
+            if (slot == QuestionSlot.Cause) _answeredCause = ActiveCause(_board);
+        }
         Render();
     }
+
+    /// <summary>De qual causa é a resposta guardada no lugar da causa: só ela mostra "Você respondeu: …".</summary>
+    private string? _answeredCause;
+
+    private static string? ActiveCause(GuidedBoard? board) =>
+        board?.Causes.FirstOrDefault(c => c.IsActive) is { } c ? $"{c.Code}|{c.PrinterName}" : null;
 
     /// <summary>A pergunta foi retirada (tempo esgotado, janela fechando): sai do cartão sem registrar resposta.</summary>
     private void Withdraw(FrameworkElement content)
