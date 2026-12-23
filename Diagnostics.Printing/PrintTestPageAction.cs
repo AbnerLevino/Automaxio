@@ -15,7 +15,7 @@ public sealed class PrintTestPageAction(IPrintSystemProvider system, IPrinterCon
     public ActionLevel Level => ActionLevel.N1;
 
     public string DescribeForConfirmation(ActionTarget target) =>
-        $"Quer que eu imprima uma página de teste na impressora '{target.PrinterName}' para conferir se está tudo certo? Vai gastar uma folha.";
+        $"Deseja imprimir uma página teste? Vou mandar para a impressora '{target.PrinterName}' para conferir se está tudo certo; vai gastar uma folha.";
 
     public async Task<PreconditionResult> CheckPreconditionAsync(ActionTarget target, CancellationToken cancellationToken)
     {

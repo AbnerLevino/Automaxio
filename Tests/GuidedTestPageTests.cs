@@ -236,6 +236,62 @@ public class GuidedTestPageTests
     }
 
     [Fact]
+    public async Task A_oferta_pergunta_exatamente_se_deseja_imprimir_uma_pagina_teste()
+    {
+        var kit = new Kit();
+        kit.PauseX();
+        kit.User.WillConfirm(true, true).WillAnswerResolved(ResolutionAnswer.Worked);
+
+        await kit.RunAsync();
+
+        var offer = kit.User.Confirmed.Single(c => c.ActionId == PrinterActionIds.PrintTestPage);
+        Assert.StartsWith("Deseja imprimir uma página teste?", offer.Text);
+    }
+
+    [Fact]
+    public async Task Correcao_que_a_conferencia_nao_confirma_tambem_termina_oferecendo_a_pagina_de_teste()
+    {
+        // Antes, só "resolvido" ganhava a página; o resto caía em "imprima um documento qualquer". Agora todo resultado oferece.
+        var world = new GuidedWorld();
+        world.Printers(GuidedWorld.Usb("Impressora X", isDefault: true, extended: 8));
+        var control = new FakePrinterControl(world);
+        var fix = new FixAction(PrinterActionIds.ResumePrinter, () => world.Printers(GuidedWorld.Usb("Impressora X", isDefault: true)))
+        {
+            Verification = new VerificationResult(VerificationOutcome.NotResolved, "a leitura nova não confirma")
+        };
+        var user = new FakeUserInteraction().WillConfirm(true, true).WillAnswerResolved(ResolutionAnswer.Worked);
+
+        var report = await new GuidedNotPrintingFlow(world.Scenario(),
+            new ActionCatalog([fix, new PrintTestPageAction(world.Sys, control)]), new RemediationPipeline(new InMemoryAuditLog()), user)
+            .RunAsync(new EventLog());
+
+        Assert.Equal(["Impressora X"], control.TestPages);
+        Assert.Contains("A página de teste saiu", user.Questions.Last());
+        Assert.Equal(FlowResult.Resolved, report.Closing!.Result);   // quem fecha é o papel que a pessoa viu sair
+        Assert.Equal(ClosingBasis.UserAnswer, report.Closing.Basis);
+    }
+
+    [Fact]
+    public async Task Driver_instalado_a_pagina_de_teste_vai_para_a_fila_que_acabou_de_ser_criada()
+    {
+        // A pessoa marcou a Argox "sem fila"; depois da instalação a fila nova é a física que recebe a página.
+        var parts = AutomationPlatform.Platform.Windows.PrintingComposition.CreateDemoGuidedParts("usb-sem-fila-argox")!;
+        var user = new FakeUserInteraction()
+            .WillChooseMany(["ARGOX OS-214 plus PP (sem fila, porta USB002)"])
+            .WillConfirm(true, true)
+            .WillAnswerResolved(ResolutionAnswer.Worked);
+
+        var report = await new GuidedNotPrintingFlow(parts.Scenario, new ActionCatalog(parts.Actions),
+            new RemediationPipeline(new InMemoryAuditLog()), user).RunAsync(new EventLog());
+
+        Assert.Equal([PrinterActionIds.InstallArgoxDriver, PrinterActionIds.PrintTestPage], report.Actions.Select(a => a.ActionId));
+        var offer = user.Confirmed.Single(c => c.ActionId == PrinterActionIds.PrintTestPage);
+        Assert.StartsWith("Deseja imprimir uma página teste?", offer.Text);
+        Assert.Contains("Argox OS-214 plus series PPLA", offer.Text);
+        Assert.Equal(FlowResult.Resolved, report.Closing!.Result);
+    }
+
+    [Fact]
     public async Task Impressora_virtual_nao_recebe_pagina_de_teste()
     {
         var kit = new Kit();

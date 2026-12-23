@@ -205,9 +205,9 @@ public sealed class GuidedNotPrintingFlow(
             _ => FlowResult.Inconclusive
         };
 
-        // Consertou: a página de teste deixa o usuário ver o papel sair, sem abrir o Painel de Controle.
-        if (objective == FlowResult.Resolved
-            && await OfferTestPageAsync(cause.PrinterName, objective, actions, events, ct) is { } viaTestPage)
+        // Toda correção que rodou termina oferecendo a página de teste ("Deseja imprimir uma página teste?"), qualquer que seja
+        // a conferência: ver o papel sair (ou não sair) é o que fecha a dúvida, sem a pessoa ter de achar um documento para imprimir.
+        if (await OfferTestPageAsync(cause.PrinterName, objective, actions, events, ct) is { } viaTestPage)
             return viaTestPage;
 
         return await CloseWithUserAsync(objective, ClosingTexts.Printing, ct);
@@ -244,11 +244,17 @@ public sealed class GuidedNotPrintingFlow(
         return await CloseWithUserAsync(objective, ClosingTexts.TestPage, ct);
     }
 
-    /// <summary>Entre as impressoras avaliadas, a física que vai receber a página de teste: a única, ou a que a pessoa escolher. Null = nenhuma física (ou ela cancelou).</summary>
+    /// <summary>
+    /// Entre as impressoras avaliadas, a física que vai receber a página de teste: a única, ou a que a pessoa escolher. Se nenhuma
+    /// das marcadas é uma fila física (ex.: ela marcou a impressora USB que ainda não tinha fila e a correção acabou de criá-la),
+    /// valem as filas físicas que existem AGORA, na última leitura. Null = nenhuma física (ou ela cancelou).
+    /// </summary>
     private async Task<string?> ChooseTestPrinterAsync(CancellationToken ct)
     {
         if (_last is not { } last) return null;
         var physical = last.Analysis.TargetPrinters.Where(n => IsPhysical(last.Snapshot, n)).ToList();
+        if (physical.Count == 0)
+            physical = (last.Snapshot.PrinterState.Facts ?? []).Select(a => a.Printer.Name).Where(n => IsPhysical(last.Snapshot, n)).ToList();
         if (physical.Count <= 1) return physical.FirstOrDefault();
 
         var choice = await User.ChooseAsync("Em qual impressora você quer imprimir a página de teste?", [.. physical.Select(n => new Choice(n, n))], ct);
