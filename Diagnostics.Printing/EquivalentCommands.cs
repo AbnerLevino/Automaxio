@@ -11,7 +11,8 @@ public static class EquivalentCommands
     {
         PrinterActionIds.RestartSpooler => "Restart-Service -Name Spooler",
         PrinterActionIds.ResumePrinter when printerName is not null => OnPrinter(printerName, "Resume"),
-        PrinterActionIds.PrintTestPage when printerName is not null => OnPrinter(printerName, "PrintTestPage"),
+        PrinterActionIds.PrintTestPage when printerName is not null =>
+            $"\"{TestPageContent.DocumentName}\" | Out-Printer -Name '{printerName.Replace("'", "''")}'",
         _ => null
     };
 

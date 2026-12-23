@@ -3,7 +3,7 @@ using AutomationPlatform.Contracts;
 namespace AutomationPlatform.Diagnostics.Printing;
 
 /// <summary>
-/// Imprime a página de teste do Windows (N1: não exige administrador; gasta uma folha). Serve para o usuário
+/// Imprime a página de teste do Automaxion (N1: não exige administrador; gasta uma folha ou uma etiqueta). Serve para o usuário
 /// confirmar com os próprios olhos que a impressão voltou, sem precisar achar o Painel de Controle.
 /// A verificação posterior NUNCA diz "resolvido": o sistema só sabe que a página foi enviada, não que saiu
 /// papel. Por isso o resultado é inconclusivo e quem fecha é a resposta do usuário.
@@ -15,7 +15,7 @@ public sealed class PrintTestPageAction(IPrintSystemProvider system, IPrinterCon
     public ActionLevel Level => ActionLevel.N1;
 
     public string DescribeForConfirmation(ActionTarget target) =>
-        $"Deseja imprimir uma página teste? Vou mandar para a impressora '{target.PrinterName}' para conferir se está tudo certo; vai gastar uma folha.";
+        $"Deseja imprimir uma página teste? Vou mandar para a impressora '{target.PrinterName}' para conferir se está tudo certo; vai gastar uma folha (ou uma etiqueta).";
 
     public async Task<PreconditionResult> CheckPreconditionAsync(ActionTarget target, CancellationToken cancellationToken)
     {

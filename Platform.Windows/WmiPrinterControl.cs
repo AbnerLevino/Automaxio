@@ -5,17 +5,18 @@ using AutomationPlatform.Diagnostics.Printing;
 namespace AutomationPlatform.Platform.Windows;
 
 /// <summary>
-/// As ordens que o programa dá ao Windows sobre filas de impressão, pelo WMI (Win32_Printer). É a única
-/// classe que ALTERA algo do sistema de impressão. Cada método chama UM método fixo do WMI com o nome da
-/// fila já escapado; nenhum texto vindo de fora vira comando.
+/// As ordens que o programa dá ao Windows sobre filas de impressão. É a única classe que ALTERA algo do sistema de
+/// impressão. Retomar chama UM método fixo do WMI (Win32_Printer) com o nome da fila já escapado; a página de teste é
+/// um documento comum (<see cref="TestPagePrinter"/>). Nenhum texto vindo de fora vira comando.
 /// </summary>
 public sealed class WmiPrinterControl : IPrinterControl
 {
     public Task<ControlResult> ResumeAsync(string printerName, CancellationToken cancellationToken) =>
         Task.Run(() => Invoke(printerName, "Resume", cancellationToken), cancellationToken);
 
+    /// <summary>Não usa o WMI (o <c>PrintTestPage</c> dele devolvia 5 e o trabalho era descartado): ver <see cref="TestPagePrinter"/>.</summary>
     public Task<ControlResult> PrintTestPageAsync(string printerName, CancellationToken cancellationToken) =>
-        Task.Run(() => Invoke(printerName, "PrintTestPage", cancellationToken), cancellationToken);
+        Task.Run(() => TestPagePrinter.Print(printerName, DateTimeOffset.Now), cancellationToken);
 
     private static ControlResult Invoke(string printerName, string method, CancellationToken ct)
     {
