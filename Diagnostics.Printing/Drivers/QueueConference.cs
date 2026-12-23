@@ -19,7 +19,11 @@ public enum ConferenceOutcome
 /// <paramref name="QueuesOnPort"/> = os nomes de todas as filas daquela porta.
 /// </summary>
 public sealed record Conference(
-    ConferenceOutcome Outcome, string? Port, PrinterStateInfo? Queue, IReadOnlyList<string> QueuesOnPort, string Detail);
+    ConferenceOutcome Outcome, string? Port, PrinterStateInfo? Queue, IReadOnlyList<string> QueuesOnPort, string Detail)
+{
+    /// <summary>De onde veio a porta (só preenchido por <see cref="QueueConference.ReadAsync"/>); diz por que ela não é conhecida.</summary>
+    public DevicePort? Device { get; init; }
+}
 
 /// <summary>
 /// Confere se o Windows tem a fila certa para o equipamento: a fila que aponta para a porta USB dele, com o driver do catálogo.
@@ -28,6 +32,19 @@ public sealed record Conference(
 /// </summary>
 public static class QueueConference
 {
+    /// <summary>Lê o Windows (filas e dispositivos USB, só leitura) e confere. O mesmo caminho para a instalação, o cartão e o executor.</summary>
+    public static async Task<Conference> ReadAsync(
+        IPrintSystemProvider system, IPrinterConnectionProvider connection, DriverModel model, CancellationToken cancellationToken,
+        Identification.UsbIdentityTable? table = null)
+    {
+        var expected = model.Package?.QueueDriver
+            ?? throw new ArgumentException($"O modelo '{model.Id}' não tem pacote de driver no catálogo.", nameof(model));
+        var devices = await connection.GetUsbPrintDevicesAsync(cancellationToken);
+        var port = UsbDevicePort.Locate(devices, model, table);
+        var queues = await system.GetPrinterStatesAsync(cancellationToken);
+        return Evaluate(queues, port, expected) with { Device = port };
+    }
+
     public static Conference Evaluate(SourceResult<PrinterStateInfo> queues, DevicePort device, string expectedDriver)
     {
         if (device.Status != DevicePortStatus.Found || device.Port is not { } port)
