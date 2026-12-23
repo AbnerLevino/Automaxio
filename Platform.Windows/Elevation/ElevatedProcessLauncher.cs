@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using AutomationPlatform.Contracts;
+using AutomationPlatform.Diagnostics.Printing.Drivers;
 
 namespace AutomationPlatform.Platform.Windows.Elevation;
 
@@ -56,6 +57,13 @@ public sealed class WindowsElevatedProcessRunner : IElevatedProcessRunner
 public sealed record ElevatedLaunchOptions(bool AllowUnprotectedFolder = false, TimeSpan? Timeout = null)
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(2);
+
+    /// <summary>Instalar driver copia o pacote inteiro (o da Argox tem ~99 MB): mais tempo que o pnputil (8 min) antes de abandonar.</summary>
+    public static readonly TimeSpan DriverInstallTimeout = TimeSpan.FromMinutes(10);
+
+    /// <summary>O tempo-limite padrão de cada ação, quando <see cref="Timeout"/> não foi dado.</summary>
+    public static TimeSpan DefaultTimeoutFor(string actionId) =>
+        DriverCatalog.Default.FindByAction(actionId) is not null ? DriverInstallTimeout : DefaultTimeout;
 }
 
 /// <summary>
@@ -99,7 +107,8 @@ public sealed class ElevatedProcessLauncher(
         // 3. Lança. O aviso do Windows aparece aqui; recusar não altera nada.
         try
         {
-            var exitCode = await runner.RunAsync(executablePath, arguments, _options.Timeout ?? ElevatedLaunchOptions.DefaultTimeout, cancellationToken);
+            var exitCode = await runner.RunAsync(
+                executablePath, arguments, _options.Timeout ?? ElevatedLaunchOptions.DefaultTimeoutFor(actionId), cancellationToken);
             var result = ElevatedProtocol.ToResult(exitCode);
             return warning is null ? result : result with { Detail = result.Detail is null ? warning : $"{result.Detail} {warning}" };
         }

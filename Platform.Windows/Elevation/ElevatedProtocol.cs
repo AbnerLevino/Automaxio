@@ -16,7 +16,7 @@ public sealed record ElevatedRequest(string ActionId, string? Printer);
 public static class ElevatedProtocol
 {
     /// <summary>A lista fixa. Qualquer outra ação é recusada. Cresce na fase F, uma ação por vez, com teste.</summary>
-    public static IReadOnlyList<string> AllowedActions { get; } = [PrinterActionIds.RestartSpooler];
+    public static IReadOnlyList<string> AllowedActions { get; } = [PrinterActionIds.RestartSpooler, PrinterActionIds.InstallArgoxDriver];
 
     /// <summary>As ações que recebem o nome de uma impressora. As demais recusam o parâmetro. (Nenhuma ainda.)</summary>
     public static IReadOnlyList<string> ActionsWithPrinter { get; } = [];
@@ -29,6 +29,10 @@ public static class ElevatedProtocol
     public const int PreconditionNotMet = 21;
     /// <summary>O processo não está elevado: nada foi feito.</summary>
     public const int NotElevated = 22;
+    /// <summary>Instalar driver: o pacote não está na pasta do Automaxion (nada foi instalado).</summary>
+    public const int PackageMissing = 23;
+    /// <summary>Instalar driver: a assinatura do pacote não confere ou a pasta dele não é protegida (nada foi instalado).</summary>
+    public const int PackageNotTrusted = 24;
 
     private const string ActionFlag = "--action";
     private const string PrinterFlag = "--printer";
@@ -77,6 +81,9 @@ public static class ElevatedProtocol
         Refused => new ExecutionResult(ExecutionOutcome.Refused, "o executor recusou o pedido."),
         PreconditionNotMet => new ExecutionResult(ExecutionOutcome.Failed, "a condição para agir já não existe."),
         NotElevated => new ExecutionResult(ExecutionOutcome.ElevationDenied, "o executor não recebeu a aprovação do administrador."),
+        PackageMissing => new ExecutionResult(ExecutionOutcome.Failed, "o pacote do driver não está na pasta do Automaxion; nada foi instalado."),
+        PackageNotTrusted => new ExecutionResult(ExecutionOutcome.Refused,
+            "o pacote do driver não passou na conferência de segurança (assinatura diferente da esperada ou pasta que usuário comum altera); nada foi instalado."),
         Failed => new ExecutionResult(ExecutionOutcome.Failed, "o executor não conseguiu concluir a ação."),
         _ => new ExecutionResult(ExecutionOutcome.Failed, $"o executor terminou com um código inesperado ({exitCode}).")
     };

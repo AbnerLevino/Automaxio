@@ -1,0 +1,193 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography.X509Certificates;
+using AutomationPlatform.Diagnostics.Printing;
+using AutomationPlatform.Diagnostics.Printing.Drivers;
+
+namespace AutomationPlatform.Platform.Windows.Elevation;
+
+/// <summary>O que a conferência da assinatura achou. <paramref name="Signer"/> = o nome (CN) de quem assinou, quando deu para ler.</summary>
+public sealed record SignatureCheck(bool Valid, string? Signer, string Detail);
+
+/// <summary>
+/// Instalação de pacote de driver. Uma porta pequena e nomeada, para o executor poder ser testado com uma versão falsa.
+/// Nunca recebe comando livre: só o caminho de um .cat para conferir e o de um .inf para instalar.
+/// </summary>
+public interface IDriverPackageInstaller
+{
+    /// <summary>Confere a assinatura Authenticode do arquivo (.cat) pelo próprio Windows e diz quem assinou.</summary>
+    SignatureCheck VerifySignature(string catalogPath);
+
+    /// <summary><c>pnputil /add-driver "inf" /install</c>: põe o pacote no repositório de drivers e instala nos dispositivos que casam.</summary>
+    Task<ControlResult> AddAndInstallAsync(string infPath, CancellationToken cancellationToken);
+}
+
+/// <summary>Tudo de que o executor precisa para instalar drivers. <paramref name="Root"/> = a pasta <c>drivers\</c> ao lado do executor.</summary>
+public sealed record DriverInstallParts(IDriverPackageSource Catalog, IDriverPackageInstaller Installer, IAclReader Acl, string Root)
+{
+    /// <summary>A pasta <c>drivers\</c> mora ao lado do executor, que só roda de pasta protegida (<see cref="ExecutableTrust"/>).</summary>
+    public static string DefaultRoot() => Path.Combine(AppContext.BaseDirectory, "drivers");
+
+    public static DriverInstallParts CreateDefault() =>
+        new(DriverCatalog.Default, new WindowsDriverPackageInstaller(), new WindowsAclReader(), DefaultRoot());
+}
+
+/// <summary>
+/// A versão real: <c>WinVerifyTrust</c> (a mesma API do <c>Get-AuthenticodeSignature</c> e do <c>signtool verify /pa</c>)
+/// e o <c>pnputil.exe</c> do Windows, sempre pelo caminho em System32.
+/// </summary>
+public sealed class WindowsDriverPackageInstaller : IDriverPackageInstaller
+{
+    /// <summary>Tempo máximo do pnputil (o pacote da Argox tem ~99 MB).</summary>
+    public static readonly TimeSpan PnpUtilTimeout = TimeSpan.FromMinutes(8);
+
+    private const int RebootRequired = 3010;   // ERROR_SUCCESS_REBOOT_REQUIRED: instalou, pede reinício
+
+    public SignatureCheck VerifySignature(string catalogPath) => WinTrust.Verify(catalogPath);
+
+    public async Task<ControlResult> AddAndInstallAsync(string infPath, CancellationToken cancellationToken)
+    {
+        var pnputil = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "pnputil.exe");
+        var info = new ProcessStartInfo(pnputil)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        // ArgumentList: cada valor vai como um argumento só, sem montar linha de comando à mão.
+        info.ArgumentList.Add("/add-driver");
+        info.ArgumentList.Add(infPath);
+        info.ArgumentList.Add("/install");
+
+        Process? process;
+        try { process = Process.Start(info); }
+        catch (Win32Exception ex) { return new ControlResult(false, $"o Windows não iniciou o pnputil: {ex.Message}"); }
+        if (process is null) return new ControlResult(false, "o Windows não iniciou o pnputil.");
+
+        using (process)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(PnpUtilTimeout);
+            var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var error = process.StandardError.ReadToEndAsync(timeout.Token);
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return new ControlResult(false, "o pnputil demorou demais e foi abandonado; confira o resultado.");
+            }
+
+            var text = $"{await output}{await error}".Trim();
+            return process.ExitCode switch
+            {
+                0 => new ControlResult(true, text),
+                RebootRequired => new ControlResult(true, "instalado; o Windows pede reinício para terminar."),
+                var code => new ControlResult(false, $"o pnputil terminou com o código {code}. {text}".Trim())
+            };
+        }
+    }
+}
+
+/// <summary>
+/// A conferência Authenticode pelo Windows. Sem consulta de revogação na rede (a máquina do cliente pode estar sem internet):
+/// confere a cadeia até uma raiz confiável e a integridade do arquivo. O signatário vem da MESMA cadeia que o Windows validou,
+/// não de uma segunda leitura do arquivo.
+/// </summary>
+internal static class WinTrust
+{
+    private static readonly Guid GenericVerifyV2 = new("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
+
+    private const uint UiNone = 2;
+    private const uint RevokeNone = 0;
+    private const uint ChoiceFile = 1;
+    private const uint StateActionVerify = 1;
+    private const uint StateActionClose = 2;
+    private const uint RevocationCheckNone = 0x00000010;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct FileInfo
+    {
+        public uint cbStruct;
+        [MarshalAs(UnmanagedType.LPWStr)] public string pcwszFilePath;
+        public IntPtr hFile;
+        public IntPtr pgKnownSubject;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Data
+    {
+        public uint cbStruct;
+        public IntPtr pPolicyCallbackData;
+        public IntPtr pSIPClientData;
+        public uint dwUIChoice;
+        public uint fdwRevocationChecks;
+        public uint dwUnionChoice;
+        public IntPtr pFile;
+        public uint dwStateAction;
+        public IntPtr hWVTStateData;
+        public IntPtr pwszURLReference;
+        public uint dwProvFlags;
+        public uint dwUIContext;
+        public IntPtr pSignatureSettings;
+    }
+
+    [DllImport("wintrust.dll", ExactSpelling = true)]
+    private static extern int WinVerifyTrust(IntPtr hwnd, [MarshalAs(UnmanagedType.LPStruct)] Guid action, ref Data data);
+
+    [DllImport("wintrust.dll", ExactSpelling = true)]
+    private static extern IntPtr WTHelperProvDataFromStateData(IntPtr stateData);
+
+    [DllImport("wintrust.dll", ExactSpelling = true)]
+    private static extern IntPtr WTHelperGetProvSignerFromChain(IntPtr provData, uint signerIndex, [MarshalAs(UnmanagedType.Bool)] bool counterSigner, uint counterSignerIndex);
+
+    [DllImport("wintrust.dll", ExactSpelling = true)]
+    private static extern IntPtr WTHelperGetProvCertFromChain(IntPtr signer, uint certIndex);
+
+    public static SignatureCheck Verify(string path)
+    {
+        if (!File.Exists(path)) return new SignatureCheck(false, null, "o arquivo não existe.");
+
+        var file = new FileInfo { cbStruct = (uint)Marshal.SizeOf<FileInfo>(), pcwszFilePath = path };
+        var filePtr = Marshal.AllocHGlobal(Marshal.SizeOf<FileInfo>());
+        Marshal.StructureToPtr(file, filePtr, false);
+        var data = new Data
+        {
+            cbStruct = (uint)Marshal.SizeOf<Data>(), dwUIChoice = UiNone, fdwRevocationChecks = RevokeNone,
+            dwUnionChoice = ChoiceFile, pFile = filePtr, dwStateAction = StateActionVerify, dwProvFlags = RevocationCheckNone
+        };
+        try
+        {
+            var status = WinVerifyTrust(IntPtr.Zero, GenericVerifyV2, ref data);
+            var signer = ReadSigner(data.hWVTStateData);
+            return status == 0
+                ? new SignatureCheck(true, signer, "assinatura válida.")
+                : new SignatureCheck(false, signer, $"o Windows não aceitou a assinatura (0x{status:X8}).");
+        }
+        finally
+        {
+            data.dwStateAction = StateActionClose;
+            WinVerifyTrust(IntPtr.Zero, GenericVerifyV2, ref data);
+            Marshal.DestroyStructure<FileInfo>(filePtr);
+            Marshal.FreeHGlobal(filePtr);
+        }
+    }
+
+    /// <summary>O CN do certificado de quem assinou (o 1º da cadeia do 1º signatário); null = não deu para ler.</summary>
+    private static string? ReadSigner(IntPtr stateData)
+    {
+        if (stateData == IntPtr.Zero) return null;
+        var provData = WTHelperProvDataFromStateData(stateData);
+        if (provData == IntPtr.Zero) return null;
+        var signer = WTHelperGetProvSignerFromChain(provData, 0, false, 0);
+        if (signer == IntPtr.Zero) return null;
+        var provCert = WTHelperGetProvCertFromChain(signer, 0);
+        if (provCert == IntPtr.Zero) return null;
+
+        // CRYPT_PROVIDER_CERT { DWORD cbStruct; PCCERT_CONTEXT pCert; ... }: o ponteiro vem alinhado depois do DWORD.
+        var certContext = Marshal.ReadIntPtr(provCert, IntPtr.Size);
+        if (certContext == IntPtr.Zero) return null;
+        using var certificate = new X509Certificate2(certContext);
+        return certificate.GetNameInfo(X509NameType.SimpleName, forIssuer: false);
+    }
+}

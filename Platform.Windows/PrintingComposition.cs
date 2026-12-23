@@ -1,5 +1,6 @@
 using AutomationPlatform.Contracts;
 using AutomationPlatform.Diagnostics.Printing;
+using AutomationPlatform.Diagnostics.Printing.Drivers;
 using AutomationPlatform.Engine;
 using AutomationPlatform.Platform.Windows.Elevation;
 
@@ -42,7 +43,7 @@ public static class PrintingComposition
     /// </summary>
     private static IElevatedExecutor CreateElevatedExecutor() =>
         new WindowsElevationProbe().IsElevated
-            ? new InProcessElevatedExecutor(new ElevatedActionRunner(new WmiServiceControl(), new WindowsElevationProbe()))
+            ? new InProcessElevatedExecutor(new ElevatedActionRunner(new WmiServiceControl(), new WindowsElevationProbe(), DriverInstallParts.CreateDefault()))
             : CreateLauncher();
 
     private static ElevatedProcessLauncher CreateLauncher() => new(
@@ -52,7 +53,17 @@ public static class PrintingComposition
     private static GuidedParts CreateGuidedParts(
         IPrintSystemProvider system, IPrintDeviceProvider devices, IPrinterConnectionProvider connection, IPrinterControl control, IElevatedExecutor elevated) =>
         new(NotPrintingScenario.Create(system, devices, connection),
-            [new ResumePrinterAction(system, control), new PrintTestPageAction(system, control), new RestartSpoolerAction(system, elevated)]);
+            [
+                new ResumePrinterAction(system, control), new PrintTestPageAction(system, control), new RestartSpoolerAction(system, elevated),
+                .. DriverActions(system, connection, elevated)
+            ]);
+
+    /// <summary>Uma ação de instalar driver por pacote do catálogo, só para as ações que estão na lista fixa do executor elevado.</summary>
+    private static IEnumerable<IRemediationAction> DriverActions(
+        IPrintSystemProvider system, IPrinterConnectionProvider connection, IElevatedExecutor elevated) =>
+        DriverCatalog.Default.Models
+            .Where(m => m.Package is { } p && ElevatedProtocol.AllowedActions.Contains(p.ActionId, StringComparer.Ordinal))
+            .Select(m => new InstallDriverAction(m, system, connection, elevated));
 
     private static DiagnosticRegistry CreateRegistry(
         IPrintSystemProvider systemProvider, IPrintDeviceProvider deviceProvider, IPrinterConnectionProvider connectionProvider)

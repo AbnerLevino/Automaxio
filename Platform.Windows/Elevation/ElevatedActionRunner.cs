@@ -23,7 +23,8 @@ public interface IElevationProbe
 /// parâmetros validados; não interpreta comando livre. Não confia no chamador: confere sozinho que está elevado e
 /// revalida a condição de agir antes de mexer em qualquer coisa. Devolve um código de saída (ver o protocolo).
 /// </summary>
-public sealed class ElevatedActionRunner(IServiceControl services, IElevationProbe probe)
+/// <param name="drivers">Peças para instalar drivers; null = as ações de instalar driver são recusadas (sem manipulador).</param>
+public sealed class ElevatedActionRunner(IServiceControl services, IElevationProbe probe, DriverInstallParts? drivers = null)
 {
     /// <summary>O único serviço que esta ação mexe. Fixo no código, nunca vem do pedido.</summary>
     public const string SpoolerServiceName = "Spooler";
@@ -44,8 +45,42 @@ public sealed class ElevatedActionRunner(IServiceControl services, IElevationPro
         return request.ActionId switch
         {
             PrinterActionIds.RestartSpooler => await RestartSpoolerAsync(request, cancellationToken),
+            PrinterActionIds.InstallArgoxDriver => await InstallDriverAsync(request, cancellationToken),
             _ => ElevatedProtocol.Refused   // na lista mas sem manipulador: recusa, nunca "tenta algo parecido"
         };
+    }
+
+    /// <summary>
+    /// Instala o pacote de driver da ação. Tudo o que define O QUE instalar vem do catálogo embutido e da pasta ao lado do
+    /// executor, nunca do pedido: o pedido só diz qual ação da lista fixa. Antes do pnputil, nesta ordem: o pacote existe,
+    /// a pasta e os arquivos não podem ser trocados por usuário comum (senão a conferência da assinatura valeria para um
+    /// arquivo e o pnputil leria outro) e o .cat tem assinatura válida do signatário esperado.
+    /// </summary>
+    private async Task<int> InstallDriverAsync(ElevatedRequest request, CancellationToken ct)
+    {
+        if (request.Printer is not null) return ElevatedProtocol.Refused;   // esta ação não recebe parâmetro
+        if (drivers is null) return ElevatedProtocol.Refused;
+        if (drivers.Catalog.FindByAction(request.ActionId)?.Package is not { } package) return ElevatedProtocol.Refused;
+
+        var root = Path.GetFullPath(drivers.Root);
+        var inf = Path.GetFullPath(Path.Combine(root, package.RelativeInfPath));
+        var catalog = Path.GetFullPath(Path.Combine(root, package.RelativeCatalogPath));
+        // O catálogo já só aceita nomes simples; esta é a segunda trava: nada fora da pasta drivers\.
+        var inside = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
+        if (!inf.StartsWith(inside, StringComparison.OrdinalIgnoreCase) || !catalog.StartsWith(inside, StringComparison.OrdinalIgnoreCase))
+            return ElevatedProtocol.Refused;
+
+        if (!File.Exists(inf) || !File.Exists(catalog)) return ElevatedProtocol.PackageMissing;
+
+        if (!ExecutableTrust.Check(inf, drivers.Acl).Trusted || !ExecutableTrust.Check(catalog, drivers.Acl).Trusted)
+            return ElevatedProtocol.PackageNotTrusted;
+
+        var signature = drivers.Installer.VerifySignature(catalog);
+        if (!signature.Valid || !string.Equals(signature.Signer, package.Signer, StringComparison.Ordinal))
+            return ElevatedProtocol.PackageNotTrusted;
+
+        var result = await drivers.Installer.AddAndInstallAsync(inf, ct);
+        return result.Succeeded ? ElevatedProtocol.Done : ElevatedProtocol.Failed;
     }
 
     private async Task<int> RestartSpoolerAsync(ElevatedRequest request, CancellationToken ct)
