@@ -7,7 +7,8 @@ namespace AutomationPlatform.Platform.Windows;
 /// Dados FALSOS de impressão, só para ver a janela reagir a cada problema sem mexer no Windows.
 /// Nada aqui lê ou altera o computador: até as "correções" só mudam estes dados falsos. Quem usa tem de deixar claro na tela que é demonstração.
 /// </summary>
-public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDeviceProvider, IPrinterConnectionProvider, IPrinterControl, IElevatedExecutor
+public sealed class DemoPrintingProvider
+    : IPrintSystemProvider, IPrintDeviceProvider, IPrinterConnectionProvider, IPrinterControl, IPrinterSettings, IElevatedExecutor
 {
     private const string Usb = "HP LaserJet (demo)";
     private const string Pdf = "Microsoft Print to PDF";
@@ -49,7 +50,8 @@ public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDevicePro
         ["usb-fila-diferente"] = "USB: a fila usa o driver de outro modelo",
         ["usb-sem-driver"] = "USB: impressora conectada sem driver (código 28)",
         ["usb-serial"] = "Impressora em porta COM (conversor USB-serial): não identificada",
-        ["usb-sem-fila-argox"] = "USB: Argox OS-214 plus conectada e reconhecida, sem fila instalada (oferece instalar o driver)"
+        ["usb-sem-fila-argox"] = "USB: Argox OS-214 plus conectada sem fila (instala o driver e mostra o cartão \"Sua impressora está no Windows\")",
+        ["usb-sem-fila-argox-admin"] = "Igual ao anterior, mas mudar o nome da impressora pede a aprovação de um administrador (simulada)"
     };
 
     // A Argox do ensaio real (2026-12-22): mesmo ID de hardware, porta e VID/PID; e o driver que o pacote cria.
@@ -67,6 +69,7 @@ public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDevicePro
     private IReadOnlyList<NetworkPortInfo> _networkPorts = [];
     private ServiceState _spooler = ServiceState.Running;
     private SourceStatus _failure = SourceStatus.Consulted;
+    private bool _renameNeedsAdministrator;
 
     private DemoPrintingProvider() { }
 
@@ -94,7 +97,8 @@ public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDevicePro
                 d.ChangeUsb(port: "COM3");
                 d._usbDevices = [];
                 break;
-            case "usb-sem-fila-argox":
+            case "usb-sem-fila-argox" or "usb-sem-fila-argox-admin":
+                d._renameNeedsAdministrator = name.Trim().EndsWith("-admin", StringComparison.OrdinalIgnoreCase);
                 // Máquina zerada: só o PDF instalado e a Argox ligada na USB002, saudável, sem fila nenhuma para ela.
                 d._devices = [new PrintDeviceInfo("Argox OS-214 plus", @"USBPRINT\ARGOX_OS-214_PLUS_PPLA_203DPI\DEMO", 0)];
                 d._usbDevices = [ArgoxDevice];
@@ -189,9 +193,42 @@ public sealed class DemoPrintingProvider : IPrintSystemProvider, IPrintDevicePro
                 return Task.FromResult(new ExecutionResult(ExecutionOutcome.Done, "demonstração: nenhum driver foi instalado de verdade."));
             case PrinterActionIds.InstallArgoxDriver:
                 return Task.FromResult(new ExecutionResult(ExecutionOutcome.Failed, "demonstração: não há Argox sem fila neste cenário."));
+            case PrinterActionIds.RenamePrinter when target is { PrinterName: { } from, NewName: { } to }:
+                return Task.FromResult(Rename(from, to).Succeeded
+                    ? new ExecutionResult(ExecutionOutcome.Done, "demonstração: a aprovação do administrador foi simulada.")
+                    : new ExecutionResult(ExecutionOutcome.Failed, $"não encontrei a impressora '{from}'."));
             default:
                 return Task.FromResult(new ExecutionResult(ExecutionOutcome.Refused, "essa ação não está na lista de ações permitidas."));
         }
+    }
+
+    /// <summary>"Pode administrar a fila?": no cenário "-admin", não (renomear passa pelo executor simulado, com o aviso no cartão).</summary>
+    public Task<bool?> CanAdministerAsync(string printerName, CancellationToken cancellationToken) =>
+        Task.FromResult<bool?>(!_renameNeedsAdministrator);
+
+    /// <summary>Renomeia nos dados falsos. No cenário "-admin", como usuário comum o "Windows" nega (como o real negaria).</summary>
+    public Task<ControlResult> RenameAsync(string printerName, string newName, CancellationToken cancellationToken) =>
+        Task.FromResult(_renameNeedsAdministrator
+            ? new ControlResult(false, "o Windows recusou (código 5: acesso negado).", AccessDenied: true)
+            : Rename(printerName, newName));
+
+    /// <summary>Marca a padrão nos dados falsos. Não toca no Windows.</summary>
+    public Task<ControlResult> SetDefaultAsync(string printerName, CancellationToken cancellationToken)
+    {
+        if (!_states.Any(s => string.Equals(s.Name, printerName, StringComparison.OrdinalIgnoreCase)))
+            return Task.FromResult(new ControlResult(false, $"não encontrei a impressora '{printerName}'."));
+        _states = _states.Select(s => s with { IsDefault = string.Equals(s.Name, printerName, StringComparison.OrdinalIgnoreCase) }).ToList();
+        return Task.FromResult(new ControlResult(true));
+    }
+
+    private ControlResult Rename(string printerName, string newName)
+    {
+        if (!_states.Any(s => string.Equals(s.Name, printerName, StringComparison.OrdinalIgnoreCase)))
+            return new ControlResult(false, $"não encontrei a impressora '{printerName}'.");
+        bool Same(string n) => string.Equals(n, printerName, StringComparison.OrdinalIgnoreCase);
+        _states = _states.Select(s => Same(s.Name) ? s with { Name = newName } : s).ToList();
+        _installed = _installed.Select(p => Same(p.Name) ? p with { Name = newName } : p).ToList();
+        return new ControlResult(true);
     }
 
     /// <summary>Página de teste "simulada": nada é impresso nem enviado a lugar nenhum.</summary>

@@ -34,6 +34,19 @@ internal sealed class FakeGuidedScreen : IGuidedScreen
     public FakeGuidedScreen WillDoPhysical(params PhysicalActionReply[] a) { foreach (var x in a) _physical.Enqueue(x); return this; }
     public FakeGuidedScreen WillAnswerResolved(params ResolutionAnswer[] a) { foreach (var x in a) _resolved.Enqueue(x); return this; }
 
+    private readonly Queue<PrinterCardReply> _cards = new();
+    /// <summary>Os cartões "Sua impressora está no Windows" mostrados, na ordem.</summary>
+    public List<InstalledPrinterCard> Cards { get; } = [];
+    /// <summary>O que a pessoa faz em cada cartão; sem resposta programada, segue.</summary>
+    public FakeGuidedScreen WillReviewCard(params PrinterCardReply[] a) { foreach (var x in a) _cards.Enqueue(x); return this; }
+
+    public Task<PrinterCardReply> ReviewInstalledPrinterAsync(InstalledPrinterCard card, CancellationToken cancellationToken)
+    {
+        Log.Add($"card:{card.Name}");
+        Cards.Add(card);
+        return Task.FromResult(_cards.TryDequeue(out var reply) ? reply : PrinterCardReply.Close);
+    }
+
     public Task SpeakAsync(string text, CancellationToken cancellationToken)
     {
         Log.Add($"speak:{text}");
