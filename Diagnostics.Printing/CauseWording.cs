@@ -22,6 +22,7 @@ public static class CauseWording
             CauseCodes.DefaultIsVirtual => "Os documentos estão indo para uma impressora que só gera arquivo (PDF), e não para uma impressora de verdade.",
             CauseCodes.NoDefaultPrinter => "Nenhuma impressora está marcada como a principal do computador.",
             CauseCodes.EquipmentError => $"{Cap(printer)} está avisando um problema: {EquipmentIssue(fallback)}.",
+            CauseCodes.ImpressoraNaoInstalada => "Encontrei uma impressora ligada no computador que nunca teve o driver instalado.",
             _ => fallback
         };
     }

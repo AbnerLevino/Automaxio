@@ -428,7 +428,7 @@ public sealed class GuidedNotPrintingFlow(
     {
         CauseCodes.SpoolerNotRunning => PrintingSteps.Spooler.Key,
         CauseCodes.PrinterNoPort => PrintingSteps.Port.Key,
-        CauseCodes.DeviceError => PrintingSteps.DeviceError.Key,
+        CauseCodes.DeviceError or CauseCodes.ImpressoraNaoInstalada => PrintingSteps.DeviceError.Key,
         CauseCodes.StuckJobs => PrintingSteps.Queue.Key,
         CauseCodes.DefaultIsVirtual or CauseCodes.NoDefaultPrinter => PrintingSteps.DefaultPrinter.Key,
         _ => PrintingSteps.PrinterState.Key   // pausada, offline, erro ou aviso do equipamento

@@ -16,6 +16,8 @@ public static class PrinterActionIds
     public const string SetDefaultPrinter = "printing.default.set";
     /// <summary>Liga o compartilhamento de uma impressora (servidor do compartilhamento; mesmo id do catálogo do compartilhamento).</summary>
     public const string SharePrinter = "printing.share.enable";
+    /// <summary>Instala o driver da Argox OS-214 plus (fase 3/4: endpoint do catálogo + Host.Elevado). Um id por modelo com pacote.</summary>
+    public const string InstallArgoxDriver = "printing.driver.install.argox";
 }
 
 /// <summary>Códigos estáveis das causas, para testes e para as fases seguintes.</summary>
@@ -31,6 +33,9 @@ public static class CauseCodes
     public const string DefaultIsVirtual = "DEFAULT_IS_VIRTUAL";
     public const string NoDefaultPrinter = "NO_DEFAULT_PRINTER";
     public const string EquipmentWarning = "EQUIPMENT_WARNING";
+    /// <summary>Equipamento USB identificado (ou não) sem NENHUMA fila instalada — diferente de <see cref="DeviceError"/>,
+    /// que é erro de código (o dispositivo nem chega a existir como USBPRINT).</summary>
+    public const string ImpressoraNaoInstalada = "IMPRESSORA_NAO_INSTALADA";
 }
 
 /// <summary>Uma causa possível, já ordenada por prioridade (Rank menor = bloqueia mais).</summary>

@@ -223,6 +223,77 @@ public class PrinterIdentificationCheckTests
         foreach (var name in new[] { "usb-identificada", "usb-nao-identificada", "usb-fila-diferente", "usb-sem-driver", "usb-serial" })
             Assert.NotNull(DemoPrintingProvider.Create(name));
     }
+
+    // ---- Impressora identificada por USB, SEM fila nenhuma (o caso real do ensaio com a Argox) ----
+
+    [Fact]
+    public async Task Dispositivo_usb_identificado_sem_fila_e_problema_e_vira_causa_nova()
+    {
+        var world = new GuidedWorld();
+        world.Printers(); // nenhuma fila: a Argox nunca teve driver/fila instalados
+        var connection = new FakePrinterConnectionProvider { UsbDevices = SourceResult<UsbPrintDeviceInfo>.Ok([Argox()]) };
+
+        var (snapshot, analysis, _) = await Analyze(world, connection);
+
+        Assert.Equal(CheckVerdict.Problem, snapshot.DeviceError.Verdict);
+        Assert.Contains("sem fila instalada", snapshot.DeviceError.Summary);
+        var orphan = Assert.Single(snapshot.Identification!.Orphans);
+        Assert.True(orphan.Identified);
+        var cause = Assert.Single(analysis.Causes, c => c.Code == CauseCodes.ImpressoraNaoInstalada);
+        Assert.True(cause.IsBlocking);
+        Assert.Equal(Confidence.Confirmed, cause.Confidence);
+        Assert.Equal(PrinterActionIds.InstallArgoxDriver, cause.CandidateActionId);
+    }
+
+    [Fact]
+    public async Task Modelo_identificado_sem_pacote_disponivel_vira_causa_sem_acao_candidata()
+    {
+        var world = new GuidedWorld();
+        world.Printers();
+        var connection = new FakePrinterConnectionProvider
+        {
+            UsbDevices = SourceResult<UsbPrintDeviceInfo>.Ok(
+                [new UsbPrintDeviceInfo("USB003", "Epson", true, null, null, 0, [@"USBPRINT\EPSON_TM-T20X0000"], [], "04B8", "0202")])
+        };
+
+        var (_, analysis, _) = await Analyze(world, connection);
+
+        var cause = Assert.Single(analysis.Causes, c => c.Code == CauseCodes.ImpressoraNaoInstalada);
+        Assert.Null(cause.CandidateActionId);
+        Assert.Contains("ainda não tem um pacote disponível", cause.Guidance);
+    }
+
+    [Fact]
+    public async Task Orfao_nao_identificado_tambem_vira_causa_mas_com_confianca_menor_e_sem_acao()
+    {
+        var world = new GuidedWorld();
+        world.Printers();
+        var connection = new FakePrinterConnectionProvider
+        {
+            UsbDevices = SourceResult<UsbPrintDeviceInfo>.Ok(
+                [new UsbPrintDeviceInfo("USB004", "Desconhecida", true, null, null, 0, [], [], null, null)])
+        };
+
+        var (_, analysis, _) = await Analyze(world, connection);
+
+        var cause = Assert.Single(analysis.Causes, c => c.Code == CauseCodes.ImpressoraNaoInstalada);
+        Assert.Equal(Confidence.Probable, cause.Confidence);
+        Assert.Null(cause.CandidateActionId);
+    }
+
+    [Fact]
+    public async Task Fila_existente_em_outra_porta_nao_impede_a_causa_do_orfao()
+    {
+        var (world, connection) = Setup(); // já tem uma fila "Argox" na porta USB002
+        connection.UsbDevices = SourceResult<UsbPrintDeviceInfo>.Ok(
+            [Argox(), new UsbPrintDeviceInfo("USB005", "Outra", true, null, null, 0, [], [], null, null)]);
+
+        var (_, analysis, _) = await Analyze(world, connection);
+
+        Assert.Single(analysis.Causes, c => c.Code == CauseCodes.ImpressoraNaoInstalada);
+        // a fila da Setup() já identifica normalmente; só o dispositivo da porta USB005 é órfão
+        Assert.DoesNotContain(analysis.Causes, c => c.Code == CauseCodes.DeviceError);
+    }
 }
 
 /// <summary>O cartão que fica à vista no quadro (o modelo não pode ficar só no "Ver mais").</summary>
@@ -382,6 +453,22 @@ public class ChooseBeforeChecksTests
 
         Assert.DoesNotContain(events, e => e is StepStarted);
         Assert.Contains(events.OfType<FlowClosed>(), c => c.Closing.Result == FlowResult.Cancelled);
+    }
+
+    [Fact]
+    public async Task Impressora_identificada_sem_fila_aparece_como_opcao_para_escolher()
+    {
+        var world = new GuidedWorld();
+        world.Printers(GuidedWorld.Pdf(isDefault: true)); // nenhuma fila física: só a virtual
+        var connection = new FakePrinterConnectionProvider
+        {
+            UsbDevices = SourceResult<UsbPrintDeviceInfo>.Ok(
+                [new UsbPrintDeviceInfo("USB002", "Argox", true, null, null, 0, [@"USBPRINT\ARGOX_OS-214_plus_PP8D5D"], [], "1664", "019A")])
+        };
+
+        var (_, offered) = await Run(world, connection, choose: null); // cancela: só queremos ver o que foi oferecido
+
+        Assert.Contains(offered, o => o.Contains("ARGOX OS-214 plus PP") && o.Contains("sem fila instalada"));
     }
 }
 

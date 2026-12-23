@@ -17,8 +17,8 @@ public enum TargetMode
 /// Cruza as seis verificações e conclui a causa provável. Função PURA: não consulta o Windows,
 /// só interpreta o que as verificações já trouxeram, o que a torna fácil de testar.
 /// <para>Prioridade (Rank menor bloqueia mais): 1 spooler parado · 2 fila pausada · 3 fila offline ·
-/// 4 fila sem porta · 5 erro de dispositivo · 6 erro do equipamento · 7 trabalho preso ·
-/// 8 padrão virtual ou ausente · 9 avisos (pouco papel/toner).</para>
+/// 4 fila sem porta · 5 erro de dispositivo / impressora identificada sem fila instalada · 6 erro do equipamento ·
+/// 7 trabalho preso · 8 padrão virtual ou ausente · 9 avisos (pouco papel/toner).</para>
 /// <para>Causa × consequência: se o spooler está parado, a pausa ou o offline de uma fila, os trabalhos
 /// acumulados são EFEITO, não uma segunda causa; "trabalho preso" só vira causa quando o spooler roda.</para>
 /// </summary>
@@ -118,6 +118,24 @@ public static class CauseAnalyzer
                 Confidence.Confirmed, Severity.High, true, null, null,
                 $"Abra o Gerenciador de Dispositivos, localize '{d.Name}' e verifique o estado do driver (código {code}).",
                 Ev("device", s.DeviceError.Evidence, $"Dispositivo '{d.Name}'")));
+        }
+
+        // 5b. Impressora identificada por USB, sem fila nenhuma instalada (o driver genérico ligou sem erro, falta
+        // o do fabricante). Diferente do item 5: ali o Windows nem reconhece o dispositivo (erro de código).
+        foreach (var o in Or(s.Identification?.Orphans))
+        {
+            var model = o.Identified ? o.ModelText : "modelo não identificado";
+            var candidateAction = ArgoxDriverCatalog.Matches(o) ? PrinterActionIds.InstallArgoxDriver : null;
+            causes.Add(new ProbableCause(CauseCodes.ImpressoraNaoInstalada, 5,
+                $"Falta instalar o driver da impressora na porta {o.PortName} ({model})",
+                o.Identified
+                    ? $"O Windows reconhece o equipamento ({o.SourceLabel}), mas não existe fila instalada para ele."
+                    : "O Windows reconhece um equipamento USB de impressora nessa porta, mas não existe fila instalada e não foi possível identificar o modelo.",
+                o.Identified ? Confidence.Confirmed : Confidence.Probable, Severity.High, true, null, candidateAction,
+                candidateAction is not null
+                    ? $"O Automaxion pode instalar o driver de {model} para você."
+                    : $"Instale o driver do modelo {model} (o Automaxion ainda não tem um pacote disponível para ele).",
+                Ev("device", s.DeviceError.Evidence, "Impressora USB sem fila instalada")));
         }
 
         // 7. Trabalho preso: só é causa própria se o spooler está rodando.

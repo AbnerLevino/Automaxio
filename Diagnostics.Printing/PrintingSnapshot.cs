@@ -87,8 +87,10 @@ public sealed class PrintingSnapshotCollector(
     }
 
     /// <summary>
-    /// A leitura leve que vem ANTES das verificações, para a pessoa escolher a impressora: as filas, a porta de cada uma e,
-    /// nas USB, o modelo que o USB mostra. Só lê (as mesmas fontes das verificações); não conclui nada sobre o estado delas.
+    /// A leitura leve que vem ANTES das verificações, para a pessoa escolher a impressora: as filas, a porta de cada uma,
+    /// nas USB o modelo que o USB mostra, e também os equipamentos USB identificados SEM fila nenhuma (órfãos — ver
+    /// <see cref="OrphanUsbDevice"/>), para que uma impressora nunca instalada apareça como opção. Só lê (as mesmas
+    /// fontes das verificações); não conclui nada sobre o estado delas.
     /// </summary>
     public async Task<IReadOnlyList<ListedPrinter>> ListPrintersAsync(
         IProgress<DiagnosticProgress> progress, IProgress<GuidedEvent>? events, CancellationToken cancellationToken)
@@ -96,15 +98,21 @@ public sealed class PrintingSnapshotCollector(
         var state = await printerState.RunAsync(progress, cancellationToken);
         var queues = state.Facts ?? [];
         IReadOnlyList<PrinterIdentification> identified = [];
-        if (identification is not null && queues.Count > 0)
+        IReadOnlyList<OrphanUsbDevice> orphans = [];
+        // Roda mesmo com 0 filas: é exatamente o caso de uma impressora nunca instalada (nada para listar sem isso).
+        if (identification is not null)
         {
-            identified = (await identification.RunAsync(progress, cancellationToken)).Facts?.Printers ?? [];
+            var found = await identification.RunAsync(progress, cancellationToken);
+            identified = found.Facts?.Printers ?? [];
+            orphans = found.Facts?.Orphans ?? [];
             ReportConnections(events, identified);
         }
 
-        return [.. queues.Select(a => new ListedPrinter(
+        List<ListedPrinter> listed = [.. queues.Select(a => new ListedPrinter(
             a.Printer.Name, a.Printer.PortName, a.IsVirtual, a.Printer.IsDefault == true,
             identified.FirstOrDefault(i => string.Equals(i.PrinterName, a.Printer.Name, StringComparison.OrdinalIgnoreCase))))];
+        listed.AddRange(orphans.Select(ListedPrinter.ForOrphan));
+        return listed;
     }
 
     // O que já foi dito, por fila: a lista e a verificação leem o mesmo, e o relatório não precisa do mesmo fato duas vezes.
