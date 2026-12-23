@@ -38,6 +38,42 @@ public static class UsbPrinterIdentifier
         return IdentifyPresent(queue, port, present[0], table);
     }
 
+    /// <summary>
+    /// Dispositivos USB de impressora presentes cuja porta não bate com NENHUMA fila existente: "órfãos". É o caso
+    /// real validado no ensaio com a Argox — o driver genérico (Usbprint.sys) liga sem erro e dá para ler o modelo,
+    /// mas não existe fila (Win32_Printer) para o equipamento. Diferente do erro de código (ex.: 28): aqui o
+    /// dispositivo está saudável, só falta o driver/fila do fabricante.
+    /// </summary>
+    public static IReadOnlyList<OrphanUsbDevice> IdentifyOrphans(
+        IReadOnlyList<PrinterStateInfo> queues, IReadOnlyList<UsbPrintDeviceInfo> devices, UsbIdentityTable table)
+    {
+        var claimedPorts = queues
+            .Select(q => q.PortName?.Trim())
+            .Where(p => !string.IsNullOrEmpty(p))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return devices
+            .Where(d => d.IsPresent && !claimedPorts.Contains(d.PortName))
+            .Select(d => IdentifyOrphan(d, table))
+            .ToList();
+    }
+
+    private static OrphanUsbDevice IdentifyOrphan(UsbPrintDeviceInfo device, UsbIdentityTable table)
+    {
+        // Mesma ordem de confiança do caso com fila: 1) o ID que a própria impressora envia; 2) VID/PID pela tabela.
+        // Não há um 3º caminho (nome do driver da fila): sem fila, não existe driver nenhum para comparar.
+        if (Ieee1284Id.TryRead(device.HardwareIds) is { } id)
+            return new OrphanUsbDevice(device.PortName, true, IdentificationSource.Ieee1284,
+                Model: id.Value, TextMayBeCut: id.MayBeCut, UsbVid: device.UsbVid, UsbPid: device.UsbPid);
+
+        if (device.UsbVid is { } vid && device.UsbPid is { } pid && table.Find(vid, pid) is { } entry)
+            return new OrphanUsbDevice(device.PortName, true, IdentificationSource.UsbVidPid,
+                entry.Manufacturer, entry.Model, entry.CatalogId,
+                UsbVid: device.UsbVid, UsbPid: device.UsbPid);
+
+        return new OrphanUsbDevice(device.PortName, false, UsbVid: device.UsbVid, UsbPid: device.UsbPid);
+    }
+
     private static PrinterIdentification IdentifyPresent(PrinterStateInfo queue, string port, UsbPrintDeviceInfo device, UsbIdentityTable table)
     {
         var driver = queue.DriverName;

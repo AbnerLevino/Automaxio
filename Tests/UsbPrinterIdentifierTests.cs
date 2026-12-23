@@ -237,4 +237,68 @@ public class UsbPrinterIdentifierTests
 
     [Fact]
     public void Sem_ids_nao_identifica() => Assert.Null(Ieee1284Id.TryRead(null));
+
+    // ---- Órfãos: dispositivo USB presente, SEM fila nenhuma (o caso real do ensaio com a Argox) ----
+
+    [Fact]
+    public void Dispositivo_sem_fila_correspondente_e_orfao_e_identificado_pelo_ieee1284()
+    {
+        var orphans = UsbPrinterIdentifier.IdentifyOrphans([], [Device()], EmptyTable);
+
+        var orphan = Assert.Single(orphans);
+        Assert.True(orphan.Identified);
+        Assert.Equal(IdentificationSource.Ieee1284, orphan.Source);
+        Assert.Equal("ARGOX OS-214 plus PP", orphan.Model);
+        Assert.Equal("USB002", orphan.PortName);
+        Assert.Contains("sem fila instalada", orphan.Describe());
+    }
+
+    [Fact]
+    public void Dispositivo_sem_ieee1284_usa_a_tabela_de_vid_pid()
+    {
+        var orphans = UsbPrinterIdentifier.IdentifyOrphans([], [Device(hardwareIds: [])], OneEntry);
+
+        var orphan = Assert.Single(orphans);
+        Assert.True(orphan.Identified);
+        Assert.Equal(IdentificationSource.UsbVidPid, orphan.Source);
+        Assert.Equal("Argox", orphan.Manufacturer);
+        Assert.Equal("OS-214 plus", orphan.Model);
+        Assert.Equal("argox-os-214", orphan.CatalogId);
+    }
+
+    [Fact]
+    public void Dispositivo_sem_ieee1284_e_sem_tabela_e_orfao_nao_identificado()
+    {
+        var orphans = UsbPrinterIdentifier.IdentifyOrphans([], [Device(hardwareIds: [], vid: "FFFF", pid: "FFFF")], EmptyTable);
+
+        var orphan = Assert.Single(orphans);
+        Assert.False(orphan.Identified);
+        Assert.Null(orphan.Model);
+        Assert.Contains("não consegui identificar o modelo", orphan.Describe());
+    }
+
+    [Fact]
+    public void Dispositivo_com_fila_na_mesma_porta_nao_e_orfao()
+    {
+        var orphans = UsbPrinterIdentifier.IdentifyOrphans([Queue()], [Device()], EmptyTable);
+
+        Assert.Empty(orphans);
+    }
+
+    [Fact]
+    public void Dispositivo_desconectado_nao_e_orfao()
+    {
+        var orphans = UsbPrinterIdentifier.IdentifyOrphans([], [Device(present: false, error: 45)], EmptyTable);
+
+        Assert.Empty(orphans);
+    }
+
+    [Fact]
+    public void Fila_em_outra_porta_nao_impede_o_orfao_de_aparecer()
+    {
+        var orphans = UsbPrinterIdentifier.IdentifyOrphans([Queue(port: "USB001")], [Device(port: "USB002")], EmptyTable);
+
+        var orphan = Assert.Single(orphans);
+        Assert.Equal("USB002", orphan.PortName);
+    }
 }

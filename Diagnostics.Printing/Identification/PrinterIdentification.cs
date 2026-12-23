@@ -117,6 +117,47 @@ public sealed record PrinterIdentification(
     }
 }
 
-/// <summary>O resultado da identificação: uma entrada por fila USB/serial, e os USB de impressora presentes mas com erro.</summary>
+/// <summary>
+/// Um dispositivo USB de impressora presente e SAUDÁVEL (o driver genérico "USB Printing Support" do Windows
+/// ligou sem erro — por isso não aparece em <see cref="UsbProblemDeviceInfo"/>), mas para o qual NÃO existe
+/// nenhuma fila (<c>Win32_Printer</c>). Diferente de <see cref="PrinterIdentification"/>: aqui nunca houve fila
+/// para comparar, então não há driver de fila nem "a fila discorda" — só o que o próprio USB mostra.
+/// </summary>
+/// <param name="PortName">A porta do dispositivo (ex.: USB002).</param>
+/// <param name="Identified">true = o IEEE 1284 ou o VID/PID (pela tabela) deram um modelo.</param>
+public sealed record OrphanUsbDevice(
+    string PortName, bool Identified, IdentificationSource? Source = null,
+    string? Manufacturer = null, string? Model = null, string? CatalogId = null, bool TextMayBeCut = false,
+    string? UsbVid = null, string? UsbPid = null)
+{
+    public string ModelText => string.Join(" ", new[] { Manufacturer, Model }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    public string SourceLabel => Source switch
+    {
+        IdentificationSource.Ieee1284 => "ID que a própria impressora envia (IEEE 1284)",
+        IdentificationSource.UsbVidPid => "VID/PID do USB, pela tabela",
+        _ => "nenhuma fonte"
+    };
+
+    /// <summary>O cartão do quadro: mesma forma do <see cref="ConnectionCard"/> das filas, avisando que não existe fila.</summary>
+    public ConnectionCard ToCard() => Identified
+        ? new("Sem fila instalada", PortName, "Identificado, sem driver", ModelText,
+            $"Identificado pelo {SourceLabel}.",
+            TextMayBeCut ? "O Windows corta este texto em 20 caracteres: o nome pode estar incompleto." : null,
+            ConnectionTone.Warning)
+        : new("Sem fila instalada", PortName, "Não identificado", "Modelo não identificado",
+            "Não consegui identificar o modelo pelo USB.", null, ConnectionTone.Unknown);
+
+    /// <summary>Uma linha para a tela e para o relatório.</summary>
+    public string Describe() => Identified
+        ? $"Porta {PortName}: modelo \"{ModelText}\" identificado por {SourceLabel}, sem fila instalada para este equipamento."
+        : $"Porta {PortName}: equipamento USB de impressora presente, sem fila instalada; não consegui identificar o modelo pelo USB.";
+}
+
+/// <summary>O resultado da identificação: uma entrada por fila USB/serial, os USB de impressora presentes mas com erro, e os
+/// identificados mas sem fila nenhuma (órfãos).</summary>
 /// <param name="ProblemDevices">USB presentes, da classe impressora, com código de erro (ex.: 28 = sem driver).</param>
-public sealed record UsbIdentificationFacts(IReadOnlyList<PrinterIdentification> Printers, IReadOnlyList<UsbProblemDeviceInfo> ProblemDevices);
+/// <param name="Orphans">USB presentes, saudáveis, sem fila instalada para eles (ver <see cref="OrphanUsbDevice"/>).</param>
+public sealed record UsbIdentificationFacts(
+    IReadOnlyList<PrinterIdentification> Printers, IReadOnlyList<UsbProblemDeviceInfo> ProblemDevices,
+    IReadOnlyList<OrphanUsbDevice> Orphans);
