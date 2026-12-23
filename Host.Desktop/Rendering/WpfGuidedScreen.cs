@@ -144,6 +144,10 @@ public sealed class WpfGuidedScreen(ChatView view, VerificationFrame? frame = nu
         ], cancellationToken);
     }
 
+    /// <summary>O cartão só existe no quadro de verificação; fora dele (fluxos em conversa), segue sem cartão.</summary>
+    public Task<PrinterCardReply> ReviewInstalledPrinterAsync(InstalledPrinterCard card, CancellationToken cancellationToken) =>
+        OnBoard ? frame!.View.AskPrinterCardAsync(card, cancellationToken) : Task.FromResult(PrinterCardReply.Close);
+
     public Task<ServiceFeedback> CollectFeedbackAsync(CancellationToken cancellationToken) => view.AskFeedbackAsync(cancellationToken);
 
     public Task<string?> AskTextAsync(TextPrompt prompt, CancellationToken cancellationToken) => view.AskTextAsync(prompt, cancellationToken);

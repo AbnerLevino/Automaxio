@@ -90,4 +90,21 @@ public static class GuidedSpeech
     public const string FeedbackComment = "Comentário (opcional)";
     public const string Finish = "Concluir atendimento";
     public const string Closed = "Atendimento encerrado. Obrigado!";
+
+    // O cartão "Sua impressora está no Windows".
+    public const string PrinterInWindows = "Sua impressora está no Windows";
+    public const string PrinterName = "Nome";
+    public const string MakeDefault = "Usar como padrão";
+    public const string AlreadyDefault = "Já é a impressora padrão.";
+    public const string WindowsManagesDefault = "O Windows está escolhendo a impressora padrão sozinho e pode trocá-la depois.";
+    public const string RenameNeedsAdministrator = "Mudar o nome vai pedir a aprovação de um administrador.";
+    public const string SaveChanges = "Salvar alterações";
+    public static string PrintTestPageOn(string printer) => $"Imprimir página de teste em \"{printer}\"";
+}
+
+/// <summary>A regra do botão "Salvar alterações": só fica ativo se algo mudou em relação ao que o Windows mostrou. Pura, para testar sem janela.</summary>
+public static class PrinterCardForm
+{
+    public static bool HasChanges(InstalledPrinterCard card, string? typedName, bool makeDefault) =>
+        !string.Equals((typedName ?? "").Trim(), card.Name, StringComparison.Ordinal) || (makeDefault && !card.IsDefault);
 }

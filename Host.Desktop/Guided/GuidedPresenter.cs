@@ -143,6 +143,9 @@ public sealed class GuidedPresenter(ChatPacing pacing, IReportSink sink, TimeSpa
             case ResolvedItem r:
                 Complete(r.Reply, await AwaitUserAsync(t => screen.AskResolvedAsync(r.Question, t), ct));
                 break;
+            case PrinterCardItem p:
+                Complete(p.Reply, await AwaitUserAsync(t => screen.ReviewInstalledPrinterAsync(p.Card, t), ct));
+                break;
         }
     }
 

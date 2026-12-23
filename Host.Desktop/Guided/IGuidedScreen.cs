@@ -43,6 +43,10 @@ public interface IGuidedScreen
     /// <summary>Um cartão de informação (endereço do servidor, senha gerada), com botão de copiar quando há o que copiar.</summary>
     Task ShowInfoCardAsync(InfoCard card, CancellationToken cancellationToken) => Task.CompletedTask;
 
+    /// <summary>O cartão "Sua impressora está no Windows". Quem não sabe mostrá-lo responde "seguir" (nunca inventa edição).</summary>
+    Task<PrinterCardReply> ReviewInstalledPrinterAsync(InstalledPrinterCard card, CancellationToken cancellationToken) =>
+        Task.FromResult(PrinterCardReply.Close);
+
     /// <summary>Mostra que o atendimento terminou e deixa a tela pronta para um novo.</summary>
     Task ShowClosedAsync(CancellationToken cancellationToken);
 }

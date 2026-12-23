@@ -12,6 +12,7 @@ namespace AutomationPlatform.Tests;
 /// Desenha o quadro DE VERDADE (WPF, numa thread própria) com os eventos de um atendimento de demonstração. Um erro de
 /// desenho não aparece nos outros testes e, na janela, fica engolido: o clique em "Impressora não imprime" parece congelar.
 /// </summary>
+[Collection(WpfCollection.Name)]
 public class VerificationViewRenderTests
 {
     /// <summary>Roda <paramref name="body"/> numa thread STA com o tema carregado; devolve o texto de tudo que ficou desenhado.</summary>

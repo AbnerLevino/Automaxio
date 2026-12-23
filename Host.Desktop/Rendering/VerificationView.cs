@@ -578,6 +578,89 @@ public sealed class VerificationView
         return answer.Task;
     }
 
+    /// <summary>
+    /// O cartão "Sua impressora está no Windows": nome e "usar como padrão" editáveis; modelo, porta e driver só leitura (vêm da
+    /// leitura do Windows). "Salvar alterações" só fica ativo quando algo mudou; se renomear pede administrador, o aviso está no
+    /// cartão ANTES de salvar. Embaixo, a página de teste com o nome atual. Quem valida e aplica é o fluxo.
+    /// </summary>
+    public Task<PrinterCardReply> AskPrinterCardAsync(InstalledPrinterCard card, CancellationToken cancellationToken)
+    {
+        var answer = new TaskCompletionSource<PrinterCardReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var content = new StackPanel();
+        var heading = Text(GuidedSpeech.PrinterInWindows, 15, Theme.Text, FontWeights.SemiBold);
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level3);
+        content.Children.Add(heading);
+
+        if (card.Message is { } message)
+        {
+            var note = Text(message, 13, card.MessageIsError ? Theme.StatusProblem : Theme.StatusOk, FontWeights.SemiBold, new Thickness(0, 6, 0, 0));
+            AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Assertive);
+            content.Children.Add(note);
+        }
+
+        content.Children.Add(Text(GuidedSpeech.PrinterName, 12.5, Theme.TextMuted, FontWeights.SemiBold, new Thickness(0, 12, 0, 4)));
+        var name = new TextBox { Style = Theme.CommentBox, Text = card.Name, MaxLength = PrinterNameRules.MaxLength, FontSize = 14, MinHeight = 0, AcceptsReturn = false };
+        AutomationProperties.SetName(name, GuidedSpeech.PrinterName);
+        AutomationProperties.SetAutomationId(name, "printer-card-name");
+        content.Children.Add(name);
+        if (card.RenameNeedsAdministrator)
+            content.Children.Add(Text(GuidedSpeech.RenameNeedsAdministrator, 12.5, Theme.Warning, FontWeights.SemiBold, new Thickness(0, 4, 0, 0)));
+
+        var makeDefault = new CheckBox
+        {
+            Content = GuidedSpeech.MakeDefault, IsChecked = card.IsDefault, IsEnabled = !card.IsDefault,
+            Foreground = Theme.Text, FontSize = 13.5, Margin = new Thickness(0, 10, 0, 0), MinHeight = 24
+        };
+        AutomationProperties.SetAutomationId(makeDefault, "printer-card-default");
+        content.Children.Add(makeDefault);
+        if (card.IsDefault) content.Children.Add(Text(GuidedSpeech.AlreadyDefault, 12.5, Theme.TextMuted, margin: new Thickness(0, 2, 0, 0)));
+        if (card.WindowsManagesDefault) content.Children.Add(Text(GuidedSpeech.WindowsManagesDefault, 12.5, Theme.TextMuted, margin: new Thickness(0, 2, 0, 0)));
+
+        // Só leitura: o que o Windows mostra, sem caixa de edição.
+        var facts = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        foreach (var (label, value) in new[] { ("Modelo", card.Model ?? "não identificado"), ("Porta", card.Port), ("Driver", card.Driver) })
+        {
+            var line = Text($"{label}: {value}", 13, Theme.TextMuted, margin: new Thickness(0, 1, 0, 1));
+            AutomationProperties.SetName(line, $"{label}: {value}");
+            facts.Children.Add(line);
+        }
+        content.Children.Add(facts);
+
+        var save = new Button { Content = GuidedSpeech.SaveChanges, Style = Theme.AnswerButton, IsEnabled = false, Margin = new Thickness(0, 0, 8, 8) };
+        var testPage = new Button { Content = GuidedSpeech.PrintTestPageOn(card.Name), Style = Theme.AnswerSecondaryButton, Margin = new Thickness(0, 0, 8, 8) };
+        var close = new Button { Content = GuidedSpeech.Continue, Style = Theme.AnswerSecondaryButton, Margin = new Thickness(0, 0, 8, 8) };
+        AutomationProperties.SetAutomationId(save, "printer-card-save");
+        AutomationProperties.SetAutomationId(testPage, "printer-card-testpage");
+        AutomationProperties.SetAutomationId(close, "printer-card-continue");
+
+        void Refresh() => save.IsEnabled = PrinterCardForm.HasChanges(card, name.Text, makeDefault.IsChecked == true);
+        name.TextChanged += (_, _) => Refresh();
+        makeDefault.Checked += (_, _) => Refresh();
+        makeDefault.Unchecked += (_, _) => Refresh();
+
+        void Reply(PrinterCardReply reply)
+        {
+            foreach (var b in new[] { save, testPage, close }) b.IsEnabled = false;
+            Finish(QuestionSlot.Standalone, content, null);
+            answer.TrySetResult(reply);
+        }
+        save.Click += (_, _) => Reply(new PrinterCardReply(PrinterCardCommand.Save, name.Text, makeDefault.IsChecked == true && !card.IsDefault));
+        testPage.Click += (_, _) => Reply(new PrinterCardReply(PrinterCardCommand.PrintTestPage));
+        close.Click += (_, _) => Reply(PrinterCardReply.Close);
+
+        var buttons = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
+        foreach (var button in new[] { save, testPage, close }) buttons.Children.Add(button);
+        content.Children.Add(buttons);
+
+        Begin(QuestionSlot.Standalone, content, () => name);
+        cancellationToken.Register(() =>
+        {
+            OnUi(() => Withdraw(content));
+            answer.TrySetCanceled(cancellationToken);
+        });
+        return answer.Task;
+    }
+
     private void Begin(QuestionSlot slot, FrameworkElement content, Func<Control?> first)
     {
         _answered.Remove(slot);

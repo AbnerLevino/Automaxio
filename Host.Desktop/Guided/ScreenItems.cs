@@ -50,3 +50,9 @@ public sealed class ChooseManyItem(string question, IReadOnlyList<Choice> option
     public string Question { get; } = question;
     public IReadOnlyList<Choice> Options { get; } = options;
 }
+
+/// <summary>O cartão "Sua impressora está no Windows": espera salvar, pedir a página de teste ou seguir.</summary>
+public sealed class PrinterCardItem(InstalledPrinterCard card) : PromptItem<PrinterCardReply>
+{
+    public InstalledPrinterCard Card { get; } = card;
+}

@@ -28,6 +28,9 @@ public sealed class WindowInteraction(ChannelWriter<ScreenItem> queue) : IUserIn
     public Task<ResolutionAnswer> AskIfResolvedAsync(string question, CancellationToken cancellationToken) =>
         AskAsync(new ResolvedItem(question), cancellationToken);
 
+    public Task<PrinterCardReply> ReviewInstalledPrinterAsync(InstalledPrinterCard card, CancellationToken cancellationToken) =>
+        AskAsync(new PrinterCardItem(card), cancellationToken);
+
     private async Task<T> AskAsync<T>(PromptItem<T> item, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
