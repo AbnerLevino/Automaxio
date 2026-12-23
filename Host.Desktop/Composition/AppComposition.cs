@@ -113,7 +113,7 @@ public static class AppComposition
               ?? throw new InvalidOperationException(
                   $"Cenário de demonstração desconhecido: '{DemoName}'. Use um destes: {string.Join(", ", DemoPrintingProvider.Scenarios.Keys)}.");
         return new GuidedNotPrintingFlow(parts.Scenario, new ActionCatalog(parts.Actions),
-            new RemediationPipeline(new InMemoryAuditLog()), user);
+            new RemediationPipeline(new InMemoryAuditLog()), user, installed: parts.Installed);
     }
 
     private static string? ReadDemoName()

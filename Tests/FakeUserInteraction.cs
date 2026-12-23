@@ -83,6 +83,20 @@ public sealed class FakeUserInteraction : IUserInteraction
         return Task.FromResult(Next(_resolved, "fechamento"));
     }
 
+    private readonly Queue<PrinterCardReply> _cards = new();
+
+    /// <summary>Cada cartão "Sua impressora está no Windows" mostrado, na ordem (com o que a leitura nova trouxe).</summary>
+    public List<InstalledPrinterCard> Cards { get; } = [];
+
+    /// <summary>O que a pessoa faz em cada cartão; sem resposta programada, segue (como a implementação padrão).</summary>
+    public FakeUserInteraction WillReviewCard(params PrinterCardReply[] replies) { foreach (var r in replies) _cards.Enqueue(r); return this; }
+
+    public Task<PrinterCardReply> ReviewInstalledPrinterAsync(InstalledPrinterCard card, CancellationToken cancellationToken)
+    {
+        Cards.Add(card);
+        return Task.FromResult(_cards.Count > 0 ? _cards.Dequeue() : PrinterCardReply.Close);
+    }
+
     private static T Next<T>(Queue<T> queue, string kind) =>
         queue.Count > 0 ? queue.Dequeue() : throw new InvalidOperationException($"Pergunta de {kind} sem resposta programada.");
 }

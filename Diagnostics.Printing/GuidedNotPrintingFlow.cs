@@ -20,7 +20,8 @@ public sealed class GuidedNotPrintingFlow(
     IActionRunner runner,
     IUserInteraction user,
     TimeProvider? clock = null,
-    TimeSpan? collectTimeout = null) : IGuidedFlow
+    TimeSpan? collectTimeout = null,
+    InstalledPrinterTools? installed = null) : IGuidedFlow
 {
     private static readonly TimeSpan DefaultCollectTimeout = TimeSpan.FromSeconds(30);
     private const string Headline = "Sintoma investigado: impressora não está imprimindo.";
@@ -204,6 +205,14 @@ public sealed class GuidedNotPrintingFlow(
             ActionStatus.NotResolved => FlowResult.NotResolved,
             _ => FlowResult.Inconclusive
         };
+
+        // Driver instalado e conferido: o cartão "Sua impressora está no Windows" (nome, padrão e a página de teste nele).
+        if (installed is not null && record.Status == ActionStatus.Resolved
+            && Drivers.DriverCatalog.Default.FindByAction(record.ActionId) is { } model)
+        {
+            var review = await new InstalledPrinterReview(installed, catalog, runner).RunAsync(model, User, actions, events, ct);
+            return await CloseWithUserAsync(objective, review.TestPage is null ? ClosingTexts.Printing : ClosingTexts.TestPage, ct);
+        }
 
         // Toda correção que rodou termina oferecendo a página de teste ("Deseja imprimir uma página teste?"), qualquer que seja
         // a conferência: ver o papel sair (ou não sair) é o que fecha a dúvida, sem a pessoa ter de achar um documento para imprimir.

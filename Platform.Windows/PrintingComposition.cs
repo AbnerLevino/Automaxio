@@ -23,7 +23,8 @@ public static class PrintingComposition
     /// O que o fluxo guiado usa: o cenário "Impressora não imprime" e as correções que a automação sabe fazer.
     /// Os dois leem da MESMA fonte, senão a verificação posterior de uma correção não enxergaria o efeito dela.
     /// </summary>
-    public sealed record GuidedParts(NotPrintingScenario Scenario, IReadOnlyList<IRemediationAction> Actions);
+    /// <para><paramref name="Installed"/> = o que o cartão "Sua impressora está no Windows" usa; null = sem cartão.</para>
+    public sealed record GuidedParts(NotPrintingScenario Scenario, IReadOnlyList<IRemediationAction> Actions, InstalledPrinterTools? Installed = null);
 
     /// <summary>
     /// Sobre o Windows de verdade. As ações que exigem administrador passam pelo executor elevado, que só roda se estiver
@@ -57,7 +58,8 @@ public static class PrintingComposition
             [
                 new ResumePrinterAction(system, control), new PrintTestPageAction(system, control), new RestartSpoolerAction(system, elevated),
                 .. DriverActions(system, connection, elevated)
-            ]);
+            ],
+            control is IPrinterSettings settings ? new InstalledPrinterTools(system, connection, settings, elevated) : null);
 
     /// <summary>Uma ação de instalar driver por pacote do catálogo, só para as ações que estão na lista fixa do executor elevado.</summary>
     private static IEnumerable<IRemediationAction> DriverActions(
