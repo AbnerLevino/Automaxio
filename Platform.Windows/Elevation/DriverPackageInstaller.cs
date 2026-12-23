@@ -20,17 +20,61 @@ public interface IDriverPackageInstaller
     SignatureCheck VerifySignature(string catalogPath);
 
     /// <summary><c>pnputil /add-driver "inf" /install</c>: põe o pacote no repositório de drivers e instala nos dispositivos que casam.</summary>
-    Task<ControlResult> AddAndInstallAsync(string infPath, CancellationToken cancellationToken);
+    Task<PnpUtilRun> AddAndInstallAsync(string infPath, CancellationToken cancellationToken);
 }
 
-/// <summary>Tudo de que o executor precisa para instalar drivers. <paramref name="Root"/> = a pasta <c>drivers\</c> ao lado do executor.</summary>
-public sealed record DriverInstallParts(IDriverPackageSource Catalog, IDriverPackageInstaller Installer, IAclReader Acl, string Root)
+/// <summary>
+/// Como o pnputil terminou: o código de saída e TUDO o que ele escreveu, sem interpretar. <paramref name="ExitCode"/> null = ele
+/// nem chegou a terminar (<paramref name="Failure"/> diz por quê). 0 e 3010 contam como instalado; o 3010 ("pede reinício")
+/// não muda o caminho: quem decide é a conferência, que relê o Windows. Ele só é investigado (<see cref="SetupLogSection"/>).
+/// </summary>
+public sealed record PnpUtilRun(int? ExitCode, string Output, string? Failure = null)
+{
+    /// <summary>ERROR_SUCCESS_REBOOT_REQUIRED.</summary>
+    public const int RebootRequired = 3010;
+
+    public bool Installed => ExitCode is 0 or RebootRequired;
+}
+
+/// <summary>Lê o log de instalação de dispositivos do Windows. Uma porta pequena, para os testes usarem trechos reais copiados.</summary>
+public interface ISetupLog
+{
+    /// <summary>O texto do log; null = não foi possível ler.</summary>
+    string? Read();
+}
+
+/// <summary>O <c>%windir%\INF\setupapi.dev.log</c>, lido sem travar (o Windows continua escrevendo nele).</summary>
+public sealed class WindowsSetupLog : ISetupLog
+{
+    public string? Read()
+    {
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF", "setupapi.dev.log");
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+}
+
+/// <summary>
+/// Tudo de que o executor precisa para instalar drivers. <paramref name="Root"/> = a pasta <c>drivers\</c> ao lado do executor.
+/// <paramref name="Spooler"/> = de onde ler os drivers do spooler depois de instalar; <paramref name="SetupLog"/> = o log do
+/// Windows, lido só quando o pnputil devolve 3010. Null = não lê (a instalação acontece igual, com menos evidência).
+/// </summary>
+public sealed record DriverInstallParts(
+    IDriverPackageSource Catalog, IDriverPackageInstaller Installer, IAclReader Acl, string Root,
+    IPrintSystemProvider? Spooler = null, ISetupLog? SetupLog = null)
 {
     /// <summary>A pasta <c>drivers\</c> mora ao lado do executor, que só roda de pasta protegida (<see cref="ExecutableTrust"/>).</summary>
     public static string DefaultRoot() => Path.Combine(AppContext.BaseDirectory, "drivers");
 
     public static DriverInstallParts CreateDefault() =>
-        new(DriverCatalog.Default, new WindowsDriverPackageInstaller(), new WindowsAclReader(), DefaultRoot());
+        new(DriverCatalog.Default, new WindowsDriverPackageInstaller(), new WindowsAclReader(), DefaultRoot(),
+            new WmiPrintSystemProvider(), new WindowsSetupLog());
 }
 
 /// <summary>
@@ -42,11 +86,9 @@ public sealed class WindowsDriverPackageInstaller : IDriverPackageInstaller
     /// <summary>Tempo máximo do pnputil (o pacote da Argox tem ~99 MB).</summary>
     public static readonly TimeSpan PnpUtilTimeout = TimeSpan.FromMinutes(8);
 
-    private const int RebootRequired = 3010;   // ERROR_SUCCESS_REBOOT_REQUIRED: instalou, pede reinício
-
     public SignatureCheck VerifySignature(string catalogPath) => WinTrust.Verify(catalogPath);
 
-    public async Task<ControlResult> AddAndInstallAsync(string infPath, CancellationToken cancellationToken)
+    public async Task<PnpUtilRun> AddAndInstallAsync(string infPath, CancellationToken cancellationToken)
     {
         var pnputil = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "pnputil.exe");
         var info = new ProcessStartInfo(pnputil)
@@ -63,8 +105,8 @@ public sealed class WindowsDriverPackageInstaller : IDriverPackageInstaller
 
         Process? process;
         try { process = Process.Start(info); }
-        catch (Win32Exception ex) { return new ControlResult(false, $"o Windows não iniciou o pnputil: {ex.Message}"); }
-        if (process is null) return new ControlResult(false, "o Windows não iniciou o pnputil.");
+        catch (Win32Exception ex) { return new PnpUtilRun(null, "", $"o Windows não iniciou o pnputil: {ex.Message}"); }
+        if (process is null) return new PnpUtilRun(null, "", "o Windows não iniciou o pnputil.");
 
         using (process)
         {
@@ -75,16 +117,10 @@ public sealed class WindowsDriverPackageInstaller : IDriverPackageInstaller
             try { await process.WaitForExitAsync(timeout.Token); }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                return new ControlResult(false, "o pnputil demorou demais e foi abandonado; confira o resultado.");
+                return new PnpUtilRun(null, "", "o pnputil demorou demais e foi abandonado; confira o resultado.");
             }
 
-            var text = $"{await output}{await error}".Trim();
-            return process.ExitCode switch
-            {
-                0 => new ControlResult(true, text),
-                RebootRequired => new ControlResult(true, "instalado; o Windows pede reinício para terminar."),
-                var code => new ControlResult(false, $"o pnputil terminou com o código {code}. {text}".Trim())
-            };
+            return new PnpUtilRun(process.ExitCode, $"{await output}{await error}".Trim());
         }
     }
 }

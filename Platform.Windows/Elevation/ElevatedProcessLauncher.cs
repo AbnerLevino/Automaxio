@@ -87,7 +87,8 @@ public sealed class ElevatedProcessLauncher(
         // 1. Só a lista fixa, com parâmetros que cabem na linha de comando sem ambiguidade.
         if (!ElevatedProtocol.AllowedActions.Contains(actionId, StringComparer.Ordinal))
             return new ExecutionResult(ExecutionOutcome.Refused, "essa ação não está na lista de ações permitidas.");
-        if (ElevatedProtocol.BuildArguments(actionId, target.PrinterName) is not { } arguments)
+        Guid? requestId = ElevatedProtocol.ReportsEvidence(actionId) ? Guid.NewGuid() : null;
+        if (ElevatedProtocol.BuildArguments(actionId, target.PrinterName, requestId) is not { } arguments)
             return new ExecutionResult(ExecutionOutcome.Refused, "o pedido tem valores que não são aceitos.");
 
         // 2. O executor existe e está num lugar protegido (ou o modo de desenvolvimento foi pedido de propósito).
@@ -110,6 +111,9 @@ public sealed class ElevatedProcessLauncher(
             var exitCode = await runner.RunAsync(
                 executablePath, arguments, _options.Timeout ?? ElevatedLaunchOptions.DefaultTimeoutFor(actionId), cancellationToken);
             var result = ElevatedProtocol.ToResult(exitCode);
+            // A evidência mora na pasta (protegida) do executor; ausente = o executor não gravou, e a ação vale igual.
+            if (requestId is { } id && ElevatedResultFile.TryRead(Path.GetDirectoryName(executablePath)!, id) is { } report)
+                result = result with { Output = report.ToText() };
             return warning is null ? result : result with { Detail = result.Detail is null ? warning : $"{result.Detail} {warning}" };
         }
         catch (ElevationCancelledException)

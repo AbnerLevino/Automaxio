@@ -1,4 +1,5 @@
 using AutomationPlatform.Diagnostics.Printing;
+using AutomationPlatform.Diagnostics.Printing.Drivers;
 
 namespace AutomationPlatform.Platform.Windows.Elevation;
 
@@ -29,24 +30,28 @@ public sealed class ElevatedActionRunner(IServiceControl services, IElevationPro
     /// <summary>O único serviço que esta ação mexe. Fixo no código, nunca vem do pedido.</summary>
     public const string SpoolerServiceName = "Spooler";
 
-    public async Task<int> RunAsync(string[] args, CancellationToken cancellationToken)
+    public async Task<int> RunAsync(string[] args, CancellationToken cancellationToken) =>
+        (await RunWithReportAsync(args, cancellationToken)).ExitCode;
+
+    /// <summary>O mesmo que <see cref="RunAsync"/>, mais a evidência do que foi visto ao agir (null = a ação não produz).</summary>
+    public async Task<(int ExitCode, ElevatedReport? Report)> RunWithReportAsync(string[] args, CancellationToken cancellationToken)
     {
         // 1. Pedido bem formado e da lista fixa; senão, recusa sem tocar em nada.
-        if (ElevatedProtocol.Parse(args) is not { } request) return ElevatedProtocol.Refused;
-        if (!ElevatedProtocol.AllowedActions.Contains(request.ActionId, StringComparer.Ordinal)) return ElevatedProtocol.Refused;
+        if (ElevatedProtocol.Parse(args) is not { } request) return (ElevatedProtocol.Refused, null);
+        if (!ElevatedProtocol.AllowedActions.Contains(request.ActionId, StringComparer.Ordinal)) return (ElevatedProtocol.Refused, null);
 
         // 1b. Parâmetro que a ação não aceita: recusa já aqui, para todo pedido inválido ter o mesmo código, elevado ou não.
         if (request.Printer is not null && !ElevatedProtocol.ActionsWithPrinter.Contains(request.ActionId, StringComparer.Ordinal))
-            return ElevatedProtocol.Refused;
+            return (ElevatedProtocol.Refused, null);
 
         // 2. Sem elevação de verdade não há o que fazer (ex.: alguém abriu o executor sem passar pela aprovação).
-        if (!probe.IsElevated) return ElevatedProtocol.NotElevated;
+        if (!probe.IsElevated) return (ElevatedProtocol.NotElevated, null);
 
         return request.ActionId switch
         {
-            PrinterActionIds.RestartSpooler => await RestartSpoolerAsync(request, cancellationToken),
+            PrinterActionIds.RestartSpooler => (await RestartSpoolerAsync(request, cancellationToken), null),
             PrinterActionIds.InstallArgoxDriver => await InstallDriverAsync(request, cancellationToken),
-            _ => ElevatedProtocol.Refused   // na lista mas sem manipulador: recusa, nunca "tenta algo parecido"
+            _ => (ElevatedProtocol.Refused, null)   // na lista mas sem manipulador: recusa, nunca "tenta algo parecido"
         };
     }
 
@@ -55,12 +60,14 @@ public sealed class ElevatedActionRunner(IServiceControl services, IElevationPro
     /// executor, nunca do pedido: o pedido só diz qual ação da lista fixa. Antes do pnputil, nesta ordem: o pacote existe,
     /// a pasta e os arquivos não podem ser trocados por usuário comum (senão a conferência da assinatura valeria para um
     /// arquivo e o pnputil leria outro) e o .cat tem assinatura válida do signatário esperado.
+    /// <para>Depois do pnputil, só LÊ e anota: o código e a saída dele, se o driver ficou no spooler e, com 3010, o motivo
+    /// que o Windows escreveu no log. 0 e 3010 seguem o mesmo caminho; quem diz se deu certo é a conferência da janela.</para>
     /// </summary>
-    private async Task<int> InstallDriverAsync(ElevatedRequest request, CancellationToken ct)
+    private async Task<(int, ElevatedReport?)> InstallDriverAsync(ElevatedRequest request, CancellationToken ct)
     {
-        if (request.Printer is not null) return ElevatedProtocol.Refused;   // esta ação não recebe parâmetro
-        if (drivers is null) return ElevatedProtocol.Refused;
-        if (drivers.Catalog.FindByAction(request.ActionId)?.Package is not { } package) return ElevatedProtocol.Refused;
+        if (request.Printer is not null) return (ElevatedProtocol.Refused, null);   // esta ação não recebe parâmetro
+        if (drivers is null) return (ElevatedProtocol.Refused, null);
+        if (drivers.Catalog.FindByAction(request.ActionId)?.Package is not { } package) return (ElevatedProtocol.Refused, null);
 
         var root = Path.GetFullPath(drivers.Root);
         var inf = Path.GetFullPath(Path.Combine(root, package.RelativeInfPath));
@@ -68,20 +75,38 @@ public sealed class ElevatedActionRunner(IServiceControl services, IElevationPro
         // O catálogo já só aceita nomes simples; esta é a segunda trava: nada fora da pasta drivers\.
         var inside = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
         if (!inf.StartsWith(inside, StringComparison.OrdinalIgnoreCase) || !catalog.StartsWith(inside, StringComparison.OrdinalIgnoreCase))
-            return ElevatedProtocol.Refused;
+            return (ElevatedProtocol.Refused, null);
 
-        if (!File.Exists(inf) || !File.Exists(catalog)) return ElevatedProtocol.PackageMissing;
+        if (!File.Exists(inf) || !File.Exists(catalog)) return (ElevatedProtocol.PackageMissing, null);
 
         if (!ExecutableTrust.Check(inf, drivers.Acl).Trusted || !ExecutableTrust.Check(catalog, drivers.Acl).Trusted)
-            return ElevatedProtocol.PackageNotTrusted;
+            return (ElevatedProtocol.PackageNotTrusted, null);
 
         var signature = drivers.Installer.VerifySignature(catalog);
         if (!signature.Valid || !string.Equals(signature.Signer, package.Signer, StringComparison.Ordinal))
-            return ElevatedProtocol.PackageNotTrusted;
+            return (ElevatedProtocol.PackageNotTrusted, null);
 
-        var result = await drivers.Installer.AddAndInstallAsync(inf, ct);
-        return result.Succeeded ? ElevatedProtocol.Done : ElevatedProtocol.Failed;
+        var started = DateTime.Now;   // o log do Windows grava a hora local
+        var run = await drivers.Installer.AddAndInstallAsync(inf, ct);
+        var report = new ElevatedReport
+        {
+            PnpUtilExitCode = run.ExitCode, PnpUtilOutput = Cap(run.Output), PnpUtilFailure = run.Failure, QueueDriver = package.QueueDriver
+        };
+        if (!run.Installed) return (ElevatedProtocol.Failed, report);
+
+        if (drivers.Spooler is { } spooler)
+            report = report with { DriverInSpooler = DriverRegistration.IsRegistered(await spooler.GetPrinterDriversAsync(ct), package.QueueDriver) };
+
+        if (run.ExitCode == PnpUtilRun.RebootRequired)
+        {
+            var lines = drivers.SetupLog?.Read() is { } log ? SetupLogSection.RebootLines(log, inf, started) : [];
+            report = report with { RebootCause = RebootReasons.Classify(lines).Text, SetupLogLines = lines };
+        }
+        return (ElevatedProtocol.Done, report);
     }
+
+    private static string Cap(string text) =>
+        text.Length <= ElevatedReport.MaxTextLength ? text : text[..(ElevatedReport.MaxTextLength - 1)] + "…";
 
     private async Task<int> RestartSpoolerAsync(ElevatedRequest request, CancellationToken ct)
     {

@@ -30,7 +30,7 @@ public sealed class ElevatedDriverInstallTests : IDisposable
     private sealed class FakeInstaller : IDriverPackageInstaller
     {
         public SignatureCheck Signature { get; set; } = new(true, "Seagull Software, LLC", "ok");
-        public ControlResult InstallResult { get; set; } = new(true);
+        public PnpUtilRun InstallResult { get; set; } = new(0, "Pacote de driver adicionado com êxito.");
         public List<string> Verified { get; } = [];
         public List<string> Installed { get; } = [];
 
@@ -40,7 +40,7 @@ public sealed class ElevatedDriverInstallTests : IDisposable
             return Signature;
         }
 
-        public Task<ControlResult> AddAndInstallAsync(string infPath, CancellationToken cancellationToken)
+        public Task<PnpUtilRun> AddAndInstallAsync(string infPath, CancellationToken cancellationToken)
         {
             Installed.Add(infPath);
             return Task.FromResult(InstallResult);
@@ -160,7 +160,7 @@ public sealed class ElevatedDriverInstallTests : IDisposable
     public async Task Falha_do_pnputil_vira_falha_e_nunca_sucesso()
     {
         var (runner, installer) = Setup();
-        installer.InstallResult = new ControlResult(false, "o pnputil terminou com o código 5.");
+        installer.InstallResult = new PnpUtilRun(5, "Acesso negado.");
 
         Assert.Equal(ElevatedProtocol.Failed, await runner.RunAsync(Install, default));
     }

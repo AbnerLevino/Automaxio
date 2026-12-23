@@ -175,4 +175,34 @@ public sealed class ElevatedProcessLauncherTests : IDisposable
     {
         Assert.Equal(Path.Combine(AppContext.BaseDirectory, "AutomationPlatform.Host.Elevated.exe"), ElevatedProcessLauncher.DefaultExecutablePath());
     }
+
+    [Fact]
+    public async Task Instalar_driver_manda_um_pedido_novo_e_le_a_evidencia_da_pasta_do_executor()
+    {
+        var runner = new FakeRunner();
+        runner.Behavior = () =>
+        {
+            // O "executor" grava o resultado com o identificador que recebeu, como o Host.Elevated faz.
+            var id = Guid.ParseExact(runner.Launched[^1].Arguments.Split(' ')[^1], "N");
+            ElevatedResultFile.TryWrite(_folder, id, new ElevatedReport { PnpUtilExitCode = 0, PnpUtilOutput = "saída real" }, new FakeAcl(true));
+            return ElevatedProtocol.Done;
+        };
+
+        var result = await Launcher(runner).RunAsync(AutomationPlatform.Diagnostics.Printing.PrinterActionIds.InstallArgoxDriver, NoTarget, default);
+
+        Assert.Equal(ExecutionOutcome.Done, result.Outcome);
+        Assert.Matches("^--action printing.driver.install.argox --pedido [0-9a-f]{32}$", runner.Launched.Single().Arguments);
+        Assert.Contains("saída real", result.Output);
+    }
+
+    [Fact]
+    public async Task Sem_arquivo_de_resultado_a_acao_vale_igual_sem_evidencia()
+    {
+        var runner = new FakeRunner();
+
+        var result = await Launcher(runner).RunAsync(AutomationPlatform.Diagnostics.Printing.PrinterActionIds.InstallArgoxDriver, NoTarget, default);
+
+        Assert.Equal(ExecutionOutcome.Done, result.Outcome);
+        Assert.Null(result.Output);
+    }
 }

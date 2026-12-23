@@ -3,15 +3,19 @@ using AutomationPlatform.Diagnostics.Printing;
 
 namespace AutomationPlatform.Platform.Windows.Elevation;
 
-/// <summary>Um pedido já validado ao executor elevado: uma ação da lista fixa e, se couber, uma impressora.</summary>
-public sealed record ElevatedRequest(string ActionId, string? Printer);
+/// <summary>
+/// Um pedido já validado ao executor elevado: uma ação da lista fixa e, se couber, uma impressora.
+/// <paramref name="RequestId"/> = o identificador aleatório que dá nome ao arquivo de resultado (<see cref="ElevatedResultFile"/>).
+/// </summary>
+public sealed record ElevatedRequest(string ActionId, string? Printer, Guid? RequestId = null);
 
 /// <summary>
 /// O "contrato" entre o app e o executor elevado: quais ações existem, como o pedido é escrito na linha de comando e
 /// o que cada código de saída significa. Usado pelos dois lados, então não há duas versões da mesma regra.
-/// <para>Decisão de desenho: o resultado volta SÓ pelo código de saída. Nada de arquivo temporário ou canal em que um
-/// usuário comum pudesse interferir (um processo elevado que escreve em caminho escolhido por usuário comum é um
-/// risco clássico). O app confirma o efeito lendo o estado de novo, de forma independente.</para>
+/// <para>Decisão de desenho: o RESULTADO volta só pelo código de saída, e o app confirma o efeito lendo o estado de novo.
+/// A evidência (saída do pnputil, motivo de um 3010) volta por um arquivo na pasta protegida do próprio executor, com o nome
+/// que o pedido traz (<see cref="ElevatedResultFile"/>): nunca num caminho que usuário comum escolha ou altere (o risco
+/// clássico de um processo elevado). O arquivo só informa; nada nele muda o caminho da ação.</para>
 /// </summary>
 public static class ElevatedProtocol
 {
@@ -36,12 +40,17 @@ public static class ElevatedProtocol
 
     private const string ActionFlag = "--action";
     private const string PrinterFlag = "--printer";
+    private const string RequestFlag = "--pedido";
     private const int MaxPrinterLength = 256;
+
+    /// <summary>As ações que devolvem evidência por arquivo (recebem <c>--pedido</c>): as de instalar driver.</summary>
+    public static bool ReportsEvidence(string actionId) =>
+        Diagnostics.Printing.Drivers.DriverCatalog.Default.FindByAction(actionId) is not null;
 
     /// <summary>Lê a linha de comando do executor. Estrito: qualquer coisa fora do formato esperado devolve null.</summary>
     public static ElevatedRequest? Parse(string[] args)
     {
-        string? action = null, printer = null;
+        string? action = null, printer = null, request = null;
         for (var i = 0; i < args.Length; i += 2)
         {
             if (i + 1 >= args.Length) return null;
@@ -49,20 +58,29 @@ public static class ElevatedProtocol
             {
                 case ActionFlag when action is null: action = args[i + 1]; break;
                 case PrinterFlag when printer is null: printer = args[i + 1]; break;
+                case RequestFlag when request is null: request = args[i + 1]; break;
                 default: return null;   // flag desconhecida ou repetida
             }
         }
         if (action is null || !IsValidActionId(action)) return null;
         if (printer is not null && !IsValidPrinterName(printer)) return null;
-        return new ElevatedRequest(action, printer);
+        Guid? requestId = null;
+        if (request is not null)
+        {
+            // Só 32 dígitos hexadecimais ("N"): vira nome de arquivo, então nada de barra, ponto ou outro formato.
+            if (!Guid.TryParseExact(request, "N", out var parsed) || request.Any(char.IsUpper)) return null;
+            requestId = parsed;
+        }
+        return new ElevatedRequest(action, printer, requestId);
     }
 
     /// <summary>Escreve o pedido para a linha de comando. Null se algum valor não for aceitável (nada é lançado).</summary>
-    public static string? BuildArguments(string actionId, string? printer)
+    public static string? BuildArguments(string actionId, string? printer, Guid? requestId = null)
     {
         if (!IsValidActionId(actionId)) return null;
         if (printer is not null && !IsValidPrinterName(printer)) return null;
-        return printer is null ? $"{ActionFlag} {actionId}" : $"{ActionFlag} {actionId} {PrinterFlag} \"{printer}\"";
+        var text = printer is null ? $"{ActionFlag} {actionId}" : $"{ActionFlag} {actionId} {PrinterFlag} \"{printer}\"";
+        return requestId is { } id ? $"{text} {RequestFlag} {id:N}" : text;
     }
 
     /// <summary>Só letras minúsculas, dígitos, ponto e hífen, como "printing.spooler.restart".</summary>

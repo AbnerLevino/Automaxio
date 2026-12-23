@@ -53,7 +53,8 @@ public enum ExecutionOutcome
     ElevationDenied
 }
 
-public sealed record ExecutionResult(ExecutionOutcome Outcome, string? Detail = null);
+/// <param name="Output">Evidência bruta do que a execução viu (ex.: a saída do pnputil), só para o relatório; null = nenhuma.</param>
+public sealed record ExecutionResult(ExecutionOutcome Outcome, string? Detail = null, string? Output = null);
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum VerificationOutcome

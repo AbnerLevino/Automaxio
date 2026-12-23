@@ -46,9 +46,14 @@ public static class ExecutableTrust
         var fullPath = Path.GetFullPath(executablePath);
 
         if (Problem(fullPath, isDirectory: false, WriteLike, reader) is { } onFile) return (false, onFile);
+        return CheckFolder(Path.GetDirectoryName(fullPath)!, reader);
+    }
 
+    /// <summary>A mesma regra para uma pasta: ninguém além dos confiáveis escreve nela, nem apaga/troca nenhuma pasta acima.</summary>
+    public static (bool Trusted, string? Reason) CheckFolder(string folder, IAclReader reader)
+    {
         var first = true;
-        for (var dir = Path.GetDirectoryName(fullPath); dir is not null; dir = Path.GetDirectoryName(dir), first = false)
+        for (var dir = Path.GetFullPath(folder); dir is not null; dir = Path.GetDirectoryName(dir), first = false)
             if (Problem(dir, isDirectory: true, first ? WriteLike : AncestorRisk, reader) is { } onDir) return (false, onDir);
 
         return (true, null);

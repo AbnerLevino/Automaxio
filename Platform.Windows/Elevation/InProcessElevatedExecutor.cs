@@ -21,6 +21,8 @@ public sealed class InProcessElevatedExecutor(ElevatedActionRunner runner) : IEl
         string[] arguments = target.PrinterName is null
             ? ["--action", actionId]
             : ["--action", actionId, "--printer", target.PrinterName];
-        return ElevatedProtocol.ToResult(await runner.RunAsync(arguments, cancellationToken));
+        // Aqui dentro a evidência volta direto na memória, sem arquivo.
+        var (exitCode, report) = await runner.RunWithReportAsync(arguments, cancellationToken);
+        return ElevatedProtocol.ToResult(exitCode) with { Output = report?.ToText() };
     }
 }
