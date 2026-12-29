@@ -182,5 +182,60 @@ Ao ouvir "Térmicas", carregar este plano e começar (ou retomar) pela primeira 
 
 **Próxima etapa ao retomar:** brainstorming completo (como detectar porta em uso com segurança, quais marcas testar primeiro — térmica comum antes de fiscal —, se fiscal fica de fora da primeira versão, qual nível de confiança registrar quando o comando funciona vs. quando não responde). Só depois disso: desenho → implementação.
 
+## Plano de 2026-12-29: correções, luzes e catálogo de etiquetas (ativação: o autor diz **"ark"**)
+Ao ouvir "ark", carregar este plano e retomar pelo primeiro item não concluído. Nada abaixo foi implementado; só análise.
+Objetivo do autor: deixar o "Impressora não imprime" redondo para um **teste real por AnyDesk**. Antes de tudo, lembrar:
+a cópia em `C:\Program Files\Automaxion` é de 2026-12-23 12:24 (página de teste ainda pelo WMI); todas as correções da
+tarde de 23/12 (PrintDocument, cartão, conferência, fila na mesma aprovação) **nunca rodaram na Argox real**.
+
+**Ordem decidida:** 1 → 2a → 2b → 3 → 4 → 5. Cada item: documento curto (`docs/superpowers/specs/`) aprovado pelo autor → código → testes.
+Pergunta em aberto quando parou: "posso escrever o documento curto do processo 1 e depois fazemos o ensaio das luzes na Argox?"
+
+1. **Fila offline, trabalhos presos e "usar como padrão"** (causas já detectadas em `CauseAnalyzer.cs`; falta a ação; padrão da
+   `ResumePrinterAction`/`RenamePrinterAction`: tenta como usuário, se não puder vai ao executor).
+   - Offline tem dois sentidos: (a) atributo "Usar impressora offline" (corrigível) × (b) equipamento não responde (desligado,
+     sem cabo). A ação só existe para (a); (b) vira orientação. A conferência relê offline **e** presença do equipamento.
+   - Trabalhos presos: primeira ação que apaga algo da pessoa. Cancelar **só** os em erro/excluindo/bloqueado, mostrar quantos
+     antes; nome do documento na janela, **nunca no relatório**; se sobrar, encadear com o `RestartSpoolerAction`. Apagar
+     `spool\PRINTERS` à mão fica de fora.
+   - Padrão (decisão do autor): "sem padrão" **deixa de ser problema**; vira o botão "Usar como padrão" no cartão da impressora
+     escolhida (`MakeDefaultPrinterAction` já existe). Padrão **virtual** vira aviso, não problema. Avisar quando "Permitir que o
+     Windows gerencie minha impressora padrão" está ligado (no teste de 23/12 o Windows trocou a padrão sozinho).
+2. **Erro físico (luzes): o autor escolheu D + C combinadas; agora só a D**, testada antes de implementada.
+   - **Achado:** manual da OS-214 plus (manualsdir, p. 53-54): POWER+READY piscando **juntas** = etiqueta (falta, não instalada,
+     enroscada, sensor de espaço); **alternadas** = ribbon (falta, enroscado, sensor; sensor não vale para térmica direta);
+     **só POWER** = serial, memória, cortador, hardware. No teste de 23/12 piscou **alternado** → hipótese forte: sem ribbon ou
+     driver em transferência térmica com etiqueta de térmica direta (mais forte que o `PaperSize` vazio). Perguntar ao autor se há ribbon.
+   - **2a. Ensaio das luzes na Argox** (o autor na impressora): tirar etiquetas, tirar ribbon, abrir a cabeça (não consta no
+     manual), repetir o 23/12; anotar luzes, apito e, só lendo, WMI/fila (responde se o Windows vê algo).
+   - **2b. Camada D:** `led-patterns.json` embutido (como `drivers.json`): luzes do modelo (nome, cor; a Zebra ZD usa uma luz que
+     muda de cor, a confirmar), padrões (acesa/apagada/junto/alternado/cor), significado, o que fazer, `evidence` (manual+página e
+     se foi visto em equipamento). Modelo vem da identificação existente; **desconhecido = sem tabela genérica** ("não tenho o
+     manual"). Entra só quando: a página de teste "não saiu/saiu errado"; nenhuma causa e continua sem imprimir; o Windows ou a C
+     já viu erro. Luzes desenhadas em WPF animado (sem pacote), junto × alternado lentos e bem diferentes; sempre "Não sei dizer".
+     "Acesas paradas" = "as luzes dizem que está pronta", nunca "ok". Para "alternado": perguntar "Sua etiqueta usa ribbon?" (não →
+     driver no modo errado; abre correção futura: trocar o modo do driver para térmica direta). Relatório: achado `Probable` com
+     "Informado pela pessoa: … (manual X, p. Y)", sem mudar o 1.4 (valor novo de confiança = 1.5, decisão do autor).
+     Crítica registrada: se o autor hesitar entre junto e alternado no ensaio, mudar para uma luz por vez.
+3. **Camada C (depois da D):** perguntar o status à impressora. Caminhos por risco: API Bidi (`IBidiSpl`, só lê; depende do
+   driver) → pelo spooler (`OpenPrinter` + RAW `WritePrinter` + `ReadPrinter`; não disputa a porta, falta saber se o usbmon devolve)
+   → direto no USBPRINT (`CreateFile`; disputa a porta). Também `GET_PORT_STATUS` da classe USB (3 bits; a especificação deixa
+   responder "tudo ok" sempre). Regras: só etiqueta do catálogo com linguagem conhecida pelo driver; **nunca fiscal**; fila vazia;
+   lista fixa de comandos só de pergunta (PPLA `<SOH>A` = 8 Y/N: ocupada, sem papel, sem ribbon…; ZPL `~HS`, que **não responde
+   sem etiqueta**); 2 s de espera; silêncio ≠ sem erro. Tela: "A impressora respondeu: …" + "Ver mais" com bytes. C pré-marca o
+   padrão esperado no cartão da D. Primeiro teste exploratório só dos caminhos que não escrevem.
+4. **Catálogo de etiquetas** (`printers.json` tem 36 modelos, 10 de etiqueta: Argox OS-214 plus, Bematech LB-1000, Bixolon
+   SLP-TX400, Elgin L42 Pro, Metrologic MI5300, Zebra GC420T/TLP 2844/ZD220/ZD230/ZD500R; térmicas ficam para outro processo).
+   Conferir **Metrologic MI5300** (marca de leitor de código de barras). ZDesigner (Zebra) pode cobrir 5 de 10 num pacote. A trava
+   é evidência real (prefixo 1284, driver, assinatura): coletar com `tools/ensaio/coletar-impressoras.ps1`. Pacotes ~100 MB cada:
+   decidir distribuição (só a marca × baixar sob demanda). Não confirmado: Bematech LB-1000/Elgin L42 Pro serem Seagull.
+5. **Teste por AnyDesk**, roteiro próprio: UAC aparece na área de trabalho segura (AnyDesk portátil costuma ver tela preta; quem
+   aprova é o cliente); `ExecutableTrust` exige pasta protegida (ou `AUTOMAXION_DEV_ELEVATED=1`); o relatório fica na caixa de
+   saída do cliente (copiar o JSON); levar pacote de driver só se for a marca do cliente.
+
+Defeitos do teste de 23/12 ainda no código: "imprima um documento qualquer" (`GuidedNotPrintingFlow.cs:58`); rótulo da impressora
+sem fila provavelmente repete a porta (`ListedPrinter.cs:20`); não conferidos: "Protocolo:" vazio e "Dispositivos" vermelho com
+"nenhum reporta erro".
+
 ## Ideias para depois (não são planos; só discutir se o autor puxar o assunto)
 - **Janela no Linux via Avalonia** (2026-11-23): trocar o WPF do `Host.Desktop` pelo Avalonia (XAML quase igual, roda em Windows/Linux/macOS) para desenvolver a janela em modo demonstração no Fedora. Medição: ~910 linhas presas ao WPF (`Rendering/`, `MainWindow`, `App`, bandeja via WinForms) e ~1.040 já portáveis (`Guided/`, `Chat/`, `Reporting/`, `Composition/`); o `GuidedPresenter` só conhece `IGuidedScreen`. Diagnóstico real continua só no Windows (WMI/UAC; clientes são Windows). Descartadas: versão web (exigiria agente local com porta HTTP na máquina do cliente, contra o `SECURITY.md`) e VM com Windows (pesada; depende da RAM). Pacote novo, precisa de autorização.
