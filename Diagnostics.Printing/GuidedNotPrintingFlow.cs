@@ -106,7 +106,7 @@ public sealed class GuidedNotPrintingFlow(
         var listed = await ListPrintersAsync(events, ct);
         if (listed.Count > 0)
         {
-            var options = listed.OrderBy(p => p.IsVirtual).Select(p => new Choice(p.Name, p.Label)).ToList();
+            var options = listed.OrderBy(p => p.IsVirtual).Select(p => p.ToChoice()).ToList();
             var chosen = await User.ChooseManyAsync("Quais impressoras você quer que eu analise? Marque uma ou mais.", options, ct);
             if (chosen is null or { Count: 0 })
                 return CancelledBeforeChecks(started, actions, events);

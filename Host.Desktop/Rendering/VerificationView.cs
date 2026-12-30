@@ -148,7 +148,14 @@ public sealed class VerificationView
         var counts = board?.Counts ?? new StepCounts(0, 0, 0, 0);
         var recheck = board?.IsRecheck == true;
         var verifying = board is null || board.IsVerifying || board.Steps.Count == 0;
-        var choosing = board is { Steps.Count: 0 } && _pending is not null;
+        var choosing = (board is null || board.Steps.Count == 0) && _pending is { Slot: QuestionSlot.Standalone };
+
+        // Tela 1 (escolher): ainda não há verificação; o lado explica como o atendimento funciona.
+        if (choosing)
+        {
+            HowItWorks();
+            return;
+        }
 
         // Título e contagem numa linha só: "Verifiquei 7 pontos ............ 6 ok · 1 com problema".
         var header = new DockPanel { Margin = new Thickness(2, 0, 2, 7) };
@@ -197,6 +204,32 @@ public sealed class VerificationView
         if (support is not null) _left.Children.Add(Text(support, 11.5, Theme.TextMuted, margin: new Thickness(2, -6, 2, 14)));
 
         AddConnections(board);
+    }
+
+    /// <summary>"Como funciona" (tela 1): só olho, só corrijo com o seu ok, no fim um teste.</summary>
+    private void HowItWorks()
+    {
+        _left.Children.Add(SectionLabel("Como funciona"));
+        var list = new StackPanel();
+        (string Glyph, Brush Color, string Text)[] items =
+        [
+            ("", Theme.TileBlue, "Confiro 7 pontos do Windows. Só olho: nada é alterado."),
+            ("", Theme.TileGreen, "Se achar algo, explico e só corrijo com o seu ok."),
+            ("", Theme.TilePurple, "No fim, imprimimos um teste para confirmar.")
+        ];
+        for (var i = 0; i < items.Length; i++)
+        {
+            if (i > 0) list.Children.Add(Hairline(47));
+            var row = new DockPanel { Margin = new Thickness(14, 11, 14, 11) };
+            var tile = Tile(items[i].Glyph, items[i].Color, 22);
+            tile.Margin = new Thickness(0, 0, 11, 0);
+            tile.VerticalAlignment = VerticalAlignment.Top;
+            DockPanel.SetDock(tile, Dock.Left);
+            row.Children.Add(tile);
+            row.Children.Add(Text(items[i].Text, 13, Theme.Text));
+            list.Children.Add(row);
+        }
+        _left.Children.Add(Box(list));
     }
 
     private FrameworkElement StepLine(StepRow step)
@@ -348,9 +381,9 @@ public sealed class VerificationView
 
         if (board is null || !board.HasRanking)
         {
-            var choosing = board is { Steps.Count: 0 } && _pending is not null;
+            var choosing = (board is null || board.Steps.Count == 0) && _pending is { Slot: QuestionSlot.Standalone };
             _right.Children.Add(choosing
-                ? Heading("Qual impressora não está imprimindo?", "Veja o que o computador mostra de cada uma e marque as que você quer que eu analise.")
+                ? Heading("Qual impressora não está imprimindo?", "Encontrei estas impressoras neste computador. Escolha uma para eu verificar.")
                 : Heading(
                     board?.IsRecheck == true ? "Conferindo de novo" : "O que encontrei",
                     board?.IsRecheck == true ? "Estou lendo o computador de novo para ver o que a correção mudou." : "Ainda estou verificando. Mostro aqui o que eu encontrar."));
@@ -453,10 +486,15 @@ public sealed class VerificationView
     private void Standalone(ref bool placed)
     {
         if (placed || _pending is null) return;
+        placed = true;
+        if (_pending.Content.Tag as string == BareContent)
+        {
+            _right.Children.Add(_pending.Content);
+            return;
+        }
         var card = Box(_pending.Content, new Thickness(18, 16, 18, 16));
         card.BorderBrush = Theme.PrimaryBorder;
         _right.Children.Add(card);
-        placed = true;
     }
 
     private static FrameworkElement Heading(string title, string subtitle)
@@ -701,40 +739,101 @@ public sealed class VerificationView
         return answer.Task;
     }
 
-    /// <summary>Pergunta "quais?": caixas de seleção, "Marcar todas" e "Continuar" (só com ao menos uma marcada), num cartão próprio.</summary>
+    /// <summary>
+    /// "Qual impressora?" (tela 1 do desenho): uma linha por impressora com bolinha de seleção, ícone, nome e etiquetas; as
+    /// virtuais separadas embaixo; "Cancelar" e "Verificar a …" à direita. Uma impressora por vez (com uma física só, ela já
+    /// vem marcada). O texto completo de cada opção continua sendo o que vai para o relatório.
+    /// </summary>
     public Task<IReadOnlyList<Choice>?> AskManyAsync(string text, IReadOnlyList<Choice> options, CancellationToken cancellationToken)
     {
         var answer = new TaskCompletionSource<IReadOnlyList<Choice>?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var content = new StackPanel();
-        content.Children.Add(Text(text, 13, Theme.Text, FontWeights.SemiBold));
+        var content = new StackPanel { Tag = BareContent };
+        AutomationProperties.SetName(content, text);
 
-        var boxes = new List<(CheckBox Box, Choice Option)>();
-        var list = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-        foreach (var option in options)
-        {
-            var box = new CheckBox { Content = option.Label, Foreground = Theme.Text, FontSize = 13.5, Margin = new Thickness(0, 4, 0, 4), MinHeight = 24 };
-            AutomationProperties.SetName(box, option.Label);
-            boxes.Add((box, option));
-            list.Children.Add(box);
-        }
-        content.Children.Add(list);
-
-        var ok = new Button { Content = GuidedSpeech.Continue, Style = Theme.AnswerButton, IsEnabled = false };
-        var all = new Button { Content = GuidedSpeech.SelectAll, Style = Theme.AnswerSecondaryButton };
+        var group = $"impressoras-{Guid.NewGuid():N}";
+        var rows = new List<(RadioButton Row, Choice Option)>();
+        var ok = new Button { Style = Theme.AnswerButton, IsEnabled = false };
         var cancel = new Button { Content = GuidedSpeech.Cancel, Style = Theme.AnswerSecondaryButton };
         AutomationProperties.SetAutomationId(ok, "btn-many-ok");
-        AutomationProperties.SetAutomationId(all, "btn-many-all");
-        void Refresh() => ok.IsEnabled = boxes.Any(b => b.Box.IsChecked == true);
-        foreach (var (box, _) in boxes) { box.Checked += (_, _) => Refresh(); box.Unchecked += (_, _) => Refresh(); }
-        all.Click += (_, _) => { foreach (var (box, _) in boxes) box.IsChecked = true; };
+        AutomationProperties.SetAutomationId(cancel, "btn-many-cancel");
 
-        var buttons = new WrapPanel { Margin = new Thickness(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
-        foreach (var button in new[] { cancel, all, ok }) { button.Margin = new Thickness(8, 0, 0, 8); buttons.Children.Add(button); }
-        content.Children.Add(buttons);
+        void Refresh()
+        {
+            var chosen = rows.FirstOrDefault(r => r.Row.IsChecked == true).Option;
+            ok.IsEnabled = chosen is not null;
+            ok.Content = chosen is null ? GuidedSpeech.Continue : $"Verificar a {chosen.Title ?? chosen.Label}";
+            AutomationProperties.SetName(ok, ok.Content.ToString());
+        }
+
+        Border List(IEnumerable<Choice> items)
+        {
+            var list = new StackPanel();
+            var first = true;
+            foreach (var option in items)
+            {
+                if (!first) list.Children.Add(Hairline(74));
+                first = false;
+
+                var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                info.Children.Add(Text(option.Title ?? option.Label, 13, Theme.Text, option.IsVirtual ? FontWeights.Normal : FontWeights.SemiBold));
+                var tags = option.IsVirtual ? "Virtual · só gera arquivo" : string.Join(" · ", option.Tags ?? []);
+                if (tags.Length > 0) info.Children.Add(Text(tags, 11.5, Theme.TextMuted, margin: new Thickness(0, 1, 0, 0)));
+
+                var line = new DockPanel();
+                var tile = option.IsVirtual ? Tile("", Theme.TileGray, 32) : Tile("", Theme.TileBlue, 32);
+                tile.Margin = new Thickness(0, 0, 12, 0);
+                DockPanel.SetDock(tile, Dock.Left);
+                line.Children.Add(tile);
+                if (option.Warning is { } warning)
+                {
+                    var chip = Pill(warning, Theme.Warning, Theme.WarningSoft);
+                    chip.Margin = new Thickness(10, 0, 0, 0);
+                    chip.VerticalAlignment = VerticalAlignment.Center;
+                    DockPanel.SetDock(chip, Dock.Right);
+                    line.Children.Add(chip);
+                }
+                line.Children.Add(info);
+
+                var row = new RadioButton { Style = Theme.ListRowRadio, GroupName = group, Content = line };
+                AutomationProperties.SetName(row, option.Label);
+                row.Checked += (_, _) => Refresh();
+                rows.Add((row, option));
+                list.Children.Add(row);
+            }
+            return Box(list);
+        }
+
+        var physical = options.Where(o => !o.IsVirtual).ToList();
+        var virtuals = options.Where(o => o.IsVirtual).ToList();
+        if (physical.Count > 0)
+        {
+            content.Children.Add(SectionLabel("Impressoras"));
+            content.Children.Add(List(physical));
+        }
+        if (virtuals.Count > 0)
+        {
+            content.Children.Add(SectionLabel("Impressoras virtuais (só geram arquivo)"));
+            content.Children.Add(List(virtuals));
+        }
+        if (physical.Count == 1) rows[0].Row.IsChecked = true;
+        Refresh();
+
+        var footer = new DockPanel { Margin = new Thickness(0, 2, 0, 0), LastChildFill = false };
+        var hint = Text("Leva uns 10 segundos.", 12, Theme.TextMuted);
+        hint.VerticalAlignment = VerticalAlignment.Center;
+        DockPanel.SetDock(hint, Dock.Left);
+        footer.Children.Add(hint);
+        foreach (var button in new[] { ok, cancel })
+        {
+            button.Margin = new Thickness(8, 0, 0, 0);
+            DockPanel.SetDock(button, Dock.Right);
+            footer.Children.Add(button);
+        }
+        content.Children.Add(footer);
 
         ok.Click += (_, _) =>
         {
-            var chosen = boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Option).ToList();
+            var chosen = rows.Where(r => r.Row.IsChecked == true).Select(r => r.Option).ToList();
             Finish(QuestionSlot.Standalone, content, null);
             answer.TrySetResult(chosen);
         };
@@ -744,7 +843,7 @@ public sealed class VerificationView
             answer.TrySetResult(null);
         };
 
-        Begin(QuestionSlot.Standalone, content, () => boxes.FirstOrDefault().Box);
+        Begin(QuestionSlot.Standalone, content, () => rows.FirstOrDefault(r => r.Row.IsChecked == true).Row ?? rows.FirstOrDefault().Row);
         cancellationToken.Register(() =>
         {
             OnUi(() => Withdraw(content));
@@ -752,6 +851,9 @@ public sealed class VerificationView
         });
         return answer.Task;
     }
+
+    /// <summary>Marca o conteúdo de pergunta que já traz as próprias caixas (não ganha a caixa em volta).</summary>
+    private const string BareContent = "bare";
 
     /// <summary>
     /// O cartão "Sua impressora está no Windows": nome e "usar como padrão" editáveis; modelo, porta e driver só leitura (vêm da

@@ -1,3 +1,4 @@
+using AutomationPlatform.Contracts;
 using AutomationPlatform.Diagnostics.Printing.Identification;
 
 namespace AutomationPlatform.Diagnostics.Printing;
@@ -17,8 +18,35 @@ public sealed record ListedPrinter(
 {
     /// <summary>O texto da opção: o nome da fila e o que a identifica, para a pessoa reconhecer a impressora dela.</summary>
     public string Label => Orphan is { } o
-        ? $"{Name} — porta {o.PortName} · sem fila instalada"
+        ? $"{Title} — porta {o.PortName} · sem fila instalada"
         : IsVirtual ? $"{Name} (virtual)" : $"{Name} — {Detail()}";
+
+    /// <summary>O nome curto para a tela: o modelo do USB quando não há fila; senão, o nome da fila.</summary>
+    public string Title => Orphan is { } o ? (o.Identified ? o.ModelText : "Impressora não identificada") : Name;
+
+    /// <summary>As etiquetas sob o nome (porta, modelo); as virtuais não têm.</summary>
+    public IReadOnlyList<string> Tags
+    {
+        get
+        {
+            if (Orphan is { } o) return ["USB", $"Porta {o.PortName}"];
+            if (IsVirtual) return [];
+            var port = string.IsNullOrWhiteSpace(PortName) ? "Sem porta" : $"Porta {PortName}";
+            return Identification switch
+            {
+                { Status: IdentificationStatus.Identified, Source: IdentificationSource.Ieee1284 or IdentificationSource.UsbVidPid } i => [port, i.ModelText],
+                { Status: IdentificationStatus.SerialBridge } => [port, "Serial"],
+                _ => [port]
+            };
+        }
+    }
+
+    /// <summary>A etiqueta de atenção, quando o que se lê do equipamento pede cuidado; null = nenhuma.</summary>
+    public string? Warning => Orphan is not null ? "Conectada, sem driver"
+        : Identification is { Status: IdentificationStatus.Disconnected } ? "Desconectada" : null;
+
+    /// <summary>A opção da escolha "qual impressora?", com o texto do relatório e o que a tela mostra.</summary>
+    public Choice ToChoice() => new(Name, Label, Title, Tags, IsVirtual, Warning);
 
     private string Detail()
     {

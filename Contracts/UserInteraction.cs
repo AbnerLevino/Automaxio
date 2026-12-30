@@ -1,7 +1,13 @@
 namespace AutomationPlatform.Contracts;
 
 /// <summary>Uma opção de uma pergunta de escolha. <see cref="Id"/> é estável; <see cref="Label"/> é o que o usuário lê.</summary>
-public sealed record Choice(string Id, string Label);
+/// <param name="Label">O texto completo da opção (é o que vai para a linha do tempo do relatório).</param>
+/// <param name="Title">O nome curto para a tela; null = o <paramref name="Label"/>.</param>
+/// <param name="Tags">Etiquetas curtas mostradas sob o nome (ex.: "Porta USB002").</param>
+/// <param name="IsVirtual">Impressora que só gera arquivo: a tela a mostra separada das físicas.</param>
+/// <param name="Warning">Uma etiqueta de atenção (ex.: "Conectada, sem driver"); null = nenhuma.</param>
+public sealed record Choice(
+    string Id, string Label, string? Title = null, IReadOnlyList<string>? Tags = null, bool IsVirtual = false, string? Warning = null);
 
 /// <summary>Resposta a um pedido de ação física ("ligue a impressora e me avise").</summary>
 public enum PhysicalActionReply

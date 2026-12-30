@@ -368,6 +368,49 @@
         </Setter>
     </Style>
 
+    <!-- Linha de lista com seleção única (a escolha da impressora): bolinha de rádio à esquerda, fundo azul-claro quando
+         escolhida, cinza bem leve ao passar o mouse. O conteúdo (ícone, nome, etiquetas) vem do código. -->
+    <Style x:Key="RadioButton.ListRow" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Row" Background="Transparent" Padding="14,11,14,11">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Width="16" Height="16" Margin="0,0,12,0" VerticalAlignment="Center">
+                                <Ellipse x:Name="Ring" Stroke="#C7C7CC" StrokeThickness="1.5" Fill="White" />
+                                <Ellipse x:Name="Fill" Fill="{StaticResource Brush.Primary}" Visibility="Collapsed" />
+                                <Ellipse x:Name="Dot" Width="6" Height="6" Fill="White" Visibility="Collapsed" />
+                            </Grid>
+                            <ContentPresenter Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="#08000000" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="#0F007AFF" />
+                            <Setter TargetName="Fill" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Ring" Property="Stroke" Value="{StaticResource Brush.Primary}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Ring" Property="Stroke" Value="{StaticResource Brush.FocusRing}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Caixa de comentário: cantos arredondados e borda azul quando está digitando. -->
     <Style x:Key="TextBox.Comment" TargetType="TextBox">
         <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
