@@ -1,5 +1,6 @@
 using AutomationPlatform.Contracts;
 using AutomationPlatform.Diagnostics.Printing;
+using AutomationPlatform.Platform.Windows.Elevation;
 
 namespace AutomationPlatform.Platform.Windows;
 
@@ -188,9 +189,7 @@ public sealed class DemoPrintingProvider
                 _spooler = ServiceState.Running;
                 return Task.FromResult(new ExecutionResult(ExecutionOutcome.Done));
             case PrinterActionIds.InstallArgoxDriver when _usbDevices.Contains(ArgoxDevice) && _states.All(s => s.PortName != ArgoxPort):
-                _installed = [.. _installed, new InstalledPrinterInfo(ArgoxQueue, ArgoxPort)];
-                _states = [.. _states, new PrinterStateInfo(ArgoxQueue, ArgoxPort, false, 3, 2, false, ArgoxQueue)];
-                return Task.FromResult(new ExecutionResult(ExecutionOutcome.Done, "demonstração: nenhum driver foi instalado de verdade."));
+                return DemoInstallArgoxAsync(cancellationToken);
             case PrinterActionIds.InstallArgoxDriver:
                 return Task.FromResult(new ExecutionResult(ExecutionOutcome.Failed, "demonstração: não há Argox sem fila neste cenário."));
             case PrinterActionIds.RenamePrinter when target is { PrinterName: { } from, NewName: { } to }:
@@ -200,6 +199,35 @@ public sealed class DemoPrintingProvider
             default:
                 return Task.FromResult(new ExecutionResult(ExecutionOutcome.Refused, "essa ação não está na lista de ações permitidas."));
         }
+    }
+
+    /// <summary>
+    /// A instalação simulada leva alguns segundos e conta o andamento pelo mesmo canal da real, para a tela de progresso ter o
+    /// que mostrar. Toda linha diz "(demonstração)": nenhum pacote é lido, nenhuma assinatura é conferida, nada é instalado.
+    /// </summary>
+    private async Task<ExecutionResult> DemoInstallArgoxAsync(CancellationToken ct)
+    {
+        (ActivityStage Stage, string Text, int Wait)[] steps =
+        [
+            (ActivityStage.Package, "(demonstração) Pacote do driver da Argox OS-214 plus", 400),
+            (ActivityStage.Signature, "(demonstração) Conferindo a assinatura de Argox.cat…", 900),
+            (ActivityStage.Signature, "(demonstração) Assinatura válida: Seagull Software, LLC", 500),
+            (ActivityStage.Install, "(demonstração) pnputil /add-driver argox.inf /install", 1200),
+            (ActivityStage.Install, "(demonstração) Adicionando o pacote de driver: argox.inf", 1500),
+            (ActivityStage.Install, "(demonstração) Pacote de driver adicionado com êxito.", 900),
+            (ActivityStage.Install, "(demonstração) pnputil terminou com o código 0", 400),
+            (ActivityStage.Queue, "(demonstração) Esperando a impressora aparecer no Windows…", 1500),
+            (ActivityStage.Queue, $"(demonstração) Fila '{ArgoxQueue}' pronta na {ArgoxPort}", 400),
+            (ActivityStage.Done, "(demonstração) Instalação terminada. Agora a conferência relê o Windows.", 300)
+        ];
+        foreach (var (stage, text, wait) in steps)
+        {
+            ElevatedActivity.Report(stage, text);
+            if (ElevatedActivity.HasListeners) await Task.Delay(wait, ct);
+        }
+        _installed = [.. _installed, new InstalledPrinterInfo(ArgoxQueue, ArgoxPort)];
+        _states = [.. _states, new PrinterStateInfo(ArgoxQueue, ArgoxPort, false, 3, 2, false, ArgoxQueue)];
+        return new ExecutionResult(ExecutionOutcome.Done, "demonstração: nenhum driver foi instalado de verdade.");
     }
 
     /// <summary>"Pode administrar a fila?": no cenário "-admin", não (renomear passa pelo executor simulado, com o aviso no cartão).</summary>

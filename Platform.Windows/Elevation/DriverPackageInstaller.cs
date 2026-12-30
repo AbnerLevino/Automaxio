@@ -119,15 +119,29 @@ public sealed class WindowsDriverPackageInstaller : IDriverPackageInstaller
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(PnpUtilTimeout);
-            var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
-            var error = process.StandardError.ReadToEndAsync(timeout.Token);
-            try { await process.WaitForExitAsync(timeout.Token); }
+            // Linha por linha (não tudo no fim): cada linha também vai, ao vivo, para a tela de progresso.
+            var text = new System.Text.StringBuilder();
+            async Task Pump(StreamReader reader)
+            {
+                while (await reader.ReadLineAsync(timeout.Token) is { } line)
+                {
+                    lock (text) text.AppendLine(line);
+                    ElevatedActivity.Report(ActivityStage.Install, line);
+                }
+            }
+            var output = Pump(process.StandardOutput);
+            var error = Pump(process.StandardError);
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+                await Task.WhenAll(output, error);
+            }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 return new PnpUtilRun(null, "", "o pnputil demorou demais e foi abandonado; confira o resultado.");
             }
 
-            return new PnpUtilRun(process.ExitCode, $"{await output}{await error}".Trim());
+            return new PnpUtilRun(process.ExitCode, text.ToString().Trim());
         }
     }
 }

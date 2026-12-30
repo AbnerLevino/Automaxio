@@ -116,12 +116,22 @@ public sealed class ElevatedActionRunner(
         if (!ExecutableTrust.Check(inf, drivers.Acl).Trusted || !ExecutableTrust.Check(catalog, drivers.Acl).Trusted)
             return (ElevatedProtocol.PackageNotTrusted, null);
 
+        // O andamento vai ao vivo para a tela de progresso (só leitura; quem decide o resultado é a conferência).
+        ElevatedActivity.Report(ActivityStage.Package, extracted is null
+            ? $"Pacote do driver em {root}" : $"Pacote do driver tirado de dentro do Automaxion para {root}");
+        ElevatedActivity.Report(ActivityStage.Signature, $"Conferindo a assinatura de {package.Catalog}…");
         var signature = drivers.Installer.VerifySignature(catalog);
         if (!signature.Valid || !string.Equals(signature.Signer, package.Signer, StringComparison.Ordinal))
+        {
+            ElevatedActivity.Report(ActivityStage.Signature, $"A assinatura não confere ({signature.Detail}). Nada foi instalado.");
             return (ElevatedProtocol.PackageNotTrusted, null);
+        }
+        ElevatedActivity.Report(ActivityStage.Signature, $"Assinatura válida: {signature.Signer}");
 
         var started = DateTime.Now;   // o log do Windows grava a hora local
+        ElevatedActivity.Report(ActivityStage.Install, $"pnputil /add-driver {package.Inf} /install");
         var run = await drivers.Installer.AddAndInstallAsync(inf, ct);
+        ElevatedActivity.Report(ActivityStage.Install, run.ExitCode is { } code ? $"pnputil terminou com o código {code}" : run.Failure ?? "o pnputil não terminou");
         var report = new ElevatedReport
         {
             PnpUtilExitCode = run.ExitCode, PnpUtilOutput = Cap(run.Output), PnpUtilFailure = run.Failure, QueueDriver = package.QueueDriver
@@ -141,9 +151,12 @@ public sealed class ElevatedActionRunner(
         if (drivers is { Spooler: { } system, Devices: { } devices, Queues: { } queues }
             && drivers.Catalog.FindByAction(request.ActionId) is { } model)
         {
+            ElevatedActivity.Report(ActivityStage.Queue, "Esperando a impressora aparecer no Windows…");
             var provision = await new QueueProvisioner(system, devices, queues, drivers.Delay).ProvisionAsync(model, ct);
+            ElevatedActivity.Report(ActivityStage.Queue, provision.Detail);
             report = report with { QueueOutcome = provision.Outcome.ToString(), QueueDetail = provision.Detail };
         }
+        ElevatedActivity.Report(ActivityStage.Done, "Instalação terminada. Agora a conferência relê o Windows.");
         return (ElevatedProtocol.Done, report);
     }
 
