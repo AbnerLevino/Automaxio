@@ -337,6 +337,7 @@ public partial class MainWindow : Window
             VerificationHost.Child = board.Root;
             frame = new VerificationFrame(board, text => HeaderSubtitle.Text = text, ShowProtocol, ShowConversationBelowBoard);
             board.Changed += () => OnBoardChanged(board);
+            board.PrinterTools = PrinterToolRows;
             EnterVerification();
             ShowTrail(JourneyStage.Choose);
         }

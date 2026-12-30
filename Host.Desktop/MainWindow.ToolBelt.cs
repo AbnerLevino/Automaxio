@@ -83,9 +83,13 @@ public partial class MainWindow
         return [.. admin.Where(t => t.Id is not (QuickTools.EventsOperational or QuickTools.EventsAdmin)).Select(t => Row(t)), events];
     }
 
+    /// <summary>Os atalhos da impressora escolhida (o "Mais" do header e a impressora instalada no fim do atendimento).</summary>
+    private IReadOnlyList<HoverMenuRow> PrinterToolRows() =>
+        QuickTools.All.Where(t => t.Group == QuickToolGroup.Printer).Select(t => Row(t)).ToList();
+
     private IReadOnlyList<HoverMenuRow> MoreRows()
     {
-        var printer = QuickTools.All.Where(t => t.Group == QuickToolGroup.Printer).Select(t => Row(t)).ToList();
+        var printer = PrinterToolRows();
         HoverMenuRow copy = new("Copiar protocolo", _protocol, DisabledReason: _protocol is null ? "O protocolo aparece quando o atendimento começa." : null,
             OnClick: CopyProtocol);
         return

@@ -522,12 +522,26 @@ public sealed class VerificationView
             hero.Children.Add(tile);
             var words = new StackPanel();
             words.Children.Add(Text("Atendimento concluído", 12, Theme.StatusOk, FontWeights.SemiBold));
-            var end = Text(told, 21, Theme.Text, FontWeights.SemiBold, new Thickness(0, 3, 0, 0));
+            // O resultado em palavras da pessoa: só "certinha" é "imprimindo"; o resto diz que ainda não saiu certo.
+            var printed = told.EndsWith("Saiu certinha", StringComparison.Ordinal);
+            var who = ChosenPrinter is { } chosen && DriverCatalog.Default.Models.FirstOrDefault(m => chosen.StartsWith(m.DisplayName, StringComparison.OrdinalIgnoreCase)) is { } m
+                ? m.Manufacturer : "impressora";
+            var end = Text(printed ? $"Sua {who} está instalada e imprimindo" : "Ainda não saiu certo", 21, Theme.Text, FontWeights.SemiBold, new Thickness(0, 3, 0, 0));
+            if (!printed)
+            {
+                tile = Tile("", Theme.TileOrange, 40);
+                tile.Margin = new Thickness(0, 2, 14, 0);
+                tile.VerticalAlignment = VerticalAlignment.Top;
+                hero.Children.Clear();
+                DockPanel.SetDock(tile, Dock.Left);
+                hero.Children.Add(tile);
+            }
             AutomationProperties.SetHeadingLevel(end, AutomationHeadingLevel.Level2);
             words.Children.Add(end);
             words.Children.Add(Text("O resultado e a avaliação estão logo abaixo.", 13, Theme.TextMuted, margin: new Thickness(0, 6, 0, 0)));
             hero.Children.Add(words);
             _right.Children.Add(hero);
+            InstalledPrinterTile();
             return;
         }
 
@@ -1198,6 +1212,61 @@ public sealed class VerificationView
         return answer.Task;
     }
 
+    /// <summary>Os atalhos da impressora escolhida (fila, propriedades...), os mesmos do header; a janela fornece.</summary>
+    public Func<IReadOnlyList<HoverMenuRow>>? PrinterTools { get; set; }
+
+    /// <summary>
+    /// No fim do atendimento: a impressora como aparece no painel de impressoras do Windows (ícone grande, nome, "Pronta · porta",
+    /// "Padrão"), para a pessoa ver que ela está instalada. Clicar ou passar o mouse abre os mesmos atalhos da impressora do header.
+    /// </summary>
+    private void InstalledPrinterTile()
+    {
+        if (_board is not { } board || ChosenPrinter is not { } name) return;
+        var row = board.Printers.FirstOrDefault(p => p.Name == name);
+        var port = board.Connections.FirstOrDefault(c => c.PrinterName == name)?.Port ?? ActivePort();
+
+        var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        info.Children.Add(Text(name, 15, Theme.Text, FontWeights.SemiBold));
+        var state = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+        state.Children.Add(StatusDot(StepStatus.Healthy));
+        state.Children[^1].SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 6, 0));
+        state.Children.Add(Text(port is null ? "Pronta" : $"Pronta · Porta {port}", 12.5, Theme.TextMuted));
+        if (row?.IsDefault == true)
+        {
+            var standard = Pill("Padrão", Theme.PrimaryText, Theme.PrimarySoft);
+            standard.Margin = new Thickness(8, 0, 0, 0);
+            state.Children.Add(standard);
+        }
+        info.Children.Add(state);
+
+        var icon = new Border
+        {
+            Width = 56, Height = 56, CornerRadius = new CornerRadius(14), Margin = new Thickness(0, 0, 16, 0),
+            Background = new LinearGradientBrush(Color.FromRgb(0x5A, 0xC8, 0xFA), Color.FromRgb(0x00, 0x7A, 0xFF), 60),
+            Child = new TextBlock { Text = "", FontFamily = Theme.Icons, FontSize = 28, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+        };
+        var more = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        more.Children.Add(Text("Opções", 12.5, Theme.PrimaryText));
+        more.Children.Add(new TextBlock { Text = "", FontFamily = Theme.Icons, FontSize = 9, Foreground = Theme.PrimaryText, Margin = new Thickness(5, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+
+        var line = new DockPanel();
+        DockPanel.SetDock(icon, Dock.Left);
+        line.Children.Add(icon);
+        DockPanel.SetDock(more, Dock.Right);
+        line.Children.Add(more);
+        line.Children.Add(info);
+
+        var tile = new Button { Style = Theme.TileButton, Content = line, Padding = new Thickness(16, 14, 16, 14) };
+        AutomationProperties.SetName(tile, $"{name}: pronta. Abre as opções da impressora.");
+        AutomationProperties.SetAutomationId(tile, "installed-printer");
+
+        var host = new StackPanel();
+        host.Children.Add(SectionLabel("Impressora instalada"));
+        host.Children.Add(tile);
+        if (PrinterTools is { } tools) _ = new HoverMenu(host, tile, tools);
+        _right.Children.Add(host);
+    }
+
     /// <summary>"Resumo do atendimento" e "Relatório" (tela 5): o que foi feito e conferido, e onde o relatório fica.</summary>
     private void AttendanceSummary(GuidedBoard? board)
     {
@@ -1336,8 +1405,8 @@ public sealed class VerificationView
 
     /// <summary>
     /// "Qual impressora?" (tela 1 do desenho): uma linha por impressora com bolinha de seleção, ícone, nome e etiquetas; as
-    /// virtuais separadas embaixo; "Cancelar" e "Verificar a …" à direita. Uma impressora por vez (com uma física só, ela já
-    /// vem marcada). O texto completo de cada opção continua sendo o que vai para o relatório.
+    /// virtuais separadas embaixo; "Cancelar" e "Verificar a …" à direita. Uma impressora por vez, e nenhuma vem marcada.
+    /// O texto completo de cada opção continua sendo o que vai para o relatório.
     /// </summary>
     public Task<IReadOnlyList<Choice>?> AskManyAsync(string text, IReadOnlyList<Choice> options, CancellationToken cancellationToken)
     {
@@ -1410,7 +1479,7 @@ public sealed class VerificationView
             content.Children.Add(SectionLabel("Impressoras virtuais (só geram arquivo)"));
             content.Children.Add(List(virtuals));
         }
-        if (physical.Count == 1) rows[0].Row.IsChecked = true;
+        // Nada vem marcado (decisão do autor): a pessoa escolhe; até lá, "Continuar" fica apagado.
         Refresh();
 
         var footer = new DockPanel { Margin = new Thickness(0, 2, 0, 0), LastChildFill = false };
