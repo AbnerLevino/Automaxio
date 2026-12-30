@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
 using AutomationPlatform.Contracts;
@@ -49,16 +50,18 @@ public sealed class VerificationView
 
     public VerificationView()
     {
-        _grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5, GridUnitType.Star), MinWidth = 300 });
-        _grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4, GridUnitType.Star), MinWidth = 260 });
+        // Estilo de app do macOS (docs/superpowers/specs/2026-12-30-redesenho-macos-design.md): a ação na coluna larga da
+        // esquerda; as verificações e a impressora, compactas, na coluna estreita da direita.
+        _grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 380 });
+        _grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(AsideWidth), MinWidth = 280 });
         _grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        _leftHost = new Border { Style = Theme.BoardCard, Padding = new Thickness(18, 16, 18, 14), VerticalAlignment = VerticalAlignment.Top, Child = _left };
+        _leftHost = new Border { VerticalAlignment = VerticalAlignment.Top, Child = _left };
         AutomationProperties.SetName(_leftHost, "Verificações");
         AutomationProperties.SetAutomationId(_leftHost, "verification-left");
 
-        _rightHost = new StackPanel { Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+        _rightHost = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
         _rightHost.Children.Add(_right);
         AutomationProperties.SetName(_rightHost, "O que encontrei");
         AutomationProperties.SetAutomationId(_rightHost, "verification-right");
@@ -71,13 +74,16 @@ public sealed class VerificationView
         _root = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Padding = new Thickness(18, 14, 18, 18),
-            Content = new Grid { Children = { _grid }, MaxWidth = 1180 }
+            Padding = new Thickness(16, 16, 16, 22),
+            Content = new Grid { Children = { _grid }, MaxWidth = (double)Application.Current.FindResource("HeaderMaxWidth") }
         };
         _root.SizeChanged += (_, e) => Arrange(e.NewSize.Width);
         Arrange(StackBelow + 1);
         Render();
     }
+
+    /// <summary>Largura da coluna das verificações (a da direita).</summary>
+    private const double AsideWidth = 330;
 
     public FrameworkElement Root => _root;
 
@@ -94,19 +100,19 @@ public sealed class VerificationView
 
     // ---------- layout ----------
 
-    /// <summary>Duas colunas quando cabe; uma sobre a outra em janela estreita (nada fica cortado nem exige rolar para os lados).</summary>
+    /// <summary>A ação à esquerda e as verificações à direita quando cabe; em janela estreita, as verificações descem.</summary>
     private void Arrange(double width)
     {
         var stacked = width < StackBelow;
-        _grid.ColumnDefinitions[1].Width = stacked ? new GridLength(0) : new GridLength(4, GridUnitType.Star);
-        _grid.ColumnDefinitions[1].MinWidth = stacked ? 0 : 260;
-        _grid.ColumnDefinitions[0].MinWidth = stacked ? 0 : 300;
+        _grid.ColumnDefinitions[1].Width = stacked ? new GridLength(0) : new GridLength(AsideWidth);
+        _grid.ColumnDefinitions[1].MinWidth = stacked ? 0 : 280;
+        _grid.ColumnDefinitions[0].MinWidth = stacked ? 0 : 380;
 
-        Grid.SetRow(_leftHost, 0);
-        Grid.SetColumn(_leftHost, 0);
-        Grid.SetRow(_rightHost, stacked ? 1 : 0);
-        Grid.SetColumn(_rightHost, stacked ? 0 : 1);
-        _rightHost.Margin = stacked ? new Thickness(0, 14, 0, 0) : new Thickness(16, 0, 0, 0);
+        Grid.SetRow(_rightHost, 0);
+        Grid.SetColumn(_rightHost, 0);
+        Grid.SetRow(_leftHost, stacked ? 1 : 0);
+        Grid.SetColumn(_leftHost, stacked ? 0 : 1);
+        _leftHost.Margin = stacked ? new Thickness(0, 16, 0, 0) : new Thickness(20, 0, 0, 0);
     }
 
     private void Render()
@@ -133,7 +139,7 @@ public sealed class VerificationView
     /// <summary>A impressora física escolhida que já é fila no Windows (os atalhos da impressora abrem nela); null = nenhuma.</summary>
     public string? ChosenPrinter => _board?.Printers.FirstOrDefault(p => !p.IsVirtual)?.Name;
 
-    // ---------- coluna da esquerda: as verificações ----------
+    // ---------- coluna da direita: as verificações (lista agrupada compacta) e a impressora ----------
 
     private void RenderLeft()
     {
@@ -142,90 +148,109 @@ public sealed class VerificationView
         var counts = board?.Counts ?? new StepCounts(0, 0, 0, 0);
         var recheck = board?.IsRecheck == true;
         var verifying = board is null || board.IsVerifying || board.Steps.Count == 0;
-
-        // Enquanto roda, diz quantas já foram ("3 de 7"); quando termina, diz quantas foram.
-        var progress = board is { ExpectedSteps: > 0 } ? $" {counts.Healthy + counts.Problem + counts.NotEvaluable} de {board.ExpectedSteps}" : "";
-        // Antes da primeira verificação a pessoa escolhe a impressora: ainda não há o que dizer sobre "verificando".
         var choosing = board is { Steps.Count: 0 } && _pending is not null;
-        var title = choosing ? "Escolha a impressora"
-            : verifying
-            ? (recheck ? "Conferindo de novo…" : "Verificando…") + progress
+
+        // Título e contagem numa linha só: "Verifiquei 7 pontos ............ 6 ok · 1 com problema".
+        var header = new DockPanel { Margin = new Thickness(2, 0, 2, 7) };
+        var tally = new TextBlock { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Bottom, Foreground = Theme.TextMuted };
+        DockPanel.SetDock(tally, Dock.Right);
+        if (verifying && board is { ExpectedSteps: > 0 })
+            tally.Text = $"{counts.Healthy + counts.Problem + counts.NotEvaluable} de {board.ExpectedSteps}";
+        else
+        {
+            void Add(int n, string what, Brush color)
+            {
+                if (n == 0) return;
+                if (tally.Inlines.Count > 0) tally.Inlines.Add(new Run(" · "));
+                tally.Inlines.Add(new Run($"{n} {what}") { Foreground = color });
+            }
+            Add(counts.Healthy, "ok", Theme.StatusOk);
+            Add(counts.Problem, "com problema", Theme.StatusProblem);
+            Add(counts.NotEvaluable, "não deu para ver", Theme.StatusUnknown);
+        }
+        header.Children.Add(tally);
+        var title = choosing ? "Verificações"
+            : verifying ? (recheck ? "Conferindo de novo…" : "Verificando…")
             : recheck ? $"Conferi de novo os {counts.Total} pontos" : $"Verifiquei {counts.Total} pontos";
-        _left.Children.Add(Text(title, 17, Theme.Text, FontWeights.SemiBold));
+        header.Children.Add(Text(title, 12, Theme.TextMuted, FontWeights.SemiBold));
+        _left.Children.Add(header);
+
+        // O problema primeiro (depois de verificar tudo); enquanto roda, na ordem em que acontece.
+        var steps = board?.Steps ?? [];
+        var ordered = verifying ? steps : steps.OrderBy(s => s.Status switch { StepStatus.Problem => 0, StepStatus.NotEvaluable => 1, _ => 2 }).ToList();
+        var list = new StackPanel();
+        AutomationProperties.SetName(list, "Lista das verificações");
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            if (i > 0) list.Children.Add(Hairline(ordered[i - 1].Status == StepStatus.Problem ? 0 : 40));
+            list.Children.Add(StepLine(ordered[i]));
+        }
+        if (ordered.Count == 0)
+            list.Children.Add(Text(choosing ? "Ainda não verifiquei nada: primeiro você escolhe a impressora." : "Começando…",
+                12.5, Theme.TextMuted, margin: new Thickness(14, 12, 14, 12)));
+        _left.Children.Add(Box(list));
 
         // "Nada foi mudado" só vale até a primeira correção: depois dela, a leitura é a conferência.
-        var support = choosing ? "Ainda não verifiquei nada: primeiro você marca o que eu devo analisar."
-            : board?.HasApplied == true || recheck
-            ? "Li o computador de novo para ver o que a correção mudou."
+        var support = choosing ? null
+            : board?.HasApplied == true || recheck ? "Li o computador de novo para ver o que a correção mudou."
             : "Só observei até aqui: nada foi mudado no seu computador.";
-        _left.Children.Add(Text(support, 12.5, Theme.TextMuted, margin: new Thickness(0, 3, 0, 0)));
+        if (support is not null) _left.Children.Add(Text(support, 11.5, Theme.TextMuted, margin: new Thickness(2, -6, 2, 14)));
 
-        if (counts.Healthy + counts.Problem + counts.NotEvaluable > 0)
-        {
-            var pills = new WrapPanel { Margin = new Thickness(0, 10, 0, 4) };
-            if (counts.Healthy > 0) pills.Children.Add(Pill($"{counts.Healthy} ok", Theme.StatusOk, Theme.StatusOkSoft));
-            if (counts.Problem > 0) pills.Children.Add(Pill($"{counts.Problem} com problema", Theme.StatusProblem, Theme.StatusProblemSoft));
-            if (counts.NotEvaluable > 0) pills.Children.Add(Pill($"{counts.NotEvaluable} não deu para ver", Theme.StatusUnknown, Theme.StatusUnknownSoft));
-            _left.Children.Add(pills);
-        }
-
-        var steps = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-        AutomationProperties.SetName(steps, "Lista das verificações");
-        foreach (var step in board?.Steps ?? []) steps.Children.Add(StepLine(step));
-        _left.Children.Add(steps);
+        AddConnections(board);
     }
 
     private FrameworkElement StepLine(StepRow step)
     {
         var running = step.Status == StepStatus.Running;
-        var (glyph, fg, bg, spoken) = Look(step.Status);
+        var problem = step.Status == StepStatus.Problem;
+        var (_, _, _, spoken) = Look(step.Status);
 
-        var icon = new Border
+        var dot = StatusDot(step.Status);
+        dot.Margin = new Thickness(0, 1, 10, 0);
+        dot.VerticalAlignment = VerticalAlignment.Top;
+        AutomationProperties.SetName(dot, $"{step.Label}: {spoken}");
+        if (running) Motion.Pulse(dot);
+
+        var name = new WrapPanel();
+        name.Children.Add(new TextBlock
         {
-            Width = 28, Height = 28, CornerRadius = new CornerRadius(14), Background = bg, VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 2, 12, 0),
-            Child = new TextBlock
-            {
-                Text = glyph, Foreground = fg, FontWeight = FontWeights.Bold, FontSize = 14,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-            }
-        };
-        AutomationProperties.SetName(icon, $"{step.Label}: {spoken}");
-        if (running) Motion.Pulse(icon);
-
-        var name = new StackPanel { Orientation = Orientation.Horizontal };
-        name.Children.Add(new TextBlock { Text = step.Label, FontWeight = FontWeights.SemiBold, FontSize = 13.5, Foreground = Theme.Text, VerticalAlignment = VerticalAlignment.Center });
+            Text = step.Label, FontSize = 13, Foreground = Theme.Text, VerticalAlignment = VerticalAlignment.Center,
+            FontWeight = problem ? FontWeights.SemiBold : FontWeights.Normal
+        });
         if (step.Change != StepChange.None)
         {
             var tag = Pill(step.Change == StepChange.Corrected ? "corrigido agora" : "resolvido agora", Theme.StatusOk, Theme.StatusOkSoft);
-            tag.Margin = new Thickness(8, 0, 0, 0);
+            tag.Margin = new Thickness(6, 0, 0, 0);
             name.Children.Add(tag);
         }
 
-        var sentence = new TextBlock
-        {
-            Text = SentenceOf(step), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 0),
-            Foreground = step.Status switch
-            {
-                StepStatus.Problem => Theme.StatusProblem,
-                StepStatus.NotEvaluable => Theme.StatusUnknown,
-                _ => Theme.TextMuted
-            }
-        };
-        if (running) Motion.Pulse(sentence);
-
-        var text = new StackPanel();
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(name);
-        text.Children.Add(sentence);
+        // O que está ok fica só com o nome (compacto); o resto diz o que foi visto.
+        if (step.Status != StepStatus.Healthy)
+        {
+            var sentence = new TextBlock
+            {
+                Text = SentenceOf(step), FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 0),
+                Foreground = step.Status switch
+                {
+                    StepStatus.Problem => Theme.Warning,
+                    StepStatus.NotEvaluable => Theme.StatusUnknown,
+                    _ => Theme.TextMuted
+                }
+            };
+            if (running) Motion.Pulse(sentence);
+            text.Children.Add(sentence);
+        }
 
-        var line = new Grid { Margin = new Thickness(0, 0, 0, 2) };
+        var line = new Grid();
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition());
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         line.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetColumn(text, 1);
-        line.Children.Add(icon);
+        line.Children.Add(dot);
         line.Children.Add(text);
 
         if (!running && step.Detail is { } detail)
@@ -233,8 +258,9 @@ public sealed class VerificationView
             var open = _open.Contains(step.Key);
             var more = new Button
             {
-                Content = open ? GuidedSpeech.SeeLess : GuidedSpeech.SeeMore, Style = Theme.LinkButton, VerticalAlignment = VerticalAlignment.Top,
-                Tag = step.Key, Margin = new Thickness(6, 0, 0, 0)
+                Content = new TextBlock { Text = open ? "" : "", FontFamily = Theme.Icons, FontSize = 10, Foreground = Theme.TextMuted },
+                Style = Theme.LinkButton, Padding = new Thickness(7, 5, 7, 5), VerticalAlignment = VerticalAlignment.Top,
+                Tag = step.Key, Margin = new Thickness(6, -2, 0, 0), ToolTip = open ? "Esconder o que foi lido" : "Ver o que foi lido"
             };
             AutomationProperties.SetAutomationId(more, $"btn-see-more-{step.Key}");
             AutomationProperties.SetName(more, $"{(open ? "Ver menos" : "Ver mais")}: {step.Label}");
@@ -250,19 +276,19 @@ public sealed class VerificationView
             if (open)
             {
                 var terminal = Terminal(step, detail).Root;
+                terminal.Margin = new Thickness(0, 8, 0, 2);
                 Grid.SetRow(terminal, 1);
-                Grid.SetColumn(terminal, 1);
-                Grid.SetColumnSpan(terminal, 2);
+                Grid.SetColumn(terminal, 0);
+                Grid.SetColumnSpan(terminal, 3);
                 line.Children.Add(terminal);
             }
         }
 
-        // Uma linha fina separa cada verificação da próxima.
-        return new Border
-        {
-            BorderBrush = Theme.Border, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 8, 0, 8), Child = line
-        };
+        // O problema ganha o fundo laranja-claro de destaque (como a linha selecionada de uma lista do macOS, em tom de alerta).
+        return new Border { Padding = new Thickness(14, 9, 8, 9), Background = problem ? ProblemRowBackground : Brushes.Transparent, Child = line };
     }
+
+    private static readonly Brush ProblemRowBackground = Frozen(Color.FromArgb(0x14, 0xFF, 0x95, 0x00));
 
     private static string SentenceOf(StepRow step) => step.Status switch
     {
@@ -290,7 +316,29 @@ public sealed class VerificationView
         _ => (RunningGlyph, Theme.PrimaryText, Theme.PrimarySoft, "verificando")
     };
 
-    // ---------- coluna da direita: o que foi encontrado ----------
+    /// <summary>A bolinha de status: ✓ verde, ! laranja, — cinza, ou azul enquanto verifica.</summary>
+    private static Border StatusDot(StepStatus status)
+    {
+        var (fill, glyph, icon) = status switch
+        {
+            StepStatus.Healthy => (Theme.TileGreen, "", true),
+            StepStatus.Problem => (Theme.TileOrange, "!", false),
+            StepStatus.NotEvaluable => (Theme.TileGray, "—", false),
+            _ => (Theme.Primary, "", false)
+        };
+        return new Border
+        {
+            Width = 17, Height = 17, CornerRadius = new CornerRadius(8.5), Background = fill,
+            Child = new TextBlock
+            {
+                Text = glyph, Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = icon ? 8.5 : 11,
+                FontFamily = icon ? Theme.Icons : SystemFonts.MessageFontFamily,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+    }
+
+    // ---------- coluna da esquerda: a ação (o que foi encontrado e o que fazer) ----------
 
     private void RenderRight()
     {
@@ -302,16 +350,16 @@ public sealed class VerificationView
         {
             var choosing = board is { Steps.Count: 0 } && _pending is not null;
             _right.Children.Add(choosing
-                ? Heading("Qual impressora?", "Veja o que o computador mostra de cada uma e marque as que você quer que eu analise.")
+                ? Heading("Qual impressora não está imprimindo?", "Veja o que o computador mostra de cada uma e marque as que você quer que eu analise.")
                 : Heading(
                     board?.IsRecheck == true ? "Conferindo de novo" : "O que encontrei",
                     board?.IsRecheck == true ? "Estou lendo o computador de novo para ver o que a correção mudou." : "Ainda estou verificando. Mostro aqui o que eu encontrar."));
-            AddConnections(board);
             if (board is { IsRecheck: true, Actions.Count: > 0 }) _right.Children.Add(ActionsCard(board));
             Standalone(ref placed);
             return;
         }
 
+        var active = board.Causes.FirstOrDefault(c => c.IsActive);
         if (board.ResolvedByReading)
             _right.Children.Add(Heading("Pelo que o computador mostra, está resolvido",
                 "Esta é a leitura do computador. Falta você confirmar que voltou a imprimir."));
@@ -320,14 +368,31 @@ public sealed class VerificationView
         else if (board.NoCauseFound)
             _right.Children.Add(Heading("O que encontrei", board.Counts.Healthy == 0 ? "Não deu para verificar nada."
                 : board.Counts.NotEvaluable > 0 ? "Nenhum problema nos pontos que deu para ver." : "Nenhum problema nos pontos verificados."));
-        else
+        else if (active is null)
             _right.Children.Add(Heading("O que encontrei", "Em ordem: primeiro o que impede de imprimir"));
 
-        AddConnections(board);
         if (board.Actions.Count > 0) _right.Children.Add(ActionsCard(board));
 
+        // A causa ativa é o centro da tela; as outras ficam numa lista curta embaixo ("depois desta", "só um aviso").
         var number = 0;
-        foreach (var cause in board.Causes) _right.Children.Add(CauseCard(++number, cause, ref placed));
+        var others = new List<(int Number, RankedCause Cause)>();
+        foreach (var cause in board.Causes)
+        {
+            number++;
+            if (cause.IsActive) _right.Children.Add(CauseCard(number, cause, ref placed));
+            else others.Add((number, cause));
+        }
+        if (others.Count > 0)
+        {
+            _right.Children.Add(SectionLabel(active is null ? "Também encontrei" : "Depois desta"));
+            var list = new StackPanel();
+            for (var i = 0; i < others.Count; i++)
+            {
+                if (i > 0) list.Children.Add(Hairline(44));
+                list.Children.Add(OtherCause(others[i].Number, others[i].Cause));
+            }
+            _right.Children.Add(Box(list));
+        }
 
         if (board.NoCauseFound) _right.Children.Add(NoCauseCard(ref placed));
         else if (board.IsRecheck && (_pending is { Slot: QuestionSlot.Closing } || _answered.ContainsKey(QuestionSlot.Closing)))
@@ -337,7 +402,7 @@ public sealed class VerificationView
 
         if (board.Causes.Any(c => c.IsBlocking))
             _right.Children.Add(Text("Se nada disso resolver, o atendimento vai ao suporte com tudo o que foi verificado.",
-                12.5, Theme.TextMuted, margin: new Thickness(2, 2, 0, 0)));
+                12, Theme.TextMuted, margin: new Thickness(2, 0, 0, 0)));
     }
 
     /// <summary>
@@ -348,8 +413,8 @@ public sealed class VerificationView
     {
         if (board is null || board.Connections.Count == 0) return;
 
-        var body = new StackPanel();
-        body.Children.Add(Text("Impressora ligada por USB", 12.5, Theme.TextMuted, FontWeights.SemiBold));
+        _left.Children.Add(SectionLabel("Impressora ligada por USB"));
+        var list = new StackPanel();
         for (var i = 0; i < board.Connections.Count; i++)
         {
             var card = board.Connections[i];
@@ -360,92 +425,107 @@ public sealed class VerificationView
                 _ => (Theme.StatusUnknown, Theme.StatusUnknownSoft)
             };
 
-            var item = new StackPanel { Margin = new Thickness(0, i == 0 ? 8 : 14, 0, 0) };
-            item.Children.Add(Pill(card.Tag, fg, bg));
-            item.Children.Add(Text(card.Headline, 16, Theme.Text, FontWeights.SemiBold, new Thickness(0, 2, 0, 0)));
-            item.Children.Add(Text($"Fila \"{card.PrinterName}\"" + (card.Port is null ? "" : $" · porta {card.Port}"), 12.5, Theme.TextMuted, margin: new Thickness(0, 2, 0, 0)));
-            item.Children.Add(Text(card.Source, 13, Theme.TextMuted, margin: new Thickness(0, 4, 0, 0)));
+            var info = new StackPanel();
+            info.Children.Add(Text(card.Headline, 13, Theme.Text, FontWeights.SemiBold));
+            info.Children.Add(Text($"Fila \"{card.PrinterName}\"" + (card.Port is null ? "" : $" · porta {card.Port}"), 11.5, Theme.TextMuted, margin: new Thickness(0, 2, 0, 0)));
+            info.Children.Add(Text(card.Source, 11.5, Theme.TextMuted, margin: new Thickness(0, 3, 0, 0)));
             if (card.Note is not null)
-                item.Children.Add(Text(card.Note, 13, card.Tone == ConnectionTone.Warning ? Theme.Warning : Theme.TextMuted, FontWeights.Normal, new Thickness(0, 4, 0, 0)));
-            AutomationProperties.SetName(item, $"{card.Tag}: {card.Headline}, fila {card.PrinterName}");
-            body.Children.Add(item);
+                info.Children.Add(Text(card.Note, 11.5, card.Tone == ConnectionTone.Warning ? Theme.Warning : Theme.TextMuted, margin: new Thickness(0, 3, 0, 0)));
+            var tag = Pill(card.Tag, fg, bg);
+            tag.Margin = new Thickness(0, 6, 0, 0);
+            info.Children.Add(tag);
+
+            var row = new DockPanel { Margin = new Thickness(14, 11, 14, 11) };
+            var tile = Tile("", Theme.TileBlue, 28);
+            tile.Margin = new Thickness(0, 0, 11, 0);
+            tile.VerticalAlignment = VerticalAlignment.Top;
+            DockPanel.SetDock(tile, Dock.Left);
+            row.Children.Add(tile);
+            row.Children.Add(info);
+            AutomationProperties.SetName(row, $"{card.Tag}: {card.Headline}, fila {card.PrinterName}");
+            if (i > 0) list.Children.Add(Hairline(53));
+            list.Children.Add(row);
         }
-        _right.Children.Add(new Border { Style = Theme.BoardCard, Margin = new Thickness(0, 0, 0, 12), Child = body });
+        _left.Children.Add(Box(list));
     }
 
-    /// <summary>Pergunta que não achou onde se pendurar (ex.: "quais impressoras?") ganha um cartão próprio.</summary>
+    /// <summary>Pergunta que não achou onde se pendurar (ex.: "quais impressoras?") ganha uma caixa própria.</summary>
     private void Standalone(ref bool placed)
     {
         if (placed || _pending is null) return;
-        var card = new Border { Style = Theme.BoardCard, Margin = new Thickness(0, 0, 0, 12), BorderBrush = Theme.Primary, BorderThickness = new Thickness(2) };
-        card.Child = _pending.Content;
+        var card = Box(_pending.Content, new Thickness(18, 16, 18, 16));
+        card.BorderBrush = Theme.PrimaryBorder;
         _right.Children.Add(card);
         placed = true;
     }
 
     private static FrameworkElement Heading(string title, string subtitle)
     {
-        var panel = new StackPanel { Margin = new Thickness(2, 2, 0, 12) };
-        var heading = Text(title, 17, Theme.Text, FontWeights.SemiBold);
+        var panel = new StackPanel { Margin = new Thickness(2, 0, 0, 14) };
+        var heading = Text(title, 21, Theme.Text, FontWeights.SemiBold);
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
         panel.Children.Add(heading);
-        panel.Children.Add(Text(subtitle, 12.5, Theme.TextMuted, margin: new Thickness(0, 3, 0, 0)));
+        panel.Children.Add(Text(subtitle, 13, Theme.TextMuted, margin: new Thickness(0, 3, 0, 0)));
         return panel;
     }
 
+    /// <summary>A causa ativa: o centro da tela. Quadradinho de ícone, a linha do que é, o título grande, a explicação e a pergunta.</summary>
     private FrameworkElement CauseCard(int number, RankedCause cause, ref bool placed)
     {
-        var (tagText, tagFg, tagBg) = !cause.IsBlocking ? ("Aviso", Theme.StatusUnknown, Theme.StatusUnknownSoft)
+        var (eyebrow, eyebrowColor, glyph, tileColor) = !cause.IsBlocking ? ("Aviso", Theme.StatusUnknown, "", Theme.TileGray)
             : cause.Treatment switch
             {
-                CauseTreatment.Fix => ("Corrijo com o seu ok", Theme.PrimaryText, Theme.PrimarySoft),
-                CauseTreatment.Person => ("Precisa de alguém na impressora", Theme.Person, Theme.PersonSoft),
-                _ => ("Vai ao suporte", Theme.StatusUnknown, Theme.StatusUnknownSoft)
+                CauseTreatment.Fix => ("Encontrei o problema", Theme.Warning, "", Theme.TileOrange),
+                CauseTreatment.Person => ("Precisa de alguém na impressora", Theme.Person, "", Theme.TileOrange),
+                _ => ("Vai ao suporte", Theme.StatusUnknown, "", Theme.TileGray)
             };
 
         var body = new StackPanel();
-        body.Children.Add(Pill(tagText, tagFg, tagBg));
-        body.Children.Add(Text(cause.Title, 14.5, Theme.Text, FontWeights.SemiBold, new Thickness(0, 8, 0, 0)));
+        body.Children.Add(Text(eyebrow, 12, eyebrowColor, FontWeights.SemiBold));
+        var title = Text(cause.Title, 20, Theme.Text, FontWeights.SemiBold, new Thickness(0, 3, 0, 0));
+        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
+        body.Children.Add(title);
         // A pergunta já repete a explicação ("... está pausada. Posso liberar?"): com ela na tela, a explicação sozinha seria texto dobrado.
-        if (!(cause.IsActive && _pending is { Slot: QuestionSlot.Cause }))
-            body.Children.Add(Text(CauseWording.Plain(cause.Code, cause.PrinterName, cause.Description), 13, Theme.TextMuted, margin: new Thickness(0, 3, 0, 0)));
+        if (!(_pending is { Slot: QuestionSlot.Cause }))
+            body.Children.Add(Text(CauseWording.Plain(cause.Code, cause.PrinterName, cause.Description), 13, Theme.TextMuted, margin: new Thickness(0, 6, 0, 0)));
 
         FrameworkElement? slot = null;
-        if (cause.IsActive)
-        {
-            if (_pending is { Slot: QuestionSlot.Cause } pending) { slot = pending.Content; placed = true; }
-            else if (_answered.TryGetValue(QuestionSlot.Cause, out var answer)) slot = Text(answer, 13, Theme.TextMuted, margin: new Thickness(0, 10, 0, 0));
-            else if (cause.Treatment == CauseTreatment.Support)
-                slot = Text("Não consigo resolver isso por aqui. O atendimento vai ao suporte com tudo o que foi verificado.", 13, Theme.Text, margin: new Thickness(0, 10, 0, 0));
-        }
-        else if (cause.IsBlocking)
-            slot = Text("depois desta", 12.5, Theme.TextMuted, margin: new Thickness(0, 10, 0, 0));
-        else
-            slot = Text("Só um aviso: não impede de imprimir.", 12.5, Theme.TextMuted, margin: new Thickness(0, 10, 0, 0));
+        if (_pending is { Slot: QuestionSlot.Cause } pending) { slot = pending.Content; placed = true; }
+        else if (_answered.TryGetValue(QuestionSlot.Cause, out var answer)) slot = Text(answer, 12.5, Theme.TextMuted, margin: new Thickness(0, 12, 0, 0));
+        else if (cause.Treatment == CauseTreatment.Support)
+            slot = Text("Não consigo resolver isso por aqui. O atendimento vai ao suporte com tudo o que foi verificado.", 13, Theme.Text, margin: new Thickness(0, 12, 0, 0));
         if (slot is not null) body.Children.Add(slot);
 
-        var circle = new Border
-        {
-            Width = 28, Height = 28, CornerRadius = new CornerRadius(14), Background = cause.IsActive ? Theme.Primary : Theme.StatusUnknownSoft,
-            VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 12, 0),
-            Child = new TextBlock
-            {
-                Text = number.ToString(), FontWeight = FontWeights.Bold, FontSize = 13, Foreground = cause.IsActive ? Theme.OnPrimary : Theme.StatusUnknown,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-            }
-        };
-        AutomationProperties.SetName(circle, $"Causa {number}");
+        var tile = Tile(glyph, tileColor, 40);
+        tile.Margin = new Thickness(0, 2, 14, 0);
+        tile.VerticalAlignment = VerticalAlignment.Top;
+        AutomationProperties.SetName(tile, $"Causa {number}");
 
         var row = new DockPanel();
+        DockPanel.SetDock(tile, Dock.Left);
+        row.Children.Add(tile);
+        row.Children.Add(body);
+        return Box(row, new Thickness(20, 18, 20, 18));
+    }
+
+    /// <summary>Uma causa que não é a da vez: número, título e por que espera.</summary>
+    private static FrameworkElement OtherCause(int number, RankedCause cause)
+    {
+        var circle = new Border
+        {
+            Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = Theme.StatusUnknownSoft, Margin = new Thickness(0, 0, 10, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+            Child = new TextBlock { Text = number.ToString(), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Theme.StatusUnknown, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+        };
+        AutomationProperties.SetName(circle, $"Causa {number}");
+        var text = new StackPanel();
+        text.Children.Add(Text(cause.Title, 13, Theme.Text));
+        text.Children.Add(Text(cause.IsBlocking ? "depois desta" : "Só um aviso: não impede de imprimir.", 11.5, Theme.TextMuted, margin: new Thickness(0, 1, 0, 0)));
+        var row = new DockPanel { Margin = new Thickness(14, 10, 14, 10) };
         DockPanel.SetDock(circle, Dock.Left);
         row.Children.Add(circle);
-        row.Children.Add(body);
-
-        return new Border
-        {
-            Style = Theme.BoardCard, Margin = new Thickness(0, 0, 0, 12), Child = row,
-            BorderBrush = cause.IsActive ? Theme.Primary : Theme.Border, BorderThickness = new Thickness(cause.IsActive ? 2 : 1)
-        };
+        row.Children.Add(text);
+        return row;
     }
 
     private FrameworkElement NoCauseCard(ref bool placed)
@@ -454,13 +534,13 @@ public sealed class VerificationView
         body.Children.Add(Text("Não encontrei problema", 15, Theme.Text, FontWeights.SemiBold));
         body.Children.Add(Text(
             "Não achei nada que impeça de imprimir no que eu verifiquei. Isso não garante que a impressão esteja funcionando: se continuar sem imprimir, procure o suporte.",
-            13, Theme.TextMuted, margin: new Thickness(0, 3, 0, 0)));
+            13, Theme.TextMuted, margin: new Thickness(0, 4, 0, 0)));
         // O que o computador não deixou ver nunca conta como "está ok".
         if (_board is { Counts.NotEvaluable: > 0 } board)
             body.Children.Add(Text($"{(board.Counts.NotEvaluable == 1 ? "1 ponto" : $"{board.Counts.NotEvaluable} pontos")} não deu para ver. Isso não quer dizer que está ok.",
                 13, Theme.StatusUnknown, FontWeights.SemiBold, new Thickness(0, 6, 0, 0)));
         AddClosingSlot(body, ref placed);
-        return new Border { Style = Theme.BoardCard, Margin = new Thickness(0, 0, 0, 12), Child = body };
+        return Box(body, new Thickness(20, 18, 20, 18));
     }
 
     private FrameworkElement ClosingCard(ref bool placed)
@@ -468,44 +548,117 @@ public sealed class VerificationView
         var body = new StackPanel();
         body.Children.Add(Text("Voltou a imprimir?", 15, Theme.Text, FontWeights.SemiBold));
         AddClosingSlot(body, ref placed);
-        return new Border
-        {
-            Style = Theme.BoardCard, Margin = new Thickness(0, 0, 0, 12), Child = body,
-            BorderBrush = _pending is { Slot: QuestionSlot.Closing } ? Theme.Primary : Theme.Border,
-            BorderThickness = new Thickness(_pending is { Slot: QuestionSlot.Closing } ? 2 : 1)
-        };
+        var card = Box(body, new Thickness(20, 18, 20, 18));
+        if (_pending is { Slot: QuestionSlot.Closing }) card.BorderBrush = Theme.PrimaryBorder;
+        return card;
     }
 
     private void AddClosingSlot(Panel body, ref bool placed)
     {
         if (_pending is { Slot: QuestionSlot.Closing } pending) { body.Children.Add(pending.Content); placed = true; }
         else if (_answered.TryGetValue(QuestionSlot.Closing, out var answer))
-            body.Children.Add(Text(answer, 13, Theme.TextMuted, margin: new Thickness(0, 10, 0, 0)));
+            body.Children.Add(Text(answer, 12.5, Theme.TextMuted, margin: new Thickness(0, 10, 0, 0)));
     }
 
-    /// <summary>O cartão "O que eu fiz": o comando equivalente de cada correção, o antes e o depois e, só quando o computador leu de novo e confirmou, o "conferido".</summary>
-    private static FrameworkElement ActionsCard(GuidedBoard board)
+    /// <summary>
+    /// "O que eu fiz": cada correção com o antes → depois e, só quando o computador leu de novo e confirmou, o "conferido". O
+    /// comando equivalente fica em "Detalhes técnicos", fechado (é para o técnico, não para a pessoa).
+    /// </summary>
+    private FrameworkElement ActionsCard(GuidedBoard board)
     {
-        var body = new StackPanel();
-        body.Children.Add(Text("O que eu fiz", 15, Theme.Text, FontWeights.SemiBold));
-
-        foreach (var record in board.Actions)
+        var list = new StackPanel();
+        for (var i = 0; i < board.Actions.Count; i++)
         {
-            body.Children.Add(Text(record.DisplayName, 13, Theme.Text, FontWeights.SemiBold, new Thickness(0, 10, 0, 0)));
-            var terminal = new TerminalBlock();
-            if (EquivalentCommands.For(record.ActionId, record.PrinterName) is { } command) terminal.Command(command);
-
+            var record = board.Actions[i];
             var step = board.StepFor(record);
-            if (step is { Change: StepChange.Corrected })
+            var corrected = step is { Change: StepChange.Corrected };
+
+            var item = new StackPanel { Margin = new Thickness(14, 11, 14, 11) };
+            var head = new DockPanel();
+            if (corrected)
             {
-                terminal.Line($"antes: {step.PreviousSummary ?? "problema"} → depois: {step.Summary}");
-                terminal.Checked();
+                var done = Text("✓ conferido", 11.5, Theme.StatusOk, FontWeights.SemiBold);
+                done.VerticalAlignment = VerticalAlignment.Center;
+                DockPanel.SetDock(done, Dock.Right);
+                head.Children.Add(done);
+            }
+            head.Children.Add(Text(record.DisplayName, 13, Theme.Text, FontWeights.SemiBold));
+            item.Children.Add(head);
+
+            if (corrected)
+            {
+                var change = new WrapPanel { Margin = new Thickness(0, 7, 0, 0) };
+                change.Children.Add(Pill($"Antes: {step!.PreviousSummary ?? "problema"}", Theme.Warning, Theme.WarningSoft));
+                change.Children.Add(new TextBlock { Text = "", FontFamily = Theme.Icons, FontSize = 10, Foreground = Theme.TextSubtle, Margin = new Thickness(2, 4, 8, 0) });
+                change.Children.Add(Pill($"Depois: {step.Summary}", Theme.StatusOk, Theme.StatusOkSoft));
+                item.Children.Add(change);
             }
             else
-                terminal.Line(record.Status == ActionStatus.Resolved ? record.Summary : record.VerificationDetail ?? record.Summary);
-            body.Children.Add(terminal.Root);
+                item.Children.Add(Text(record.Status == ActionStatus.Resolved ? record.Summary : record.VerificationDetail ?? record.Summary,
+                    12, Theme.TextMuted, margin: new Thickness(0, 4, 0, 0)));
+
+            var key = $"action:{i}";
+            var open = _open.Contains(key);
+            var details = new Button
+            {
+                Style = Theme.LinkButton, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(0, 4, 4, 2), Margin = new Thickness(0, 6, 0, 0),
+                Content = new TextBlock { Text = (open ? "▾ " : "▸ ") + "Detalhes técnicos", FontSize = 11.5, Foreground = Theme.TextMuted }
+            };
+            AutomationProperties.SetName(details, open ? "Esconder detalhes técnicos" : "Detalhes técnicos");
+            details.Click += (_, _) =>
+            {
+                if (!_open.Add(key)) _open.Remove(key);
+                RenderRight();
+            };
+            item.Children.Add(details);
+            if (open)
+            {
+                var terminal = new TerminalBlock();
+                if (EquivalentCommands.For(record.ActionId, record.PrinterName) is { } command) terminal.Command(command);
+                if (corrected) terminal.Line($"antes: {step!.PreviousSummary ?? "problema"} → depois: {step.Summary}").Checked();
+                else terminal.Line(record.VerificationDetail ?? record.Summary);
+                terminal.Root.Margin = new Thickness(0, 6, 0, 0);
+                item.Children.Add(terminal.Root);
+            }
+
+            if (i > 0) list.Children.Add(Hairline(14));
+            list.Children.Add(item);
         }
-        return new Border { Style = Theme.BoardCard, Margin = new Thickness(0, 0, 0, 12), Child = body };
+
+        var panel = new StackPanel();
+        panel.Children.Add(SectionLabel("O que eu fiz"));
+        panel.Children.Add(Box(list));
+        return panel;
+    }
+
+    // ---------- peças do estilo (caixas agrupadas, traço fino, quadradinho de ícone) ----------
+
+    /// <summary>A caixa branca das listas agrupadas: cantos de 12 px e traço fino, sem sombra.</summary>
+    private static Border Box(UIElement child, Thickness? padding = null) => new()
+    {
+        Background = Theme.Surface, BorderBrush = Theme.Border, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
+        Padding = padding ?? new Thickness(0), Margin = new Thickness(0, 0, 0, 14), Child = child, ClipToBounds = false
+    };
+
+    private static TextBlock SectionLabel(string text) => Text(text, 12, Theme.TextMuted, FontWeights.SemiBold, new Thickness(2, 2, 0, 7));
+
+    private static Border Hairline(double indent) => new() { Height = 1, Background = Theme.Hairline, Margin = new Thickness(indent, 0, 0, 0) };
+
+    private static Border Tile(string glyph, Brush color, double size) => new()
+    {
+        Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.25), Background = color,
+        Child = new TextBlock
+        {
+            Text = glyph, FontFamily = Theme.Icons, FontSize = size * 0.5, Foreground = Brushes.White,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+        }
+    };
+
+    private static SolidColorBrush Frozen(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 
     // ---------- perguntas ----------
@@ -514,17 +667,20 @@ public sealed class VerificationView
     public Task<T> AskAsync<T>(QuestionSlot slot, string text, IReadOnlyList<ChatButton<T>> options, CancellationToken cancellationToken)
     {
         var answer = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var content = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
-        content.Children.Add(Text(text, 13.5, Theme.Text));
+        var content = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        content.Children.Add(Text(text, 13, Theme.TextMuted));
 
-        var row = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-        foreach (var option in options)
+        // Como nos apps do macOS: botões à direita, o principal por último (o foco do teclado vai nele assim mesmo).
+        var row = new WrapPanel { Margin = new Thickness(0, 16, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
+        Button? primary = null;
+        foreach (var option in options.OrderBy(o => o.Primary))
         {
             var button = new Button
             {
                 Content = option.Label, Style = option.Primary ? Theme.AnswerButton : Theme.AnswerSecondaryButton,
-                Margin = new Thickness(0, 0, 8, 8)
+                Margin = new Thickness(8, 0, 0, 8)
             };
+            if (option.Primary) primary = button;
             AutomationProperties.SetName(button, option.Label);
             button.Click += (_, _) =>
             {
@@ -536,7 +692,7 @@ public sealed class VerificationView
         }
         content.Children.Add(row);
 
-        Begin(slot, content, () => row.Children.OfType<Button>().FirstOrDefault(b => b.IsEnabled));
+        Begin(slot, content, () => primary is { IsEnabled: true } ? primary : row.Children.OfType<Button>().FirstOrDefault(b => b.IsEnabled));
         cancellationToken.Register(() =>
         {
             OnUi(() => Withdraw(content));
@@ -550,7 +706,7 @@ public sealed class VerificationView
     {
         var answer = new TaskCompletionSource<IReadOnlyList<Choice>?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var content = new StackPanel();
-        content.Children.Add(Text(text, 14, Theme.Text, FontWeights.SemiBold));
+        content.Children.Add(Text(text, 13, Theme.Text, FontWeights.SemiBold));
 
         var boxes = new List<(CheckBox Box, Choice Option)>();
         var list = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
@@ -572,8 +728,8 @@ public sealed class VerificationView
         foreach (var (box, _) in boxes) { box.Checked += (_, _) => Refresh(); box.Unchecked += (_, _) => Refresh(); }
         all.Click += (_, _) => { foreach (var (box, _) in boxes) box.IsChecked = true; };
 
-        var buttons = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-        foreach (var button in new[] { ok, all, cancel }) { button.Margin = new Thickness(0, 0, 8, 8); buttons.Children.Add(button); }
+        var buttons = new WrapPanel { Margin = new Thickness(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
+        foreach (var button in new[] { cancel, all, ok }) { button.Margin = new Thickness(8, 0, 0, 8); buttons.Children.Add(button); }
         content.Children.Add(buttons);
 
         ok.Click += (_, _) =>
@@ -667,8 +823,12 @@ public sealed class VerificationView
         testPage.Click += (_, _) => Reply(new PrinterCardReply(PrinterCardCommand.PrintTestPage));
         close.Click += (_, _) => Reply(PrinterCardReply.Close);
 
-        var buttons = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
-        foreach (var button in new[] { save, testPage, close }) buttons.Children.Add(button);
+        var buttons = new WrapPanel { Margin = new Thickness(0, 16, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
+        foreach (var button in new[] { close, testPage, save })
+        {
+            button.Margin = new Thickness(8, 0, 0, 8);
+            buttons.Children.Add(button);
+        }
         content.Children.Add(buttons);
 
         _testing = true;

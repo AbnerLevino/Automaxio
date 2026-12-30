@@ -153,15 +153,17 @@
              dele (a linha 2), para a conclusão, a avaliação e o "encerrado". O VerificationView é posto aqui pelo código. -->
         <Border Grid.Row="1" x:Name="VerificationHost" Visibility="Collapsed" AutomationProperties.AutomationId="verification-board" />
 
-        <Border Grid.Row="3" x:Name="Footer" Visibility="Collapsed" Background="{StaticResource Brush.Surface}" Padding="18,12"
-                BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,1,0,0">
-            <Button x:Name="OtherHelpButton" AutomationProperties.AutomationId="btn-other-help" Style="{StaticResource Button.Secondary}"
-                    Padding="16,10" MaxWidth="{StaticResource ContentMaxWidth}" Click="OnOtherHelpClick">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,1,10,0" />
-                    <TextBlock Text="Escolher outra ajuda" VerticalAlignment="Center" />
-                </StackPanel>
-            </Button>
+        <!-- Rodapé: um link discreto à esquerda, alinhado com o conteúdo (não mais uma faixa de ponta a ponta). -->
+        <Border Grid.Row="3" x:Name="Footer" Visibility="Collapsed" Background="Transparent" Padding="16,4,16,10">
+            <Grid MaxWidth="{StaticResource HeaderMaxWidth}">
+                <Button x:Name="OtherHelpButton" AutomationProperties.AutomationId="btn-other-help" Style="{StaticResource Button.Link}"
+                        HorizontalAlignment="Left" Padding="8,5" Click="OnOtherHelpClick">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE76B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,1,6,0" />
+                        <TextBlock Text="Escolher outra ajuda" FontSize="13" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
         </Border>
     </Grid>
 </Window>
