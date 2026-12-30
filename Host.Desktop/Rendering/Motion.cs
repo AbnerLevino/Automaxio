@@ -14,8 +14,43 @@ namespace AutomationPlatform.Host.Desktop.Rendering;
 /// </summary>
 public static class Motion
 {
-    private static bool Enabled => SystemParameters.ClientAreaAnimation;
+    public static bool Enabled => SystemParameters.ClientAreaAnimation;
     private static IEasingFunction EaseOut => new CubicEase { EasingMode = EasingMode.EaseOut };
+
+    /// <summary>Uma tela nova do quadro entra: fade-in mais lento e uma subida curta (a antiga sai por <see cref="FadeAway"/>).</summary>
+    public static void ScreenIn(FrameworkElement element)
+    {
+        if (!Enabled) return;
+        var move = new TranslateTransform(0, 10);
+        element.RenderTransform = move;
+        element.Opacity = 0;
+        var ease = new QuinticEase { EasingMode = EasingMode.EaseOut };
+        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(340)) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseOut }, BeginTime = TimeSpan.FromMilliseconds(60) };
+        fade.Completed += (_, _) => { element.BeginAnimation(UIElement.OpacityProperty, null); element.Opacity = 1; };
+        element.BeginAnimation(UIElement.OpacityProperty, fade);
+        var rise = new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(420)) { EasingFunction = ease };
+        rise.Completed += (_, _) => { move.BeginAnimation(TranslateTransform.YProperty, null); element.RenderTransform = Transform.Identity; };
+        move.BeginAnimation(TranslateTransform.YProperty, rise);
+    }
+
+    /// <summary>Some com fade-out e só então chama <paramref name="done"/> (sem animação: na hora).</summary>
+    public static void FadeAway(UIElement element, Action done, int milliseconds = 160)
+    {
+        if (!Enabled) { done(); return; }
+        var fade = new DoubleAnimation(element.Opacity, 0, TimeSpan.FromMilliseconds(milliseconds)) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseIn } };
+        fade.Completed += (_, _) => done();
+        element.BeginAnimation(UIElement.OpacityProperty, fade);
+    }
+
+    /// <summary>Um trecho que abre (detalhes, "ver o que foi lido"): aparece suave, sem subir.</summary>
+    public static void Reveal(UIElement element)
+    {
+        if (!Enabled) return;
+        element.Opacity = 0;
+        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = EaseOut };
+        fade.Completed += (_, _) => { element.BeginAnimation(UIElement.OpacityProperty, null); element.Opacity = 1; };
+        element.BeginAnimation(UIElement.OpacityProperty, fade);
+    }
 
     /// <summary>A fala sobe uns poucos pixels enquanto aparece.</summary>
     public static void Enter(FrameworkElement element, double fromY = 14)

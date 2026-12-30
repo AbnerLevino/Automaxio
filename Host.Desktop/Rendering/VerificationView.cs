@@ -73,12 +73,13 @@ public sealed class VerificationView
 
         _grid.Children.Add(_leftHost);
         _grid.Children.Add(_rightHost);
+        _layer.Children.Add(_grid);
 
         _root = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Padding = new Thickness(16, 16, 16, 22),
-            Content = new Grid { Children = { _grid }, MaxWidth = (double)Application.Current.FindResource("HeaderMaxWidth") }
+            Content = _layer
         };
         _root.SizeChanged += (_, e) => Arrange(e.NewSize.Width);
         Arrange(StackBelow + 1);
@@ -129,13 +130,46 @@ public sealed class VerificationView
 
     private void Render()
     {
+        // Mudou de tela (escolher → verificar → corrigir...): a antiga sai em fade-out por cima e a nova entra em fade-in.
+        var key = ScreenKey();
+        var changed = _screenKey is not null && key != _screenKey;
+        _screenKey = key;
+        if (changed) FadeOutOldScreen();
+
         // As perguntas vivem fora do desenho (são criadas uma vez); antes de refazer a coluna, soltam-se do cartão antigo.
         if (_pending is { } p) Detach(p.Content);
 
         Arrange(_width);
         RenderLeft();
         RenderRight();
+        if (changed) Motion.ScreenIn(_grid);
         Changed?.Invoke();
+    }
+
+    /// <summary>A camada do quadro: o quadro e, por instantes, a "foto" da tela anterior esmaecendo por cima.</summary>
+    private readonly Grid _layer = new() { MaxWidth = (double)Application.Current.FindResource("HeaderMaxWidth") };
+
+    private string? _screenKey;
+
+    /// <summary>O que define "uma tela" (não muda a cada verificação que chega, só quando a etapa ou a pergunta muda).</summary>
+    private string ScreenKey() =>
+        $"{_working is not null}|{_pending?.Slot}|{_pending?.Content.Tag}|{JourneyStages.Of(_board, _testing, false)}|{_board?.HasRanking}|{_answered.ContainsKey(QuestionSlot.Closing)}";
+
+    private void FadeOutOldScreen()
+    {
+        if (!Motion.Enabled || _grid.ActualWidth < 1 || _grid.ActualHeight < 1) return;
+        var dpi = VisualTreeHelper.GetDpi(_grid);
+        var photo = new System.Windows.Media.Imaging.RenderTargetBitmap(
+            (int)Math.Ceiling(_grid.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(_grid.ActualHeight * dpi.DpiScaleY),
+            dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        photo.Render(_grid);
+        var ghost = new Image
+        {
+            Source = photo, Width = _grid.ActualWidth, Height = _grid.ActualHeight, Stretch = Stretch.Fill, IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top
+        };
+        _layer.Children.Add(ghost);
+        Motion.FadeAway(ghost, () => _layer.Children.Remove(ghost), 200);
     }
 
     /// <summary>A última largura medida (o progresso muda o layout sem a janela mudar de tamanho).</summary>
@@ -240,6 +274,7 @@ public sealed class VerificationView
             {
                 _showRead = !_showRead;
                 RenderLeft();
+                Motion.Reveal(_left);
             };
             _left.Children.Add(read);
         }
@@ -325,6 +360,7 @@ public sealed class VerificationView
         {
             _showRead = true;
             RenderLeft();
+            Motion.Reveal(_left);
         };
         body.Children.Add(see);
         _left.Children.Add(Box(body));
@@ -866,7 +902,8 @@ public sealed class VerificationView
 
     private static System.Windows.Media.Effects.DropShadowEffect FrozenShadow()
     {
-        var shadow = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 8, ShadowDepth = 1, Direction = 270, Opacity = 0.06 };
+        // Profundidade sem exagero: uma sombra larga e baixa, como as caixas do macOS sobre o fundo da janela.
+        var shadow = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 16, ShadowDepth = 3, Direction = 270, Opacity = 0.10 };
         shadow.Freeze();
         return shadow;
     }
@@ -963,6 +1000,39 @@ public sealed class VerificationView
         public bool DetailsOpen { get; set; }
         /// <summary>A mesma barra o tempo todo: recriar a cada segundo reiniciaria a animação.</summary>
         public FrameworkElement Bar { get; } = IndeterminateBar();
+        /// <summary>Quanto do pacote já foi extraído (bytes medidos); null = não houve extração.</summary>
+        public double? PackageFraction { get; set; }
+        /// <summary>A barra com porcentagem (quando o executor conta o andamento); a mesma o tempo todo, para animar de onde estava.</summary>
+        public PercentBar Meter { get; } = new();
+    }
+
+    /// <summary>Barra que preenche até a porcentagem, deslizando de onde estava (nunca recomeça do zero ao redesenhar).</summary>
+    private sealed class PercentBar
+    {
+        private readonly ScaleTransform _scale = new(0, 1);
+        private double _shown;
+
+        public FrameworkElement Root { get; }
+
+        public PercentBar()
+        {
+            var fill = new Border { Background = Theme.Primary, CornerRadius = new CornerRadius(3), RenderTransform = _scale, RenderTransformOrigin = new Point(0, 0.5) };
+            var track = new Grid { Height = 6, Background = Theme.SurfaceAlt };
+            track.Children.Add(fill);
+            Root = new Border { CornerRadius = new CornerRadius(3), ClipToBounds = true, Margin = new Thickness(0, 14, 0, 0), Child = track };
+        }
+
+        public void Show(int percent)
+        {
+            var target = Math.Clamp(percent / 100.0, 0, 1);
+            if (Math.Abs(target - _shown) < 0.001) return;
+            var slide = new System.Windows.Media.Animation.DoubleAnimation(_shown, target, TimeSpan.FromMilliseconds(450))
+            {
+                EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
+            };
+            _scale.BeginAnimation(ScaleTransform.ScaleXProperty, slide);
+            _shown = target;
+        }
     }
 
     private Working? _working;
@@ -992,7 +1062,8 @@ public sealed class VerificationView
     private void OnActivity(ActivityLine line) => OnUi(() =>
     {
         if (_working is not { } w) return;
-        w.Lines.Add(line);
+        if (line.Fraction is { } fraction && line.Stage == ActivityStage.Package) w.PackageFraction = fraction;
+        if (line.Text.Length > 0) w.Lines.Add(line);
         if (line.Stage > w.Stage)
         {
             w.Stage = line.Stage;
@@ -1033,16 +1104,43 @@ public sealed class VerificationView
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
         titles.Children.Add(title);
         titles.Children.Add(Text("Pode deixar comigo. Não feche esta janela.", 12, Theme.TextMuted, margin: new Thickness(0, 2, 0, 0)));
+        // Com o andamento contado: a porcentagem medida (ver InstallProgress). Sem ele: a barra sem número.
+        ProgressPoint? point = heard
+            ? InstallProgress.Of(w.Stage, w.PackageFraction, applied, board is null ? 0 : board.Counts.Healthy + board.Counts.Problem + board.Counts.NotEvaluable,
+                board?.ExpectedSteps ?? 0, applied && board is { IsVerifying: false, HasRanking: true })
+            : null;
+        if (point is { } p)
+        {
+            var percent = Text($"{p.Percent}%", 22, Theme.Text, FontWeights.SemiBold);
+            percent.VerticalAlignment = VerticalAlignment.Center;
+            AutomationProperties.SetName(percent, $"{p.Percent} por cento");
+            DockPanel.SetDock(percent, Dock.Right);
+            head.Children.Insert(1, percent);
+        }
         head.Children.Add(titles);
         top.Children.Add(head);
-        Detach(w.Bar);
-        top.Children.Add(w.Bar);
+        if (point is { } shown)
+        {
+            Detach(w.Meter.Root);
+            top.Children.Add(w.Meter.Root);
+            w.Meter.Show(shown.Percent);
+            if (shown.Holding)
+                top.Children.Add(Text("O Windows está instalando o driver; ele não informa quanto falta, então a porcentagem espera ele terminar.",
+                    11.5, Theme.TextMuted, margin: new Thickness(0, 8, 0, 0)));
+        }
+        else
+        {
+            Detach(w.Bar);
+            top.Children.Add(w.Bar);
+        }
 
         var list = new StackPanel();
         var package = w.Driver.Package!;
         (string Done, string Doing, int State, string? Right)[] steps =
         [
-            ("Assinatura do driver conferida", "Conferindo a assinatura do driver", State(ActivityStage.Package, ActivityStage.Signature), $"{package.Provider} · {package.Version}"),
+            ("Assinatura do driver conferida",
+                heard && w.Stage == ActivityStage.Package ? "Preparando o pacote do driver" : "Conferindo a assinatura do driver",
+                State(ActivityStage.Package, ActivityStage.Signature), $"{package.Provider} · {package.Version}"),
             ("Driver instalado no Windows", "Instalando o driver no Windows", State(ActivityStage.Install, ActivityStage.Install), null),
             (port is null ? "Impressora pronta" : $"Impressora pronta na {port}", port is null ? "Deixando a impressora pronta" : $"Deixando a impressora pronta na {port}", State(ActivityStage.Queue, ActivityStage.Done), null),
             ("7 pontos conferidos de novo", "Conferindo de novo os 7 pontos", checking, null)
@@ -1382,6 +1480,7 @@ public sealed class VerificationView
         {
             var open = details.Visibility != Visibility.Visible;
             details.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            if (open) Motion.Reveal(details);
             arrow.Text = open ? "" : "";
         };
         list.Children.Add(toggle);
@@ -1637,6 +1736,7 @@ public sealed class VerificationView
         {
             var open = details.Visibility != Visibility.Visible;
             details.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            if (open) Motion.Reveal(details);
             arrow.Text = open ? "" : "";
         };
 

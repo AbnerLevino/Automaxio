@@ -80,14 +80,21 @@ public sealed class HoverMenu
         _timer.Start();
     }
 
+    /// <summary>Fecha com fade-out (o menu esmaece e só então some); abrir de novo no meio do fade cancela o fechamento.</summary>
     public void Close()
     {
-        _popup.IsOpen = false;
-        _popup.Child = null;
         _hovered.RemoveWhere(e => e != _anchor);
         _hoverSince = null;
         _outsideSince = null;
         _timer.Stop();
+        if (_popup.Child is not UIElement panel) { _popup.IsOpen = false; return; }
+        var closing = panel;
+        Motion.FadeAway(closing, () =>
+        {
+            if (_popup.Child != closing) return;   // reabriu enquanto esmaecia
+            _popup.IsOpen = false;
+            _popup.Child = null;
+        }, 180);
     }
 
     private void Tick()

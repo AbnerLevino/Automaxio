@@ -427,7 +427,7 @@
                     <Border x:Name="Shell" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
                             CornerRadius="12" Padding="{TemplateBinding Padding}">
                         <Border.Effect>
-                            <DropShadowEffect BlurRadius="8" ShadowDepth="1" Direction="270" Opacity="0.06" />
+                            <DropShadowEffect BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.10" />
                         </Border.Effect>
                         <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                     </Border>
@@ -484,10 +484,12 @@
     </Style>
 
     <!-- Caixa de comentário: cantos arredondados e borda azul quando está digitando. -->
+    <!-- Campo de digitar: cinza claro com traço mais escuro e uma sombra curta, para destacar do branco das caixas; ao
+         digitar fica branco com o anel azul (como os campos do macOS). -->
     <Style x:Key="TextBox.Comment" TargetType="TextBox">
         <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
-        <Setter Property="Background" Value="{StaticResource Brush.Surface}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
+        <Setter Property="Background" Value="#EFEFF3" />
+        <Setter Property="BorderBrush" Value="#C9C9CF" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="8,6" />
         <Setter Property="Template">
@@ -495,10 +497,17 @@
                 <ControlTemplate TargetType="TextBox">
                     <Border x:Name="Shell" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="4" ShadowDepth="1" Direction="270" Opacity="0.08" />
+                        </Border.Effect>
                         <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" />
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="#AEAEB4" />
+                        </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Shell" Property="Background" Value="{StaticResource Brush.Surface}" />
                             <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource Brush.Primary}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
