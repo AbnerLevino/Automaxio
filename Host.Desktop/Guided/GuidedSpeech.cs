@@ -103,6 +103,9 @@ public static class GuidedSpeech
     public const string RenameNeedsAdministrator = "Mudar o nome vai pedir a aprovação de um administrador.";
     public const string SaveChanges = "Salvar alterações";
     public static string PrintTestPageOn(string printer) => $"Imprimir página de teste em \"{printer}\"";
+    // Os botões da tela 4 (impressora pronta).
+    public const string PrintTestLabel = "Imprimir etiqueta de teste";
+    public const string SkipTest = "Pular o teste";
 }
 
 /// <summary>A regra do botão "Salvar alterações": só fica ativo se algo mudou em relação ao que o Windows mostrou. Pura, para testar sem janela.</summary>

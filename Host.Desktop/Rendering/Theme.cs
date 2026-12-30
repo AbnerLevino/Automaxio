@@ -60,6 +60,7 @@ public static class Theme
     public static Style ToolButton => (Style)Application.Current.FindResource("Button.Tool");
     public static Style MenuRowButton => (Style)Application.Current.FindResource("Button.MenuRow");
     public static Style ListRowRadio => (Style)Application.Current.FindResource("RadioButton.ListRow");
+    public static Style SwitchCheckBox => (Style)Application.Current.FindResource("CheckBox.Switch");
 
     // Quadradinhos de ícone e traço fino das listas (estilo de app do macOS).
     public static Brush TileBlue => Get("Brush.Tile.Blue");

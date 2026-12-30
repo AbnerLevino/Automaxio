@@ -144,7 +144,7 @@ public class PrinterCardViewTests
             var reply = view.AskPrinterCardAsync(Card with { Name = "Etiquetas" }, CancellationToken.None);
             var testPage = Find<Button>(view.Root, "printer-card-testpage");
 
-            Assert.Equal("Imprimir página de teste em \"Etiquetas\"", testPage.Content);
+            Assert.Equal("Imprimir etiqueta de teste", testPage.Content);   // a Argox é de etiqueta
             Click(testPage);
             Assert.Equal(PrinterCardCommand.PrintTestPage, reply.Result.Command);
 

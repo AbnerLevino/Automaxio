@@ -173,6 +173,14 @@ public sealed class VerificationView
             return;
         }
 
+        // Telas 4 e 5 (corrigido e conferido): o antes → depois e as verificações numa linha só, como no desenho.
+        if (board is { HasApplied: true, IsRecheck: true, IsVerifying: false, HasRanking: true } done && !done.Causes.Any(c => c.IsBlocking) && !_showRead)
+        {
+            BeforeAfter(done);
+            ChecksSummary(done);
+            return;
+        }
+
         // Título e contagem numa linha só: "Verifiquei 7 pontos ............ 6 ok · 1 com problema".
         var header = new DockPanel { Margin = new Thickness(2, 0, 2, 7) };
         var tally = new TextBlock { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Bottom, Foreground = Theme.TextMuted };
@@ -230,6 +238,89 @@ public sealed class VerificationView
         }
 
         AddConnections(board);
+    }
+
+    /// <summary>"Antes e depois" (tela 4): o estado curto antes da correção e depois dela, conferido lendo o Windows de novo.</summary>
+    private void BeforeAfter(GuidedBoard board)
+    {
+        var corrected = board.Actions.Where(a => board.StepFor(a) is { Change: StepChange.Corrected }).ToList();
+        if (corrected.Count == 0) return;
+
+        _left.Children.Add(SectionLabel("Antes e depois"));
+        var body = new StackPanel { Margin = new Thickness(14, 12, 14, 12) };
+        foreach (var record in corrected)
+        {
+            var (before, after) = BeforeAfterWords(record.ActionId);
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.Children.Add(StateChip("Antes", before, Theme.Warning, Theme.WarningSoft));
+            var arrow = new TextBlock { Text = "", FontFamily = Theme.Icons, FontSize = 12, Foreground = Theme.TextSubtle, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(arrow, 1);
+            row.Children.Add(arrow);
+            var chip = StateChip("Depois", after, Theme.StatusOk, Theme.StatusOkSoft);
+            Grid.SetColumn(chip, 2);
+            row.Children.Add(chip);
+            body.Children.Add(row);
+        }
+        body.Children.Add(Text("Conferido lendo o Windows de novo, não só pelo que eu fiz.", 11.5, Theme.TextMuted));
+        _left.Children.Add(Box(body));
+    }
+
+    /// <summary>Antes e depois, em palavras curtas, para cada correção.</summary>
+    private static (string Before, string After) BeforeAfterWords(string actionId) =>
+        DriverFor(actionId) is not null ? ("Sem driver", "Pronta")
+        : actionId == PrinterActionIds.ResumePrinter ? ("Pausada", "Liberada")
+        : actionId == PrinterActionIds.RestartSpooler ? ("Parado", "Rodando")
+        : ("Com problema", "Resolvido");
+
+    private static Border StateChip(string when, string state, Brush fg, Brush bg)
+    {
+        var stack = new StackPanel();
+        stack.Children.Add(Text(when, 11, fg));
+        stack.Children.Add(Text(state, 13, fg, FontWeights.SemiBold));
+        return new Border { Background = bg, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 7, 10, 8), Child = stack };
+    }
+
+    /// <summary>"Verificações · 7 ok" (telas 4 e 5): uma linha com o que foi conferido e o link para ver tudo.</summary>
+    private void ChecksSummary(GuidedBoard board)
+    {
+        var counts = board.Counts;
+        var header = new DockPanel { Margin = new Thickness(2, 2, 2, 7) };
+        var pill = counts.Problem + counts.NotEvaluable == 0
+            ? Pill($"{counts.Healthy} ok", Theme.StatusOk, Theme.StatusOkSoft)
+            : Pill($"{counts.Healthy} ok · {counts.Problem + counts.NotEvaluable} a ver", Theme.Warning, Theme.WarningSoft);
+        pill.Margin = new Thickness(0);
+        DockPanel.SetDock(pill, Dock.Right);
+        header.Children.Add(pill);
+        header.Children.Add(Text("Verificações", 12, Theme.TextMuted, FontWeights.SemiBold));
+        _left.Children.Add(header);
+
+        var names = string.Join(", ", board.Steps.Select(s => s.Label.Split(' ')[0].ToLowerInvariant()).Distinct());
+        var body = new StackPanel();
+        var row = new DockPanel { Margin = new Thickness(14, 11, 14, 11) };
+        var dot = StatusDot(counts.Problem + counts.NotEvaluable == 0 ? StepStatus.Healthy : StepStatus.NotEvaluable);
+        dot.Margin = new Thickness(0, 1, 10, 0);
+        dot.VerticalAlignment = VerticalAlignment.Top;
+        DockPanel.SetDock(dot, Dock.Left);
+        row.Children.Add(dot);
+        row.Children.Add(Text(char.ToUpperInvariant(names[0]) + names[1..], 13, Theme.Text));
+        body.Children.Add(row);
+        body.Children.Add(Hairline(0));
+        var see = new Button
+        {
+            Style = Theme.LinkButton, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 9, 14, 9),
+            Content = Text("Ver o que foi lido de cada uma", 12, Theme.PrimaryText)
+        };
+        AutomationProperties.SetAutomationId(see, "btn-see-read");
+        see.Click += (_, _) =>
+        {
+            _showRead = true;
+            RenderLeft();
+        };
+        body.Children.Add(see);
+        _left.Children.Add(Box(body));
     }
 
     /// <summary>"Como funciona" (tela 1): só olho, só corrijo com o seu ok, no fim um teste.</summary>
@@ -399,6 +490,13 @@ public sealed class VerificationView
         var board = _board;
         var placed = false;
 
+        // Tela 4: a impressora pronta, sozinha (o antes → depois e as verificações ficam ao lado).
+        if (_pending is { Slot: QuestionSlot.Standalone } card && card.Content.Tag as string == PrinterCardContent)
+        {
+            Standalone(ref placed);
+            return;
+        }
+
         // Tela 3: enquanto o driver instala e a conferência roda, só o progresso.
         if (_working is { } working)
         {
@@ -510,7 +608,7 @@ public sealed class VerificationView
     {
         if (placed || _pending is null) return;
         placed = true;
-        if (_pending.Content.Tag as string == BareContent)
+        if (_pending.Content.Tag as string is BareContent or PrinterCardContent)
         {
             _right.Children.Add(_pending.Content);
             return;
@@ -1170,66 +1268,159 @@ public sealed class VerificationView
     /// <summary>Marca o conteúdo de pergunta que já traz as próprias caixas (não ganha a caixa em volta).</summary>
     private const string BareContent = "bare";
 
+    /// <summary>O cartão da impressora pronta (tela 4): sozinho na coluna, sem as outras caixas.</summary>
+    private const string PrinterCardContent = "printer-card";
+
     /// <summary>
-    /// O cartão "Sua impressora está no Windows": nome e "usar como padrão" editáveis; modelo, porta e driver só leitura (vêm da
-    /// leitura do Windows). "Salvar alterações" só fica ativo quando algo mudou; se renomear pede administrador, o aviso está no
-    /// cartão ANTES de salvar. Embaixo, a página de teste com o nome atual. Quem valida e aplica é o fluxo.
+    /// Tela 4 do desenho ("Sua Argox está pronta no Windows"): o resultado em destaque, a lista Nome (editável) · Porta · Driver ·
+    /// Usar como padrão (chave), e embaixo "Pular o teste" e "Imprimir etiqueta de teste". Se renomear pede administrador, o aviso
+    /// está na lista ANTES de salvar; "Salvar alterações" só aparece quando algo mudou. Quem valida e aplica é o fluxo.
     /// </summary>
     public Task<PrinterCardReply> AskPrinterCardAsync(InstalledPrinterCard card, CancellationToken cancellationToken)
     {
         var answer = new TaskCompletionSource<PrinterCardReply>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var content = new StackPanel();
-        var heading = Text(GuidedSpeech.PrinterInWindows, 15, Theme.Text, FontWeights.SemiBold);
-        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level3);
-        content.Children.Add(heading);
+        var driverModel = DriverCatalog.Default.Models.FirstOrDefault(m => m.Package is not null && card.Model is { } model
+            && model.StartsWith(m.DisplayName, StringComparison.OrdinalIgnoreCase));
+        var justInstalled = _board?.Actions.Any(a => a.Status == ActionStatus.Resolved && DriverFor(a.ActionId) is not null) == true;
+        var label = driverModel is not null;   // os modelos com pacote no catálogo são de etiqueta
+        var who = driverModel?.Manufacturer ?? card.Name;
 
+        // Cabeçalho: o resultado.
+        var head = new DockPanel();
+        var tile = Tile("", Theme.TileGreen, 40);
+        tile.Margin = new Thickness(0, 2, 14, 0);
+        tile.VerticalAlignment = VerticalAlignment.Top;
+        DockPanel.SetDock(tile, Dock.Left);
+        head.Children.Add(tile);
+        var titles = new StackPanel();
+        titles.Children.Add(Text(justInstalled ? "Driver instalado e conferido" : GuidedSpeech.PrinterInWindows, 12, Theme.StatusOk, FontWeights.SemiBold));
+        var heading = Text($"Sua {who} está pronta no Windows", 21, Theme.Text, FontWeights.SemiBold, new Thickness(0, 3, 0, 0));
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
+        titles.Children.Add(heading);
+        titles.Children.Add(Text($"Agora vamos imprimir {(label ? "uma etiqueta" : "uma página")} de teste para ter certeza de que sai no papel.",
+            13, Theme.Text, margin: new Thickness(0, 6, 0, 0)));
         if (card.Message is { } message)
         {
-            var note = Text(message, 13, card.MessageIsError ? Theme.StatusProblem : Theme.StatusOk, FontWeights.SemiBold, new Thickness(0, 6, 0, 0));
+            var note = Text(message, 12.5, card.MessageIsError ? Theme.StatusProblem : Theme.StatusOk, FontWeights.SemiBold, new Thickness(0, 6, 0, 0));
             AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Assertive);
-            content.Children.Add(note);
+            titles.Children.Add(note);
         }
+        head.Children.Add(titles);
 
-        content.Children.Add(Text(GuidedSpeech.PrinterName, 12.5, Theme.TextMuted, FontWeights.SemiBold, new Thickness(0, 12, 0, 4)));
-        var name = new TextBox { Style = Theme.CommentBox, Text = card.Name, MaxLength = PrinterNameRules.MaxLength, FontSize = 14, MinHeight = 0, AcceptsReturn = false };
+        // A lista da impressora (como os Ajustes do macOS: rótulo à esquerda, valor à direita).
+        var name = new TextBox
+        {
+            Style = Theme.CommentBox, Text = card.Name, MaxLength = PrinterNameRules.MaxLength, FontSize = 13, MinHeight = 0, AcceptsReturn = false,
+            Padding = new Thickness(6, 3, 6, 3), MaxWidth = 320, HorizontalAlignment = HorizontalAlignment.Stretch
+        };
         AutomationProperties.SetName(name, GuidedSpeech.PrinterName);
         AutomationProperties.SetAutomationId(name, "printer-card-name");
-        content.Children.Add(name);
-        if (card.RenameNeedsAdministrator)
-            content.Children.Add(Text(GuidedSpeech.RenameNeedsAdministrator, 12.5, Theme.Warning, FontWeights.SemiBold, new Thickness(0, 4, 0, 0)));
-
-        var makeDefault = new CheckBox
-        {
-            Content = GuidedSpeech.MakeDefault, IsChecked = card.IsDefault, IsEnabled = !card.IsDefault,
-            Foreground = Theme.Text, FontSize = 13.5, Margin = new Thickness(0, 10, 0, 0), MinHeight = 24
-        };
+        var makeDefault = new CheckBox { Style = Theme.SwitchCheckBox, IsChecked = card.IsDefault, IsEnabled = !card.IsDefault, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(makeDefault, GuidedSpeech.MakeDefault);
         AutomationProperties.SetAutomationId(makeDefault, "printer-card-default");
-        content.Children.Add(makeDefault);
-        if (card.IsDefault) content.Children.Add(Text(GuidedSpeech.AlreadyDefault, 12.5, Theme.TextMuted, margin: new Thickness(0, 2, 0, 0)));
-        if (card.WindowsManagesDefault) content.Children.Add(Text(GuidedSpeech.WindowsManagesDefault, 12.5, Theme.TextMuted, margin: new Thickness(0, 2, 0, 0)));
 
-        // Só leitura: o que o Windows mostra, sem caixa de edição.
-        var facts = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-        foreach (var (label, value) in new[] { ("Modelo", card.Model ?? "não identificado"), ("Porta", card.Port), ("Driver", card.Driver) })
+        FrameworkElement Row(string title, FrameworkElement value, string? below = null, Brush? belowColor = null)
         {
-            var line = Text($"{label}: {value}", 13, Theme.TextMuted, margin: new Thickness(0, 1, 0, 1));
-            AutomationProperties.SetName(line, $"{label}: {value}");
-            facts.Children.Add(line);
+            var row = new DockPanel { Margin = new Thickness(14, 9, 14, 9) };
+            var key = Text(title, 13, Theme.Text);
+            key.Width = 130;
+            key.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(key, Dock.Left);
+            row.Children.Add(key);
+            value.HorizontalAlignment = HorizontalAlignment.Right;
+            row.Children.Add(value);
+            if (below is null) return row;
+            var stack = new StackPanel();
+            stack.Children.Add(row);
+            stack.Children.Add(Text(below, 11.5, belowColor ?? Theme.TextMuted, margin: new Thickness(14, -4, 14, 9)));
+            return stack;
         }
-        content.Children.Add(facts);
+        TextBlock Value(string text) => Text(text, 13, Theme.TextMuted);
 
-        var save = new Button { Content = GuidedSpeech.SaveChanges, Style = Theme.AnswerButton, IsEnabled = false, Margin = new Thickness(0, 0, 8, 8) };
-        var testPage = new Button { Content = GuidedSpeech.PrintTestPageOn(card.Name), Style = Theme.AnswerSecondaryButton, Margin = new Thickness(0, 0, 8, 8) };
-        var close = new Button { Content = GuidedSpeech.Continue, Style = Theme.AnswerSecondaryButton, Margin = new Thickness(0, 0, 8, 8) };
+        var driverValue = new StackPanel { Orientation = Orientation.Horizontal };
+        driverValue.Children.Add(Value(card.Driver));
+        if (justInstalled)
+        {
+            var signed = Pill("assinado", Theme.StatusOk, Theme.StatusOkSoft);
+            signed.Margin = new Thickness(8, 0, 0, 0);
+            signed.VerticalAlignment = VerticalAlignment.Center;
+            driverValue.Children.Add(signed);
+        }
+
+        var defaultHints = new StackPanel();
+        defaultHints.Children.Add(Text(GuidedSpeech.MakeDefault, 13, Theme.Text));
+        if (card.IsDefault) defaultHints.Children.Add(Text(GuidedSpeech.AlreadyDefault, 11.5, Theme.TextMuted, margin: new Thickness(0, 1, 0, 0)));
+        if (card.WindowsManagesDefault) defaultHints.Children.Add(Text(GuidedSpeech.WindowsManagesDefault, 11.5, Theme.TextMuted, margin: new Thickness(0, 1, 0, 0)));
+        var defaultRow = new DockPanel { Margin = new Thickness(14, 9, 14, 9) };
+        DockPanel.SetDock(makeDefault, Dock.Right);
+        defaultRow.Children.Add(makeDefault);
+        defaultRow.Children.Add(defaultHints);
+
+        // "Detalhes técnicos": o modelo e o que foi feito (o comando equivalente e o antes → depois), fechado.
+        var details = new StackPanel { Margin = new Thickness(14, 0, 14, 10), Visibility = Visibility.Collapsed };
+        foreach (var (key, value) in new[] { ("Modelo", card.Model ?? "não identificado"), ("Porta", card.Port), ("Driver", card.Driver) })
+        {
+            var line = Text($"{key}: {value}", 12, Theme.TextMuted, margin: new Thickness(0, 1, 0, 1));
+            AutomationProperties.SetName(line, $"{key}: {value}");
+            details.Children.Add(line);
+        }
+        if (_board is { Actions.Count: > 0 } board)
+        {
+            var terminal = new TerminalBlock();
+            foreach (var record in board.Actions)
+            {
+                if (EquivalentCommands.For(record.ActionId, record.PrinterName) is { } command) terminal.Command(command);
+                terminal.Line(record.VerificationDetail ?? record.Summary);
+            }
+            terminal.Root.Margin = new Thickness(0, 6, 0, 0);
+            details.Children.Add(terminal.Root);
+        }
+        var arrow = new TextBlock { Text = "", FontFamily = Theme.Icons, FontSize = 9, Foreground = Theme.TextSubtle, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        var toggleHead = new StackPanel { Orientation = Orientation.Horizontal };
+        toggleHead.Children.Add(arrow);
+        toggleHead.Children.Add(Text("Detalhes técnicos", 12, Theme.TextMuted));
+        var toggle = new Button { Style = Theme.LinkButton, Content = toggleHead, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 8, 14, 8) };
+        AutomationProperties.SetName(toggle, "Detalhes técnicos");
+        toggle.Click += (_, _) =>
+        {
+            var open = details.Visibility != Visibility.Visible;
+            details.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            arrow.Text = open ? "" : "";
+        };
+
+        var list = new StackPanel();
+        list.Children.Add(Row(GuidedSpeech.PrinterName, name,
+            card.RenameNeedsAdministrator ? GuidedSpeech.RenameNeedsAdministrator : null, Theme.Warning));
+        list.Children.Add(Hairline(14));
+        list.Children.Add(Row("Porta", Value(card.Port)));
+        list.Children.Add(Hairline(14));
+        list.Children.Add(Row("Driver", driverValue));
+        list.Children.Add(Hairline(14));
+        list.Children.Add(defaultRow);
+        list.Children.Add(Hairline(0));
+        list.Children.Add(toggle);
+        list.Children.Add(details);
+
+        var save = new Button { Content = GuidedSpeech.SaveChanges, Style = Theme.AnswerButton, IsEnabled = false, Visibility = Visibility.Collapsed };
+        var testPage = new Button { Content = label ? GuidedSpeech.PrintTestLabel : GuidedSpeech.PrintTestPage, Style = Theme.AnswerButton };
+        var close = new Button { Content = GuidedSpeech.SkipTest, Style = Theme.AnswerSecondaryButton };
         AutomationProperties.SetAutomationId(save, "printer-card-save");
         AutomationProperties.SetAutomationId(testPage, "printer-card-testpage");
         AutomationProperties.SetAutomationId(close, "printer-card-continue");
 
-        void Refresh() => save.IsEnabled = PrinterCardForm.HasChanges(card, name.Text, makeDefault.IsChecked == true);
+        // Com mudança na lista, "Salvar alterações" aparece e passa a ser o principal; sem mudança, o principal é o teste.
+        void Refresh()
+        {
+            var changed = PrinterCardForm.HasChanges(card, name.Text, makeDefault.IsChecked == true);
+            save.IsEnabled = changed;
+            save.Visibility = changed ? Visibility.Visible : Visibility.Collapsed;
+            testPage.Style = changed ? Theme.AnswerSecondaryButton : Theme.AnswerButton;
+        }
         name.TextChanged += (_, _) => Refresh();
         makeDefault.Checked += (_, _) => Refresh();
         makeDefault.Unchecked += (_, _) => Refresh();
 
+        var content = new StackPanel { Tag = PrinterCardContent };
         void Reply(PrinterCardReply reply)
         {
             foreach (var b in new[] { save, testPage, close }) b.IsEnabled = false;
@@ -1246,10 +1437,20 @@ public sealed class VerificationView
             button.Margin = new Thickness(8, 0, 0, 8);
             buttons.Children.Add(button);
         }
-        content.Children.Add(buttons);
+
+        var inner = Box(list);
+        inner.Margin = new Thickness(0);
+        var body = new StackPanel();
+        body.Children.Add(head);
+        body.Children.Add(SectionLabel("Impressora"));
+        body.Children[^1].SetValue(FrameworkElement.MarginProperty, new Thickness(2, 18, 0, 7));
+        body.Children.Add(inner);
+        body.Children.Add(buttons);
+        content.Children.Add(Box(body, new Thickness(22, 20, 22, 14)));
+        AutomationProperties.SetName(content, GuidedSpeech.PrinterInWindows);
 
         _testing = true;
-        Begin(QuestionSlot.Standalone, content, () => name);
+        Begin(QuestionSlot.Standalone, content, () => testPage);
         cancellationToken.Register(() =>
         {
             OnUi(() => Withdraw(content));
