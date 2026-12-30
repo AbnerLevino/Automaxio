@@ -16,9 +16,17 @@ public static class ToolCommands
 {
     private const string PrintUi = "printui.dll,PrintUIEntry";
 
+    /// <summary>
+    /// A pasta "Dispositivos e Impressoras" do Painel de Controle. No Windows 11 o <c>control printers</c> manda para as
+    /// Configurações; só este identificador ainda abre o painel clássico.
+    /// </summary>
+    public const string DevicesAndPrintersFolder = "shell:::{A8A91A66-3A7D-4424-8D24-04E180695C7A}";
+
+    /// <param name="windowsBuild">A build do Windows (<see cref="QuickTools.IsWindows11"/>): muda como o Painel de Controle abre.</param>
     /// <param name="exists">Confere se um arquivo existe (o Gerenciamento de Impressão não vem no Windows Home).</param>
     /// <returns>null = esse atalho não pode abrir (impressora ausente ou inválida, programa que não existe).</returns>
-    public static ToolCommand? For(QuickTool tool, string? printer, string windowsDirectory, string reportsFolder, Func<string, bool> exists)
+    public static ToolCommand? For(
+        QuickTool tool, string? printer, string windowsDirectory, string reportsFolder, Func<string, bool> exists, int windowsBuild)
     {
         if (QuickTools.Unavailable(tool, printer) is not null) return null;
         if (tool.NeedsPrinter && !ElevatedProtocol.IsValidPrinterName(printer!)) return null;
@@ -30,7 +38,9 @@ public static class ToolCommands
         var command = tool.Id switch
         {
             QuickTools.PrintersSettings => new ToolCommand(Path.Combine(windowsDirectory, "explorer.exe"), ["ms-settings:printers"]),
-            QuickTools.DevicesAndPrinters => new ToolCommand(Sys("control.exe"), ["printers"]),
+            QuickTools.DevicesAndPrinters => QuickTools.IsWindows11(windowsBuild)
+                ? new ToolCommand(Path.Combine(windowsDirectory, "explorer.exe"), [DevicesAndPrintersFolder])
+                : new ToolCommand(Sys("control.exe"), ["printers"]),
             QuickTools.Queue => new ToolCommand(Sys("rundll32.exe"), [PrintUi, "/o", "/n", printer!]),
             QuickTools.Properties => new ToolCommand(Sys("rundll32.exe"), [PrintUi, "/p", "/n", printer!]),
             QuickTools.Preferences => new ToolCommand(Sys("rundll32.exe"), [PrintUi, "/e", "/n", printer!]),
@@ -55,17 +65,20 @@ public sealed class WindowsToolLauncher(string reportsFolder)
 {
     private static string WindowsDirectory => Environment.GetFolderPath(Environment.SpecialFolder.Windows);
 
+    /// <summary>A build real do Windows (o .NET moderno não mente a versão como o antigo fazia sem manifesto).</summary>
+    public static int WindowsBuild => Environment.OSVersion.Version.Build;
+
     public bool IsAvailable(QuickTool tool, string? printer) =>
         tool.NeedsPrinter
             ? QuickTools.Unavailable(tool, printer) is null && ElevatedProtocol.IsValidPrinterName(printer!)
-            : ToolCommands.For(tool, printer, WindowsDirectory, reportsFolder, File.Exists) is not null;
+            : ToolCommands.For(tool, printer, WindowsDirectory, reportsFolder, File.Exists, WindowsBuild) is not null;
 
     /// <summary>null = abriu; senão, o motivo em palavras simples.</summary>
     public string? Launch(QuickTool tool, string? printer)
     {
         if (QuickTools.Unavailable(tool, printer) is { } reason) return reason;
         if (tool.Id == QuickTools.ReportsFolder) Directory.CreateDirectory(reportsFolder);
-        if (ToolCommands.For(tool, printer, WindowsDirectory, reportsFolder, p => File.Exists(p) || Directory.Exists(p)) is not { } command)
+        if (ToolCommands.For(tool, printer, WindowsDirectory, reportsFolder, p => File.Exists(p) || Directory.Exists(p), WindowsBuild) is not { } command)
             return "esse atalho não está disponível neste computador.";
 
         var start = new ProcessStartInfo(command.FileName) { UseShellExecute = false };

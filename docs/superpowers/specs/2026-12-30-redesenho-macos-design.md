@@ -28,7 +28,10 @@ Lista fixa (`QuickTools`), cada atalho com um comando fixo do Windows; nada digi
 | Atalho | Comando | Precisa de impressora | Administrador |
 |---|---|---|---|
 | Impressoras e scanners | `ms-settings:printers` | não | não |
-| Dispositivos e Impressoras | `control printers` | não | não |
+| Dispositivos e Impressoras | Windows 11: `explorer shell:::{A8A91A66-3A7D-4424-8D24-04E180695C7A}` (no 11 o `control printers` manda para as Configurações) · Windows 10 e anteriores: `control printers` | não | não |
+
+O "Impressoras" à vista na barra depende do Windows (build ≥ 22000 = Windows 11): no 11 abre as Configurações, no 10 e
+anteriores abre o Painel de Controle; o outro fica no menu "Mais".
 | Fila de impressão | `rundll32 printui.dll,PrintUIEntry /o /n "<fila>"` | sim | herda |
 | Propriedades da impressora | `… /p /n "<fila>"` | sim | herda |
 | Preferências de impressão | `… /e /n "<fila>"` | sim | herda |

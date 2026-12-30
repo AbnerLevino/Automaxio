@@ -8,24 +8,67 @@ public class QuickToolsTests
 {
     private const string Win = @"C:\Windows";
     private const string Reports = @"C:\Users\x\AppData\Local\Automaxion\relatorios";
+    private const int Windows11 = 26100;
+    private const int Windows10 = 19045;
     private static readonly Func<string, bool> All = _ => true;
 
-    private static ToolCommand? For(string id, string? printer = null, Func<string, bool>? exists = null) =>
-        ToolCommands.For(QuickTools.Find(id)!, printer, Win, Reports, exists ?? All);
+    private static ToolCommand? For(string id, string? printer = null, Func<string, bool>? exists = null, int build = Windows11) =>
+        ToolCommands.For(QuickTools.Find(id)!, printer, Win, Reports, exists ?? All, build);
 
     [Fact]
     public void Os_ids_sao_unicos_e_todos_tem_comando()
     {
         Assert.Equal(QuickTools.All.Count, QuickTools.All.Select(t => t.Id).Distinct().Count());
         foreach (var tool in QuickTools.All)
-            Assert.NotNull(ToolCommands.For(tool, "Argox OS-214 plus series PPLA", Win, Reports, All));
+            Assert.NotNull(ToolCommands.For(tool, "Argox OS-214 plus series PPLA", Win, Reports, All, Windows11));
     }
 
     [Fact]
     public void A_barra_mostra_cinco_atalhos_e_dois_abrem_como_administrador()
     {
-        Assert.Equal(["Fila", "Propriedades", "Impressoras", "Dispositivos", "Serviços"], QuickTools.Toolbar.Select(t => t.ToolbarLabel));
-        Assert.Equal([QuickTools.DeviceManager, QuickTools.Services], QuickTools.Toolbar.Where(t => t.Admin).Select(t => t.Id));
+        var toolbar = QuickTools.ToolbarFor(Windows11);
+
+        Assert.Equal(["Fila", "Propriedades", "Impressoras", "Dispositivos", "Serviços"], toolbar.Select(t => t.ToolbarLabel));
+        Assert.Equal([QuickTools.DeviceManager, QuickTools.Services], toolbar.Where(t => t.Admin).Select(t => t.Id));
+    }
+
+    [Theory]
+    [InlineData(22000, true)]
+    [InlineData(26100, true)]
+    [InlineData(19045, false)]
+    [InlineData(9600, false)]
+    public void Windows_11_comeca_na_build_22000(int build, bool eleven)
+    {
+        Assert.Equal(eleven, QuickTools.IsWindows11(build));
+    }
+
+    [Fact]
+    public void No_Windows_11_o_atalho_Impressoras_da_barra_abre_as_Configuracoes()
+    {
+        var printers = QuickTools.ToolbarFor(Windows11).Single(t => t.ToolbarLabel == "Impressoras");
+
+        Assert.Equal(QuickTools.PrintersSettings, printers.Id);
+        Assert.Equal(["ms-settings:printers"], ToolCommands.For(printers, null, Win, Reports, All, Windows11)!.Arguments);
+    }
+
+    [Fact]
+    public void No_Windows_10_o_atalho_Impressoras_da_barra_abre_o_Painel_de_Controle()
+    {
+        var printers = QuickTools.ToolbarFor(Windows10).Single(t => t.ToolbarLabel == "Impressoras");
+        var command = ToolCommands.For(printers, null, Win, Reports, All, Windows10)!;
+
+        Assert.Equal(QuickTools.DevicesAndPrinters, printers.Id);
+        Assert.Equal(@"C:\Windows\System32\control.exe", command.FileName);
+        Assert.Equal(["printers"], command.Arguments);
+    }
+
+    [Fact]
+    public void No_Windows_11_o_Painel_de_Controle_abre_pela_pasta_do_shell_porque_control_printers_vai_para_as_Configuracoes()
+    {
+        var command = For(QuickTools.DevicesAndPrinters, build: Windows11)!;
+
+        Assert.Equal(@"C:\Windows\explorer.exe", command.FileName);
+        Assert.Equal(["shell:::{A8A91A66-3A7D-4424-8D24-04E180695C7A}"], command.Arguments);
     }
 
     [Fact]

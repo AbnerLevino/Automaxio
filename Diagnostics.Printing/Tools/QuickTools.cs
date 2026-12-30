@@ -48,7 +48,7 @@ public static class QuickTools
         new(Preferences, "Preferências de impressão", "etiqueta, método", QuickToolGroup.Printer, NeedsPrinter: true, Admin: false),
         new(WindowsTestPage, "Página de teste do Windows", null, QuickToolGroup.Printer, NeedsPrinter: true, Admin: false),
         new(PrintersSettings, "Impressoras e scanners", "Configurações", QuickToolGroup.Windows, NeedsPrinter: false, Admin: false, ToolbarLabel: "Impressoras"),
-        new(DevicesAndPrinters, "Dispositivos e Impressoras", "Painel", QuickToolGroup.Windows, NeedsPrinter: false, Admin: false),
+        new(DevicesAndPrinters, "Dispositivos e Impressoras", "Painel de Controle", QuickToolGroup.Windows, NeedsPrinter: false, Admin: false, ToolbarLabel: "Impressoras"),
         new(DeviceManager, "Gerenciador de Dispositivos", null, QuickToolGroup.WindowsAdmin, NeedsPrinter: false, Admin: true, ToolbarLabel: "Dispositivos"),
         new(Services, "Serviços", "Spooler", QuickToolGroup.WindowsAdmin, NeedsPrinter: false, Admin: true, ToolbarLabel: "Serviços"),
         new(PrintManagement, "Gerenciamento de Impressão", null, QuickToolGroup.WindowsAdmin, NeedsPrinter: false, Admin: true),
@@ -57,8 +57,17 @@ public static class QuickTools
         new(ReportsFolder, "Abrir a pasta dos relatórios", null, QuickToolGroup.Automaxion, NeedsPrinter: false, Admin: false)
     ];
 
-    /// <summary>Os que ficam à vista na barra, na ordem da lista.</summary>
-    public static IReadOnlyList<QuickTool> Toolbar { get; } = All.Where(t => t.ToolbarLabel is not null).ToList();
+    /// <summary>A primeira build do Windows 11 (o Windows 10 vai até a 19045).</summary>
+    public const int Windows11FirstBuild = 22000;
+
+    public static bool IsWindows11(int build) => build >= Windows11FirstBuild;
+
+    /// <summary>
+    /// Os que ficam à vista na barra, na ordem da lista. O "Impressoras" depende do Windows: no 11 abre as Configurações (é onde
+    /// o 11 gerencia impressoras), no 10 e anteriores abre o Painel de Controle. O outro continua no menu "Mais".
+    /// </summary>
+    public static IReadOnlyList<QuickTool> ToolbarFor(int build) =>
+        All.Where(t => t.ToolbarLabel is not null && t.Id != (IsWindows11(build) ? DevicesAndPrinters : PrintersSettings)).ToList();
 
     public static QuickTool? Find(string id) => All.FirstOrDefault(t => t.Id == id);
 
