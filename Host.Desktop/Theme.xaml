@@ -11,32 +11,43 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=System.Runtime">
 
-    <!-- Marca: o azul do site (Mantine blue) -->
-    <SolidColorBrush x:Key="Brush.Header" Color="#CCFFFFFF" />
-    <SolidColorBrush x:Key="Brush.HeaderText" Color="#495057" />
-    <SolidColorBrush x:Key="Brush.Primary" Color="#228BE6" />
-    <SolidColorBrush x:Key="Brush.PrimaryHover" Color="#1C7ED6" />
-    <SolidColorBrush x:Key="Brush.PrimaryPressed" Color="#1971C2" />
-    <SolidColorBrush x:Key="Brush.PrimarySoft" Color="#E7F5FF" />
-    <SolidColorBrush x:Key="Brush.PrimarySoftHover" Color="#D0EBFF" />
-    <SolidColorBrush x:Key="Brush.PrimaryBorder" Color="#74C0FC" />
-    <SolidColorBrush x:Key="Brush.PrimaryText" Color="#1C7ED6" />
-    <SolidColorBrush x:Key="Brush.FocusRing" Color="#339AF0" />
+    <!-- Marca (2026-12-30, estilo de app do macOS): o azul do sistema da Apple, só no que é clicável.
+         Desenho: docs/superpowers/specs/2026-12-30-redesenho-macos-design.md -->
+    <SolidColorBrush x:Key="Brush.Header" Color="#B8FFFFFF" />
+    <SolidColorBrush x:Key="Brush.HeaderText" Color="#86868B" />
+    <SolidColorBrush x:Key="Brush.Primary" Color="#007AFF" />
+    <SolidColorBrush x:Key="Brush.PrimaryHover" Color="#1A88FF" />
+    <SolidColorBrush x:Key="Brush.PrimaryPressed" Color="#0062CC" />
+    <SolidColorBrush x:Key="Brush.PrimarySoft" Color="#E5F1FF" />
+    <SolidColorBrush x:Key="Brush.PrimarySoftHover" Color="#D6E9FF" />
+    <SolidColorBrush x:Key="Brush.PrimaryBorder" Color="#7AB8FF" />
+    <SolidColorBrush x:Key="Brush.PrimaryText" Color="#007AFF" />
+    <SolidColorBrush x:Key="Brush.FocusRing" Color="#4DA3FF" />
 
-    <!-- Superfícies e texto -->
-    <SolidColorBrush x:Key="Brush.Background" Color="#FFFFFF" />
+    <!-- Superfícies e texto: fundo cinza bem claro, caixas brancas com traço fino. -->
+    <SolidColorBrush x:Key="Brush.Background" Color="#F5F5F7" />
     <SolidColorBrush x:Key="Brush.Surface" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="Brush.SurfaceAlt" Color="#F8F9FA" />
-    <SolidColorBrush x:Key="Brush.Border" Color="#DEE2E6" />
-    <SolidColorBrush x:Key="Brush.Text" Color="#000000" />
-    <SolidColorBrush x:Key="Brush.TextMuted" Color="#495057" />
-    <SolidColorBrush x:Key="Brush.TextSubtle" Color="#ADB5BD" />
+    <SolidColorBrush x:Key="Brush.SurfaceAlt" Color="#F2F2F7" />
+    <SolidColorBrush x:Key="Brush.Border" Color="#E3E3E8" />
+    <SolidColorBrush x:Key="Brush.Text" Color="#1D1D1F" />
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="#6E6E73" />
+    <SolidColorBrush x:Key="Brush.TextSubtle" Color="#AEAEB2" />
     <SolidColorBrush x:Key="Brush.OnPrimary" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="Brush.Disabled" Color="#E9ECEF" />
+    <SolidColorBrush x:Key="Brush.Disabled" Color="#E8E8ED" />
 
-    <!-- Vidro branco: como os cartões e o cabeçalho do site (branco a 60-70%), a aurora aparece por trás. -->
-    <SolidColorBrush x:Key="Brush.Glass" Color="#B3FFFFFF" />
-    <SolidColorBrush x:Key="Brush.GlassBorder" Color="#DEE2E6" />
+    <!-- Vidro branco (barra de ferramentas e cartões sobre a aurora). -->
+    <SolidColorBrush x:Key="Brush.Glass" Color="#B8FFFFFF" />
+    <SolidColorBrush x:Key="Brush.GlassBorder" Color="#E3E3E8" />
+    <!-- Cores dos quadradinhos de ícone (como nos Ajustes do macOS). -->
+    <SolidColorBrush x:Key="Brush.Tile.Blue" Color="#007AFF" />
+    <SolidColorBrush x:Key="Brush.Tile.Indigo" Color="#5856D6" />
+    <SolidColorBrush x:Key="Brush.Tile.Green" Color="#34C759" />
+    <SolidColorBrush x:Key="Brush.Tile.Orange" Color="#FF9500" />
+    <SolidColorBrush x:Key="Brush.Tile.Red" Color="#FF3B30" />
+    <SolidColorBrush x:Key="Brush.Tile.Purple" Color="#AF52DE" />
+    <SolidColorBrush x:Key="Brush.Tile.Gray" Color="#8E8E93" />
+    <!-- Traço fino entre as linhas de uma lista agrupada. -->
+    <SolidColorBrush x:Key="Brush.Hairline" Color="#E5E5EA" />
 
     <!-- Aurora atrás da conversa: a mesma do site, azul, roxo e rosa em CORTINAS de luz (faixas compridas que
          atravessam a janela de ponta a ponta). Cada faixa é um gradiente na horizontal: transparente nas laterais,
@@ -72,12 +83,12 @@
     </LinearGradientBrush>
 
     <!-- Estados (o mesmo significado em toda a janela), em tons escuros o bastante para ler sobre o branco -->
-    <SolidColorBrush x:Key="Brush.Good" Color="#2F9E44" />
-    <SolidColorBrush x:Key="Brush.Problem" Color="#E03131" />
-    <SolidColorBrush x:Key="Brush.Warning" Color="#E67700" />
-    <SolidColorBrush x:Key="Brush.WarningSoft" Color="#FFF9DB" />
-    <SolidColorBrush x:Key="Brush.Neutral" Color="#868E96" />
-    <SolidColorBrush x:Key="Brush.Star" Color="#FAB005" />
+    <SolidColorBrush x:Key="Brush.Good" Color="#248A3D" />
+    <SolidColorBrush x:Key="Brush.Problem" Color="#D70015" />
+    <SolidColorBrush x:Key="Brush.Warning" Color="#C93400" />
+    <SolidColorBrush x:Key="Brush.WarningSoft" Color="#FFF4E5" />
+    <SolidColorBrush x:Key="Brush.Neutral" Color="#8E8E93" />
+    <SolidColorBrush x:Key="Brush.Star" Color="#FFCC00" />
 
     <!-- Largura máxima da conversa, do quadro e do botão: com a janela maximizada, o conteúdo fica centralizado
          em vez de esticar de ponta a ponta (a resposta do usuário ficaria longe demais da pergunta). -->
@@ -89,8 +100,8 @@
         <Setter Property="Background" Value="{StaticResource Brush.Primary}" />
         <Setter Property="BorderBrush" Value="{StaticResource Brush.Primary}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Padding" Value="16,9" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="Padding" Value="16,7" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
@@ -124,12 +135,12 @@
         </Setter>
     </Style>
 
-    <!-- Botão secundário: só o contorno azul, fundo transparente. Mesma forma do principal. -->
+    <!-- Botão secundário (como os do macOS): branco, traço fino cinza, texto escuro. Mesma forma do principal. -->
     <Style x:Key="Button.Secondary" TargetType="Button" BasedOn="{StaticResource Button.Primary}">
-        <Setter Property="Foreground" Value="{StaticResource Brush.PrimaryText}" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="{StaticResource Brush.PrimaryBorder}" />
-        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+        <Setter Property="Background" Value="{StaticResource Brush.Surface}" />
+        <Setter Property="BorderBrush" Value="#D1D1D6" />
+        <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -219,18 +230,18 @@
     <!-- ===== Quadro de verificação ("Impressora não imprime") ===== -->
 
     <!-- Status de cada verificação, texto escuro sobre fundo claro (contraste de leitura): ok, problema, não deu para ver. -->
-    <SolidColorBrush x:Key="Brush.Status.Ok" Color="#2B8A3E" />
-    <SolidColorBrush x:Key="Brush.Status.OkSoft" Color="#EBFBEE" />
-    <SolidColorBrush x:Key="Brush.Status.Problem" Color="#C92A2A" />
-    <SolidColorBrush x:Key="Brush.Status.ProblemSoft" Color="#FFF5F5" />
-    <SolidColorBrush x:Key="Brush.Status.Unknown" Color="#495057" />
-    <SolidColorBrush x:Key="Brush.Status.UnknownSoft" Color="#F1F3F5" />
+    <SolidColorBrush x:Key="Brush.Status.Ok" Color="#248A3D" />
+    <SolidColorBrush x:Key="Brush.Status.OkSoft" Color="#E8F8EC" />
+    <SolidColorBrush x:Key="Brush.Status.Problem" Color="#D70015" />
+    <SolidColorBrush x:Key="Brush.Status.ProblemSoft" Color="#FFEBEA" />
+    <SolidColorBrush x:Key="Brush.Status.Unknown" Color="#6E6E73" />
+    <SolidColorBrush x:Key="Brush.Status.UnknownSoft" Color="#F2F2F7" />
     <!-- Etiqueta "precisa de alguém na impressora" -->
-    <SolidColorBrush x:Key="Brush.Person" Color="#A15C07" />
-    <SolidColorBrush x:Key="Brush.PersonSoft" Color="#FFF4E6" />
+    <SolidColorBrush x:Key="Brush.Person" Color="#C93400" />
+    <SolidColorBrush x:Key="Brush.PersonSoft" Color="#FFF4E5" />
     <!-- O bloco estilo terminal (comando equivalente, valor lido, "conferido") -->
-    <!-- Fundo do quadro: branco puxado para o cinza, para os cartões brancos se destacarem. -->
-    <SolidColorBrush x:Key="Brush.BoardCanvas" Color="#F1F3F5" />
+    <!-- Fundo do quadro: o mesmo cinza claro da janela; as caixas brancas se destacam sobre ele. -->
+    <SolidColorBrush x:Key="Brush.BoardCanvas" Color="#F5F5F7" />
     <SolidColorBrush x:Key="Brush.Terminal" Color="#212529" />
     <SolidColorBrush x:Key="Brush.Terminal.Text" Color="#E9ECEF" />
     <SolidColorBrush x:Key="Brush.Terminal.Command" Color="#74C0FC" />

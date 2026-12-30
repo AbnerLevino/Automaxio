@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Automaxion" Width="560" Height="720" MinWidth="420" MinHeight="520"
         Background="{StaticResource Brush.Background}" Foreground="{StaticResource Brush.Text}"
-        FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
     <!--
         Três telas na mesma janela, uma depois da outra (quem troca é o MainWindow.xaml.cs):
         1. Boas-vindas (WelcomePanel): só a apresentação, sem cabeçalho nem rodapé.
