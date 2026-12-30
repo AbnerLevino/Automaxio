@@ -1,4 +1,4 @@
-<!--
+﻿<!--
     Tema da janela, em MODO CLARO: o mesmo do painel web (Mantine, tema claro). Fundo branco, azul "blue" do Mantine
     como cor principal, cinzas do Mantine para borda e texto apagado, e a aurora pastel por trás de "vidro" branco.
     As cores, os cantos e os estilos ficam todos aqui, num lugar só.
@@ -343,21 +343,21 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Row" Background="Transparent" CornerRadius="6" Padding="10,3,8,3" MinHeight="24">
+                    <Border x:Name="Row" Background="Transparent" CornerRadius="8" Padding="12,6,10,6" MinHeight="32" Margin="0,1,0,1">
                         <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Row" Property="Background" Value="#0A64D9" />
-                            <Setter Property="Foreground" Value="White" />
+                            <Setter TargetName="Row" Property="Background" Value="#E3EEFF" />
+                            <Setter Property="Foreground" Value="#0058C7" />
                         </Trigger>
                         <Trigger Property="Tag" Value="open">
-                            <Setter TargetName="Row" Property="Background" Value="#0A64D9" />
-                            <Setter Property="Foreground" Value="White" />
+                            <Setter TargetName="Row" Property="Background" Value="#E3EEFF" />
+                            <Setter Property="Foreground" Value="#0058C7" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Row" Property="Background" Value="#0A64D9" />
-                            <Setter Property="Foreground" Value="White" />
+                            <Setter TargetName="Row" Property="Background" Value="#E3EEFF" />
+                            <Setter Property="Foreground" Value="#0058C7" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{StaticResource Brush.TextSubtle}" />

@@ -29,11 +29,12 @@ public partial class MainWindow
     private static int Build => WindowsToolLauncher.WindowsBuild;
 
     /// <summary>
-    /// A barra: Impressoras · Fila · Propriedades | Ferramentas · Mais. "Impressoras" (no Windows 11), "Ferramentas" e "Mais"
-    /// abrem um menu só de passar o mouse; os outros abrem direto.
+    /// A barra: [A] impressora escolhida | Impressoras · Fila · Propriedades | Ferramentas. A impressora escolhida (a letra do nome,
+    /// como um contato), "Impressoras" (no Windows 11) e "Ferramentas" abrem um menu só de passar o mouse; os outros abrem direto.
     /// </summary>
     private void BuildToolBelt()
     {
+        AddPrinterButton();
         var panels = QuickTools.PrinterPanels(Build);
         if (panels.Count == 1)
             AddToolButton(panels[0], "", "Impressoras");   // Windows 10 e anteriores: um clique, direto no Painel de Controle
@@ -46,7 +47,6 @@ public partial class MainWindow
         ToolBelt.Children.Add(new Border { Width = 1, Height = 28, Background = Theme.Hairline, Margin = new Thickness(8, 0, 8, 0) });
 
         AddMenuButton("", "Ferramentas", "Ferramentas do Windows", admin: true, WindowsToolRows);
-        AddMenuButton("", "Mais", "Mais atalhos", admin: false, MoreRows);
         RefreshTools();
     }
 
@@ -80,10 +80,11 @@ public partial class MainWindow
             Row(QuickTools.Find(QuickTools.EventsOperational)!, "Operacional"),
             Row(QuickTools.Find(QuickTools.EventsAdmin)!, "Administrador")
         ]);
-        return [.. admin.Where(t => t.Id is not (QuickTools.EventsOperational or QuickTools.EventsAdmin)).Select(t => Row(t)), events];
+        return [.. admin.Where(t => t.Id is not (QuickTools.EventsOperational or QuickTools.EventsAdmin)).Select(t => Row(t)), events,
+            HoverMenuRow.Separator, Row(QuickTools.Find(QuickTools.ReportsFolder)!)];
     }
 
-    /// <summary>Os atalhos da impressora escolhida (o "Mais" do header e a impressora instalada no fim do atendimento).</summary>
+    /// <summary>Os atalhos da impressora escolhida (a impressora escolhida no header e o "Ver no Windows" do fim do atendimento).</summary>
     private IReadOnlyList<HoverMenuRow> PrinterToolRows() =>
         QuickTools.All.Where(t => t.Group == QuickToolGroup.Printer).Select(t => Row(t)).ToList();
 
@@ -94,17 +95,53 @@ public partial class MainWindow
         .. PrinterToolRows()
     ];
 
-    private IReadOnlyList<HoverMenuRow> MoreRows()
+    private Button? _printerButton;
+    private Border? _printerBadge;
+    private TextBlock? _printerLetter;
+    private TextBlock? _printerCaption;
+
+    /// <summary>O primeiro do cinto: a impressora escolhida, com a primeira letra do nome; o menu abre as opções dela no Windows.</summary>
+    private void AddPrinterButton()
     {
-        var printer = PrinterToolRows();
-        HoverMenuRow copy = new("Copiar protocolo", _protocol, DisabledReason: _protocol is null ? "O protocolo aparece quando o atendimento começa." : null,
-            OnClick: CopyProtocol);
-        return
-        [
-            new HoverMenuRow(_toolPrinter ?? "Impressora escolhida", _toolPrinter is null ? "nenhuma ainda" : null, Children: printer),
-            HoverMenuRow.Separator,
-            new HoverMenuRow("Automaxion", Children: [Row(QuickTools.Find(QuickTools.ReportsFolder)!), copy])
-        ];
+        _printerLetter = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        _printerBadge = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), HorizontalAlignment = HorizontalAlignment.Center, Child = _printerLetter };
+        _printerCaption = new TextBlock { FontSize = 10.5, Foreground = Theme.TextMuted, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0), MaxWidth = 92, TextTrimming = TextTrimming.CharacterEllipsis };
+        var content = new StackPanel();
+        content.Children.Add(_printerBadge);
+        content.Children.Add(_printerCaption);
+        _printerButton = new Button { Style = Theme.ToolButton, Content = content, MinWidth = 64 };
+        AutomationProperties.SetAutomationId(_printerButton, "tools.printer");
+        ToolTipService.SetShowOnDisabled(_printerButton, true);
+        ToolBelt.Children.Add(_printerButton);
+        _ = new HoverMenu(ToolBelt, _printerButton, PrinterToolRows);
+        ToolBelt.Children.Add(new Border { Width = 1, Height = 28, Background = Theme.Hairline, Margin = new Thickness(8, 0, 8, 0) });
+        UpdatePrinterButton();
+    }
+
+    private void UpdatePrinterButton()
+    {
+        if (_printerButton is null || _printerLetter is null || _printerBadge is null || _printerCaption is null) return;
+        var name = _toolPrinter;
+        var shortName = name is null ? "Impressora" : ShortPrinterName(name);
+        _printerLetter.FontFamily = name is null ? Theme.Icons : new FontFamily("Segoe UI Variable Text, Segoe UI");
+        _printerLetter.FontSize = name is null ? 11 : 12;
+        _printerLetter.Text = name is null ? "\uE749" : char.ToUpper(shortName[0]).ToString();
+        _printerBadge.Background = name is null
+            ? Theme.TileGray
+            : new LinearGradientBrush(Color.FromRgb(0x5A, 0xC8, 0xFA), Color.FromRgb(0x00, 0x7A, 0xFF), 60);
+        _printerCaption.Text = shortName;
+        _printerButton.ToolTip = name ?? "A impressora aparece aqui depois que você a escolher no atendimento.";
+        AutomationProperties.SetName(_printerButton, name is null ? "Impressora escolhida: nenhuma ainda" : $"Impressora {name}: abre as opções dela no Windows");
+    }
+
+    /// <summary>"Argox" para "Argox OS-214 plus series PPLA": o fabricante do catálogo, ou a primeira palavra do nome.</summary>
+    private static string ShortPrinterName(string name)
+    {
+        var model = AutomationPlatform.Diagnostics.Printing.Drivers.DriverCatalog.Default.Models
+            .FirstOrDefault(m => name.StartsWith(m.DisplayName, StringComparison.OrdinalIgnoreCase));
+        if (model is not null) return model.Manufacturer;
+        var first = name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? name;
+        return first.Length > 1 && first.All(char.IsUpper) ? char.ToUpper(first[0]) + first[1..].ToLowerInvariant() : first;
     }
 
     private static Button ToolButton(string glyph, string label, bool admin)
@@ -134,6 +171,7 @@ public partial class MainWindow
 
     private void RefreshTools()
     {
+        UpdatePrinterButton();
         foreach (var (tool, button) in _toolButtons)
         {
             var reason = ToolUnavailable(tool);

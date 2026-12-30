@@ -259,9 +259,8 @@ public sealed partial class VerificationView
         header.Children.Add(Text(title, 12, Theme.TextMuted, FontWeights.SemiBold));
         _left.Children.Add(header);
 
-        // O problema primeiro (depois de verificar tudo); enquanto roda, na ordem em que acontece.
-        var steps = board?.Steps ?? [];
-        var ordered = verifying ? steps : steps.OrderBy(s => s.Status switch { StepStatus.Problem => 0, StepStatus.NotEvaluable => 1, _ => 2 }).ToList();
+        // Sempre na ordem em que as verificações acontecem: o passo com problema fica no lugar dele (só se destaca pela cor).
+        var ordered = board?.Steps ?? [];
         var list = new StackPanel();
         AutomationProperties.SetName(list, "Lista das verificações");
         for (var i = 0; i < ordered.Count; i++)

@@ -1,10 +1,9 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 using System.Windows.Threading;
 
 namespace AutomationPlatform.Host.Desktop.Rendering;
@@ -33,8 +32,8 @@ public sealed class HoverMenu
 {
     private static readonly TimeSpan OpenDelay = TimeSpan.FromMilliseconds(120);
     private static readonly TimeSpan CloseDelay = TimeSpan.FromMilliseconds(320);
-    private static readonly Brush PanelBackground = Frozen(Color.FromArgb(0xFA, 0xF8, 0xF8, 0xF8));
-    private static readonly Brush PanelBorder = Frozen(Color.FromArgb(0x1F, 0, 0, 0));
+    private static readonly Brush PanelBackground = Frozen(Color.FromArgb(0xFC, 0xFF, 0xFF, 0xFF));
+    private static readonly Brush PanelBorder = Frozen(Color.FromArgb(0x2E, 0, 0, 0));
     private static readonly Brush SeparatorBrush = Frozen(Color.FromArgb(0x17, 0, 0, 0));
 
     private readonly Button _anchor;
@@ -122,9 +121,8 @@ public sealed class HoverMenu
         var stack = new StackPanel();
         var panel = new Border
         {
-            Background = PanelBackground, BorderBrush = PanelBorder, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(11),
-            Padding = new Thickness(5), Margin = new Thickness(14), MinWidth = 236, Child = stack,
-            Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 6, Direction = 270, Opacity = 0.22 }
+            Background = PanelBackground, BorderBrush = PanelBorder, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(6), Margin = new Thickness(14), MinWidth = 248, Child = stack
         };
         Track(panel);
 
