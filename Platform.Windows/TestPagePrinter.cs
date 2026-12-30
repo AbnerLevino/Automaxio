@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Printing;
 using AutomationPlatform.Diagnostics.Printing;
@@ -6,16 +6,16 @@ using AutomationPlatform.Diagnostics.Printing;
 namespace AutomationPlatform.Platform.Windows;
 
 /// <summary>
-/// Imprime a página de teste do Automaxion como o usuário comum, do mesmo jeito que o Bloco de Notas imprime: abre um documento
-/// na fila, desenha três linhas pequenas no canto superior esquerdo e fecha. Usa o papel padrão da própria fila (não troca
-/// tamanho, bandeja nem nada da configuração). Substitui o <c>Win32_Printer.PrintTestPage</c> do WMI, que no teste real de
-/// 2026-12-23 devolveu 5 (acesso negado) e teve o trabalho descartado pelo Windows.
+/// Imprime a etiqueta (ou folha) de teste do Automaxion como o usuário comum, do mesmo jeito que o Bloco de Notas imprime: abre
+/// um documento na fila, desenha a etiqueta (<see cref="TestLabelRenderer"/>) na área de impressão que o driver informa e fecha.
+/// Usa o papel padrão da própria fila (não troca tamanho, bandeja nem nada da configuração). Substitui o
+/// <c>Win32_Printer.PrintTestPage</c> do WMI, que no teste real de 2026-12-23 devolveu 5 (acesso negado).
 /// <para>Sucesso aqui quer dizer só "o Windows aceitou o trabalho na fila"; se o papel saiu, só a pessoa vê.</para>
 /// </summary>
 public static class TestPagePrinter
 {
-    private const float MarginMm = 2f;
-    private const float FontPoints = 8f;
+    /// <summary>O protocolo do atendimento em andamento (a janela informa); vai na etiqueta em texto e em código de barras.</summary>
+    public static string? CurrentProtocol { get; set; }
 
     /// <param name="printToFile">Só para conferência em desenvolvimento: grava a saída neste arquivo em vez de mandar ao aparelho.</param>
     public static ControlResult Print(string printerName, DateTimeOffset now, string? printToFile = null)
@@ -31,21 +31,15 @@ public static class TestPagePrinter
             document.PrinterSettings.PrintFileName = printToFile;
         }
 
-        var lines = TestPageContent.Lines(printerName, now);
+        var (port, driver) = ReadQueue(printerName);
+        var protocol = CurrentProtocol;
         document.PrintPage += (_, e) =>
         {
-            var graphics = e.Graphics!;
-            graphics.PageUnit = GraphicsUnit.Millimeter;
-            using var font = new Font("Arial", FontPoints, FontStyle.Regular, GraphicsUnit.Point);
-            // A origem já é o canto da área imprimível; a largura vem do papel padrão da fila, e o texto quebra dentro dela.
-            var width = Math.Max(10f, e.PageSettings.PrintableArea.Width * 25.4f / 100f - 2 * MarginMm);
-            var y = MarginMm;
-            foreach (var line in lines)
-            {
-                var size = graphics.MeasureString(line, font, (int)width);
-                graphics.DrawString(line, font, Brushes.Black, new RectangleF(MarginMm, y, width, size.Height));
-                y += size.Height;
-            }
+            // A origem já é o canto da área imprimível; o tamanho vem do papel padrão da fila (centésimos de polegada → mm).
+            var width = e.PageSettings.PrintableArea.Width * 25.4f / 100f;
+            var height = e.PageSettings.PrintableArea.Height * 25.4f / 100f;
+            var label = TestPageContent.Label(printerName, port, driver, protocol, now, height);
+            TestLabelRenderer.Draw(e.Graphics!, label, width, height);
             e.HasMorePages = false;
         };
 
@@ -62,6 +56,22 @@ public static class TestPagePrinter
         {
             return new ControlResult(false, $"não encontrei a impressora '{printerName}'.");
         }
+    }
+
+    /// <summary>Porta e driver da fila, lidos agora do Windows (só leitura); o que não der para ler fica de fora da etiqueta.</summary>
+    private static (string? Port, string? Driver) ReadQueue(string printerName)
+    {
+        try
+        {
+            using var searcher = new System.Management.ManagementObjectSearcher(
+                $"SELECT PortName, DriverName FROM Win32_Printer WHERE Name = '{WmiPrinterControl.Escape(printerName)}'");
+            foreach (System.Management.ManagementObject queue in searcher.Get())
+                using (queue)
+                    return (queue["PortName"] as string, queue["DriverName"] as string);
+        }
+        catch (System.Management.ManagementException) { }
+        catch (System.Runtime.InteropServices.COMException) { }
+        return (null, null);
     }
 }
 

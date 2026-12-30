@@ -237,6 +237,7 @@ public partial class MainWindow : Window
         HeaderSubtitle.Text = DefaultSubtitle;
         ProtocolBadge.Visibility = Visibility.Collapsed;
         _protocol = null;
+        AutomationPlatform.Platform.Windows.TestPagePrinter.CurrentProtocol = null;
         _toolPrinter = null;
         _concluded = false;
         StepsTrail.Visibility = Visibility.Collapsed;
@@ -272,6 +273,7 @@ public partial class MainWindow : Window
     private void ShowProtocol(string protocol)
     {
         _protocol = protocol;
+        AutomationPlatform.Platform.Windows.TestPagePrinter.CurrentProtocol = protocol;   // vai na etiqueta de teste
         ProtocolText.Text = protocol;
         AutomationProperties.SetName(ProtocolText, $"Protocolo do atendimento: {protocol}");
         ProtocolBadge.Visibility = Visibility.Visible;
