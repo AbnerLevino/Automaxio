@@ -131,6 +131,9 @@ public sealed class WpfGuidedScreen(ChatView view, VerificationFrame? frame = nu
 
     public Task<ResolutionAnswer> AskResolvedAsync(string question, CancellationToken cancellationToken)
     {
+        // Depois da página de teste: a tela 5 do desenho ("Como saiu a etiqueta?"), com três respostas.
+        if (OnBoard && question.StartsWith("A página de teste saiu", StringComparison.Ordinal))
+            return frame!.View.AskTestResultAsync(cancellationToken);
         if (OnBoard)
             return frame!.View.AskAsync(QuestionSlot.Closing, question,
             [

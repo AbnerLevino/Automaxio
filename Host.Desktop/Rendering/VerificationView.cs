@@ -173,6 +173,13 @@ public sealed class VerificationView
             return;
         }
 
+        // Tela 5: o resumo do atendimento e onde o relatório fica.
+        if (_pending is { Slot: QuestionSlot.Closing } result && result.Content.Tag as string == TestResultContent)
+        {
+            AttendanceSummary(board);
+            return;
+        }
+
         // Telas 4 e 5 (corrigido e conferido): o antes → depois e as verificações numa linha só, como no desenho.
         if (board is { HasApplied: true, IsRecheck: true, IsVerifying: false, HasRanking: true } done && !done.Causes.Any(c => c.IsBlocking) && !_showRead)
         {
@@ -497,6 +504,33 @@ public sealed class VerificationView
             return;
         }
 
+        // Tela 5: "como saiu?", sozinha (o resumo do atendimento fica ao lado).
+        if (_pending is { Slot: QuestionSlot.Closing } result && result.Content.Tag as string == TestResultContent)
+        {
+            _right.Children.Add(result.Content);
+            return;
+        }
+
+        // Depois da resposta da tela 5: só o que a pessoa disse; a conclusão e a avaliação aparecem embaixo.
+        if (_pending is null && _answered.TryGetValue(QuestionSlot.Closing, out var told) && board is { HasApplied: true })
+        {
+            var tile = Tile("", Theme.TileGreen, 40);
+            tile.Margin = new Thickness(0, 2, 14, 0);
+            tile.VerticalAlignment = VerticalAlignment.Top;
+            var hero = new DockPanel { Margin = new Thickness(2, 0, 0, 18) };
+            DockPanel.SetDock(tile, Dock.Left);
+            hero.Children.Add(tile);
+            var words = new StackPanel();
+            words.Children.Add(Text("Atendimento concluído", 12, Theme.StatusOk, FontWeights.SemiBold));
+            var end = Text(told, 21, Theme.Text, FontWeights.SemiBold, new Thickness(0, 3, 0, 0));
+            AutomationProperties.SetHeadingLevel(end, AutomationHeadingLevel.Level2);
+            words.Children.Add(end);
+            words.Children.Add(Text("O resultado e a avaliação estão logo abaixo.", 13, Theme.TextMuted, margin: new Thickness(0, 6, 0, 0)));
+            hero.Children.Add(words);
+            _right.Children.Add(hero);
+            return;
+        }
+
         // Tela 3: enquanto o driver instala e a conferência roda, só o progresso.
         if (_working is { } working)
         {
@@ -667,11 +701,12 @@ public sealed class VerificationView
         tile.VerticalAlignment = VerticalAlignment.Top;
         AutomationProperties.SetName(tile, $"Causa {number}");
 
-        var row = new DockPanel();
+        // Direto sobre o fundo da janela (como no desenho): só as listas são caixas brancas, e é isso que dá a profundidade.
+        var row = new DockPanel { Margin = new Thickness(2, 0, 0, 18) };
         DockPanel.SetDock(tile, Dock.Left);
         row.Children.Add(tile);
         row.Children.Add(body);
-        return Box(row, new Thickness(20, 18, 20, 18));
+        return row;
     }
 
     /// <summary>Uma causa que não é a da vez: número, título e por que espera.</summary>
@@ -753,10 +788,12 @@ public sealed class VerificationView
 
             if (corrected)
             {
+                // Palavras curtas (como no desenho); o texto técnico do antes e do depois fica em "Detalhes técnicos".
+                var (before, after) = BeforeAfterWords(record.ActionId);
                 var change = new WrapPanel { Margin = new Thickness(0, 7, 0, 0) };
-                change.Children.Add(Pill($"Antes: {step!.PreviousSummary ?? "problema"}", Theme.Warning, Theme.WarningSoft));
+                change.Children.Add(Pill($"Antes: {before}", Theme.Warning, Theme.WarningSoft));
                 change.Children.Add(new TextBlock { Text = "", FontFamily = Theme.Icons, FontSize = 10, Foreground = Theme.TextSubtle, Margin = new Thickness(2, 4, 8, 0) });
-                change.Children.Add(Pill($"Depois: {step.Summary}", Theme.StatusOk, Theme.StatusOkSoft));
+                change.Children.Add(Pill($"Depois: {after}", Theme.StatusOk, Theme.StatusOkSoft));
                 item.Children.Add(change);
             }
             else
@@ -799,12 +836,26 @@ public sealed class VerificationView
 
     // ---------- peças do estilo (caixas agrupadas, traço fino, quadradinho de ícone) ----------
 
-    /// <summary>A caixa branca das listas agrupadas: cantos de 12 px e traço fino, sem sombra.</summary>
+    /// <summary>
+    /// A caixa das listas agrupadas: branca sobre o cinza da janela, cantos de 12 px, traço fino e uma sombra bem leve embaixo
+    /// (a profundidade do desenho). Só a lista é caixa; título e explicação ficam direto sobre o fundo.
+    /// </summary>
     private static Border Box(UIElement child, Thickness? padding = null) => new()
     {
-        Background = Theme.Surface, BorderBrush = Theme.Border, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
-        Padding = padding ?? new Thickness(0), Margin = new Thickness(0, 0, 0, 14), Child = child, ClipToBounds = false
+        Background = Theme.Surface, BorderBrush = BoxBorder, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
+        Padding = padding ?? new Thickness(0), Margin = new Thickness(0, 0, 0, 14), Child = child, ClipToBounds = false,
+        Effect = BoxShadow
     };
+
+    private static readonly Brush BoxBorder = Frozen(Color.FromArgb(0x14, 0, 0, 0));
+    private static readonly System.Windows.Media.Effects.DropShadowEffect BoxShadow = FrozenShadow();
+
+    private static System.Windows.Media.Effects.DropShadowEffect FrozenShadow()
+    {
+        var shadow = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 8, ShadowDepth = 1, Direction = 270, Opacity = 0.06 };
+        shadow.Freeze();
+        return shadow;
+    }
 
     private static TextBlock SectionLabel(string text) => Text(text, 12, Theme.TextMuted, FontWeights.SemiBold, new Thickness(2, 2, 0, 7));
 
@@ -1070,6 +1121,137 @@ public sealed class VerificationView
         };
         AutomationProperties.SetName(shape, "Em andamento");
         return shape;
+    }
+
+    // ---------- tela 5: como saiu o teste ----------
+
+    /// <summary>A pergunta "como saiu?" da tela 5: sozinha na coluna, com o resumo do atendimento ao lado.</summary>
+    private const string TestResultContent = "test-result";
+
+    /// <summary>A impressora do atendimento é de etiqueta (os modelos com pacote no catálogo são).</summary>
+    private bool IsLabelPrinter() =>
+        _board?.Connections.Any(c => DriverCatalog.Default.Models.Any(m => m.Package is not null
+            && c.Headline.StartsWith(m.DisplayName, StringComparison.OrdinalIgnoreCase))) == true;
+
+    /// <summary>
+    /// "Como saiu a etiqueta?" (tela 5 do desenho): três respostas que ajudam o suporte a achar a causa (certinha · em branco ou
+    /// errada · nada), em vez de sim/não. As duas de "não saiu" ficam como não resolvido, cada uma com a sua frase no relatório.
+    /// </summary>
+    public Task<ResolutionAnswer> AskTestResultAsync(CancellationToken cancellationToken)
+    {
+        var answer = new TaskCompletionSource<ResolutionAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var noun = IsLabelPrinter() ? "etiqueta" : "página";
+        var who = _board?.Connections.FirstOrDefault() is { } usb && DriverCatalog.Default.Models.FirstOrDefault(m => usb.Headline.StartsWith(m.DisplayName, StringComparison.OrdinalIgnoreCase)) is { } m
+            ? m.Manufacturer : ChosenPrinter ?? "impressora";
+
+        var content = new StackPanel { Tag = TestResultContent, Margin = new Thickness(2, 0, 0, 0) };
+        content.Children.Add(Text($"Mandei a {noun} de teste para a {who} às {DateTime.Now:HH:mm}.", 12, Theme.TextMuted));
+        var heading = Text($"Como saiu a {noun}?", 21, Theme.Text, FontWeights.SemiBold, new Thickness(0, 3, 0, 16));
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
+        content.Children.Add(heading);
+
+        (string Title, string Detail, string Glyph, Brush Color, ResolutionAnswer Value)[] choices =
+        [
+            ("Saiu certinha", "Dá para ler o texto do teste.", "", Theme.TileGreen, ResolutionAnswer.Worked),
+            ("Saiu em branco ou errada", "Avançou papel, mas sem texto, cortada ou torta.", "", Theme.TileOrange, ResolutionAnswer.PrintedBlankOrWrong),
+            ("Não saiu nada", "Nem papel avançou, ou as luzes começaram a piscar.", "", Theme.TileRed, ResolutionAnswer.NothingPrinted)
+        ];
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3, Rows = 1 };
+        var tiles = new List<Button>();
+        foreach (var choice in choices)
+        {
+            var inside = new StackPanel();
+            var tile = Tile(choice.Glyph, choice.Color, 30);
+            tile.HorizontalAlignment = HorizontalAlignment.Left;
+            inside.Children.Add(tile);
+            inside.Children.Add(Text(choice.Title, 13, Theme.Text, FontWeights.SemiBold, new Thickness(0, 10, 0, 0)));
+            inside.Children.Add(Text(choice.Detail, 12, Theme.TextMuted, margin: new Thickness(0, 4, 0, 0)));
+            var button = new Button { Style = Theme.TileButton, Content = inside, Margin = new Thickness(0, 0, 10, 0) };
+            AutomationProperties.SetName(button, $"{choice.Title}: {choice.Detail}");
+            button.Click += (_, _) =>
+            {
+                foreach (var t in tiles) t.IsEnabled = false;
+                Finish(QuestionSlot.Closing, content, $"Você respondeu: {choice.Title}");
+                answer.TrySetResult(choice.Value);
+            };
+            tiles.Add(button);
+            grid.Children.Add(button);
+        }
+        tiles[^1].Margin = new Thickness(0);
+        content.Children.Add(grid);
+
+        // Sem prometer o que ainda não existe (a leitura das luzes é um passo futuro): só o que ajuda o suporte.
+        var note = new Border
+        {
+            Background = Frozen(Color.FromArgb(0x0F, 0x00, 0x7A, 0xFF)), BorderBrush = Frozen(Color.FromArgb(0x24, 0x00, 0x7A, 0xFF)), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 11, 14, 11), Margin = new Thickness(0, 14, 0, 0),
+            Child = Text($"Se não saiu, repare nas luzes da {who}: se estão acesas paradas ou piscando. Isso ajuda o suporte a achar a causa.", 12.5, Theme.Text)
+        };
+        content.Children.Add(note);
+
+        Begin(QuestionSlot.Closing, content, () => tiles[0]);
+        cancellationToken.Register(() =>
+        {
+            OnUi(() => Withdraw(content));
+            answer.TrySetCanceled(cancellationToken);
+        });
+        return answer.Task;
+    }
+
+    /// <summary>"Resumo do atendimento" e "Relatório" (tela 5): o que foi feito e conferido, e onde o relatório fica.</summary>
+    private void AttendanceSummary(GuidedBoard? board)
+    {
+        _left.Children.Add(SectionLabel("Resumo do atendimento"));
+        var list = new StackPanel();
+        var items = new List<(bool Done, string Text)>();
+        foreach (var record in board?.Actions ?? [])
+        {
+            // A página de teste nunca é "resolvida" pelo computador (só a pessoa vê o papel): conta se o Windows aceitou.
+            if (record.ActionId == PrinterActionIds.PrintTestPage)
+            {
+                if (record.Status is not (ActionStatus.ExecutionFailed or ActionStatus.ElevationDenied or ActionStatus.PreconditionFailed))
+                    items.Add((true, "O Windows aceitou e imprimiu o teste"));
+                continue;
+            }
+            if (record.Status != ActionStatus.Resolved) continue;
+            if (DriverFor(record.ActionId) is { } driver)
+            {
+                items.Add((true, $"Driver da {driver.Manufacturer} instalado e conferido"));
+                if (ActivePort() is { } port) items.Add((true, $"Impressora pronta na {port}"));
+            }
+            else items.Add((true, record.DisplayName));
+        }
+        items.Add((false, "Falta você confirmar o papel"));
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (i > 0) list.Children.Add(Hairline(40));
+            var row = new DockPanel { Margin = new Thickness(14, 9, 14, 9) };
+            FrameworkElement mark = items[i].Done
+                ? StatusDot(StepStatus.Healthy)
+                : new Border { Width = 17, Height = 17, CornerRadius = new CornerRadius(8.5), BorderBrush = Theme.TextSubtle, BorderThickness = new Thickness(1.5) };
+            mark.Margin = new Thickness(0, 0, 10, 0);
+            DockPanel.SetDock(mark, Dock.Left);
+            row.Children.Add(mark);
+            row.Children.Add(Text(items[i].Text, 13, items[i].Done ? Theme.Text : Theme.TextMuted));
+            list.Children.Add(row);
+        }
+        _left.Children.Add(Box(list));
+
+        _left.Children.Add(SectionLabel("Relatório"));
+        var report = new StackPanel { Margin = new Thickness(14, 11, 14, 12) };
+        if (Composition.AppComposition.Local is { } local)
+        {
+            report.Children.Add(Text("Fica guardado neste computador ao concluir.", 12.5, Theme.Text));
+            report.Children.Add(new Border
+            {
+                Background = Theme.SurfaceAlt, CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 6, 0, 0),
+                Child = new TextBlock { Text = local.Folder, FontFamily = Theme.Mono, FontSize = 11, Foreground = Theme.TextMuted, TextWrapping = TextWrapping.Wrap }
+            });
+        }
+        else
+            report.Children.Add(Text(Composition.AppComposition.Outbox is null
+                ? "Na demonstração nada é guardado." : "Vai para o suporte ao concluir.", 12.5, Theme.Text));
+        _left.Children.Add(Box(report));
     }
 
     /// <summary>O modelo do catálogo que a correção instala; null = a correção não é instalação de driver.</summary>
@@ -1446,7 +1628,9 @@ public sealed class VerificationView
         body.Children[^1].SetValue(FrameworkElement.MarginProperty, new Thickness(2, 18, 0, 7));
         body.Children.Add(inner);
         body.Children.Add(buttons);
-        content.Children.Add(Box(body, new Thickness(22, 20, 22, 14)));
+        // Direto sobre o fundo (como no desenho): só a lista é caixa branca.
+        body.Margin = new Thickness(2, 0, 0, 0);
+        content.Children.Add(body);
         AutomationProperties.SetName(content, GuidedSpeech.PrinterInWindows);
 
         _testing = true;
