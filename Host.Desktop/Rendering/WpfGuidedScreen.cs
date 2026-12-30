@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using AutomationPlatform.Contracts;
 using AutomationPlatform.Diagnostics.Printing;
 using AutomationPlatform.Host.Desktop.Chat;
+using AutomationPlatform.Host.Desktop.Composition;
 using AutomationPlatform.Host.Desktop.Guided;
 
 namespace AutomationPlatform.Host.Desktop.Rendering;
@@ -82,14 +83,14 @@ public sealed class WpfGuidedScreen(ChatView view, VerificationFrame? frame = nu
         {
             // A oferta da página de teste mora no cartão de fechamento; a correção, no cartão da causa.
             var testPage = prompt.ActionId == PrinterActionIds.PrintTestPage;
-            return frame!.View.AskAsync(testPage ? QuestionSlot.Closing : QuestionSlot.Cause, GuidedSpeech.ConfirmText(prompt),
+            return frame!.View.AskAsync(testPage ? QuestionSlot.Closing : QuestionSlot.Cause, GuidedSpeech.ConfirmText(prompt, AppComposition.IsAdministrator),
             [
                 new ChatButton<bool>(testPage ? GuidedSpeech.PrintTestPage : GuidedSpeech.Yes, true, Primary: true),
                 new ChatButton<bool>(GuidedSpeech.NotNow, false)
             ], cancellationToken);
         }
 
-        return view.AskAsync(GuidedSpeech.ConfirmText(prompt),
+        return view.AskAsync(GuidedSpeech.ConfirmText(prompt, AppComposition.IsAdministrator),
         [
             new ChatButton<bool>(GuidedSpeech.Yes, true, Primary: true),
             new ChatButton<bool>(GuidedSpeech.NotNow, false)

@@ -47,12 +47,14 @@ public static class GuidedSpeech
     private static string Cap(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     /// <summary>O texto da pergunta de confirmação, com os avisos de administrador e de perda de dados quando couber.</summary>
-    public static string ConfirmText(ConfirmationPrompt prompt)
+    /// <param name="alreadyAdministrator">O programa já roda como administrador (exe "sempre administrador"): nenhum aviso do
+    /// Windows vai aparecer, então dizer que "pode aparecer" seria falso.</param>
+    public static string ConfirmText(ConfirmationPrompt prompt, bool alreadyAdministrator = false)
     {
         var text = prompt.Text;
         if (prompt.WarnsDataLoss)
             text += "\n\n• Atenção: isso pode apagar trabalhos de impressão que ainda não saíram.";
-        if (prompt.MayNeedAdministrator)
+        if (prompt.MayNeedAdministrator && !alreadyAdministrator)
             text += (prompt.WarnsDataLoss ? "\n" : "\n\n")
                 + "• Pode aparecer um aviso do Windows pedindo a aprovação de um administrador; se não for aprovado, nada será alterado.";
         return text;

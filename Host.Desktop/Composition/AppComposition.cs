@@ -39,6 +39,9 @@ public static class AppComposition
         ? new ReportOrigin(r.ClientCode, Environment.MachineName, AppVersion, IsDemo: DemoName is not null)
         : null;
 
+    /// <summary>O programa já roda como administrador (exe "sempre administrador"): as correções não pedem outro aviso do Windows.</summary>
+    public static bool IsAdministrator { get; } = new AutomationPlatform.Platform.Windows.Elevation.WindowsElevationProbe().IsElevated;
+
     public static string AppVersion => typeof(AppComposition).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
     /// <summary>A cada quanto tempo a caixa de saída tenta enviar o que ficou para trás.</summary>

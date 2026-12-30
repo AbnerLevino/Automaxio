@@ -35,6 +35,14 @@ public class GuidedSpeechTests
     }
 
     [Fact]
+    public void Ja_rodando_como_administrador_nao_promete_o_aviso_do_Windows()
+    {
+        var text = GuidedSpeech.ConfirmText(new ConfirmationPrompt("a", "Reiniciar", "Vou reiniciar.", ActionLevel.N2), alreadyAdministrator: true);
+
+        Assert.Equal("Vou reiniciar.", text);
+    }
+
+    [Fact]
     public void Confirmacao_n3_avisa_da_perda_de_dados_e_do_administrador()
     {
         var text = GuidedSpeech.ConfirmText(new ConfirmationPrompt("a", "Limpar", "Vou limpar a fila.", ActionLevel.N3));
