@@ -8,25 +8,23 @@ public class TestPageTests
     private static readonly DateTimeOffset When = new(2026, 12, 30, 13, 39, 0, TimeSpan.FromHours(-3));
 
     [Fact]
-    public void Etiqueta_traz_so_o_que_foi_lido_e_o_protocolo()
+    public void Etiqueta_traz_so_o_que_foi_lido_o_protocolo_e_a_assinatura()
     {
         var label = TestPageContent.Label("Argox OS-214 plus series PPLA", "USB002", "Argox OS-214 plus series PPLA", "EC56A895", When, 152.4);
 
         Assert.False(label.Compact);
         Assert.Equal("Sua impressora está pronta.", label.Title);
         Assert.Equal([("Impressora", "Argox OS-214 plus series PPLA"), ("Porta", "USB002"), ("Driver", "Argox OS-214 plus series PPLA"),
-            ("Impresso em", "30/12/2026 às 13:39")], label.Facts);
-        Assert.Equal("EC56A895", label.Protocol);
-        Assert.Contains("Abner Levino", label.Credit);
+            ("Impresso em", "30/12/2026 às 13:39"), ("Protocolo", "EC56A895")], label.Facts);
+        Assert.Equal("criado por Abner Levino · Arktall", label.Signature);
     }
 
     [Fact]
-    public void Porta_e_driver_que_nao_foram_lidos_nao_aparecem()
+    public void Porta_driver_e_protocolo_que_nao_existem_nao_aparecem()
     {
         var label = TestPageContent.Label("Argox", null, " ", null, When, 152.4);
 
         Assert.Equal(["Impressora", "Impresso em"], label.Facts.Select(f => f.Key));
-        Assert.Null(label.Protocol);
     }
 
     [Theory]
@@ -40,43 +38,29 @@ public class TestPageTests
     }
 
     [Fact]
-    public void Code128_cada_simbolo_tem_11_modulos_e_nenhum_se_repete()
+    public void Simbolo_do_autor_e_lido_inteiro_do_svg()
     {
-        Assert.Equal(106, Code128.Patterns.Length);
-        Assert.All(Code128.Patterns, p => Assert.Equal(11, p.Sum(c => c - '0')));
-        Assert.Equal(Code128.Patterns.Length, Code128.Patterns.Distinct().Count());
-        Assert.Equal(13, Code128.Stop.Sum(c => c - '0'));
+        var speaker = AuthorMark.Parse(AuthorMark.Speaker);
+
+        Assert.Equal(AuthorMark.Kind.Move, speaker[0].Kind);
+        Assert.Equal((48d, 111d), speaker[0].To);
+        Assert.Equal((78d, 111d), speaker[1].To);   // H78 mantém o Y
+        Assert.Equal(AuthorMark.Kind.Close, speaker[^1].Kind);
+        Assert.Equal(4, speaker.Count(s => s.Kind == AuthorMark.Kind.Quad));
+        Assert.Equal(5, AuthorMark.Parse(AuthorMark.Outline).Count);
+        Assert.All(AuthorMark.Parse(AuthorMark.LowerBar).Select(s => s.To), p => Assert.InRange(p.X, 0, AuthorMark.Grid));
     }
 
     [Fact]
-    public void Code128_do_protocolo_tem_inicio_B_os_caracteres_e_o_verificador()
+    public void Comando_de_caminho_desconhecido_e_recusado()
     {
-        // Verificador conferido à mão: (104 + 1×37 + 2×35 + 3×21 + 4×22 + 5×33 + 6×24 + 7×25 + 8×21) mod 103 = 1014 mod 103 = 87.
-        Assert.Equal([104, 37, 35, 21, 22, 33, 24, 25, 21, 87], Code128.Symbols("EC56A895"));
-    }
-
-    [Fact]
-    public void Code128_comeca_e_termina_em_branco_e_tem_a_largura_da_norma()
-    {
-        var modules = Code128.Modules("EC56A895");
-
-        Assert.Equal(2 * Code128.QuietZone + 11 * 10 + 13, modules.Length);
-        Assert.All(modules.Take(Code128.QuietZone), m => Assert.False(m));
-        Assert.True(modules[Code128.QuietZone]);   // o início B começa com barra
-        Assert.All(modules.TakeLast(Code128.QuietZone), m => Assert.False(m));
-    }
-
-    [Fact]
-    public void Code128_recusa_acento()
-    {
-        Assert.False(Code128.CanEncode("Ação"));
-        Assert.Null(TestPageContent.Label("Argox", null, null, "Ação", When, 152.4).Protocol);
+        Assert.Throws<FormatException>(() => AuthorMark.Parse("M0 0 C1 1 2 2 3 3"));
     }
 
     [Theory]
     [InlineData(101f, 152.4f)]
     [InlineData(100f, 50f)]
-    public void A_previa_desenha_os_quatro_cantos(float width, float height)
+    public void A_previa_desenha_os_quatro_cantos_e_o_simbolo(float width, float height)
     {
         var label = TestPageContent.Label("Argox OS-214 plus series PPLA", "USB002", "Argox OS-214 plus series PPLA", "EC56A895", When, height);
         using var image = TestLabelRenderer.Preview(label, width, height);

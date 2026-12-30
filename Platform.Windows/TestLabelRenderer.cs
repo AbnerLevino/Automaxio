@@ -8,7 +8,7 @@ namespace AutomationPlatform.Platform.Windows;
 /// <summary>
 /// Desenha a etiqueta de teste (<see cref="TestPageContent.TestLabel"/>) em milímetros, só em preto. O mesmo desenho vai para a
 /// impressora (<see cref="TestPagePrinter"/>) e para uma imagem de prévia (<see cref="Preview"/>), para conferir sem gastar etiqueta.
-/// As barras do código seguem a grade de pontos da cabeça (203 dpi) para saírem nítidas.
+/// Os traços finos seguem a grade de pontos da cabeça (203 dpi) para saírem nítidos.
 /// </summary>
 public static class TestLabelRenderer
 {
@@ -42,32 +42,32 @@ public static class TestLabelRenderer
     private static void DrawCompact(Graphics g, TestLabel label, float w, float h)
     {
         const float pad = 4.2f;
-        var codeWidth = label.Protocol is null ? 0 : Math.Min(40f, w * 0.40f);
-        var textWidth = w - 2 * pad - (codeWidth > 0 ? codeWidth + 3f : 0);
+        var side = Math.Min(30f, w * 0.30f);
+        var textWidth = w - 2 * pad - side - 3f;
         var y = pad;
         y = Brand(g, pad, y, 4.6f, 7f, false) + 1.6f;
         y = Write(g, label.Title, 11.5f, FontStyle.Bold, pad, y, textWidth) + 0.3f;
         Write(g, label.Lead, 6.5f, FontStyle.Regular, pad, y, textWidth);
 
-        // Os fatos encostados embaixo, acima do crédito.
-        // Sem rótulos aqui: um valor igual ao nome da impressora (o driver costuma ter o mesmo nome) não se repete.
-        var lines = label.Facts.Select(f => f.Value).Where((v, i) => i == 0 || v != label.Facts[0].Value).ToList();
-        var credit = Measure(g, label.Credit, 4.6f, textWidth);
-        var block = lines.Sum(l => Measure(g, l, 5.8f, textWidth));
-        var fy = h - pad - credit - 0.8f - block;
+        // Os fatos encostados embaixo. Sem rótulos aqui: um valor igual ao nome da impressora (o driver costuma ter o mesmo
+        // nome) não se repete; o protocolo vai em negrito.
+        var lines = label.Facts.Where((f, i) => i == 0 || f.Value != label.Facts[0].Value).ToList();
+        var block = lines.Sum(l => Measure(g, l.Value, 5.8f, textWidth));
+        var fy = h - pad - block;
         for (var i = 0; i < lines.Count; i++)
-            fy = Write(g, lines[i], 5.8f, i == 0 ? FontStyle.Bold : FontStyle.Regular, pad, fy, textWidth);
-        Write(g, label.Credit, 4.6f, FontStyle.Regular, pad, h - pad - credit, textWidth);
-
-        if (label.Protocol is { } protocol)
         {
-            var x = w - pad - codeWidth;
-            var barHeight = Math.Max(6f, Math.Min(15f, h - 2 * pad - 9f));
-            var top = (h - barHeight - 7f) / 2;
-            var drawn = Barcode(g, protocol, x, top, codeWidth, barHeight);
-            Centered(g, protocol, 7f, FontStyle.Bold, drawn.X, top + barHeight + 0.8f, drawn.Width);
-            Centered(g, "protocolo do atendimento", 4.6f, FontStyle.Regular, drawn.X, top + barHeight + 4f, drawn.Width);
+            var bold = i == 0 || lines[i].Key == "Protocolo";
+            var text = lines[i].Key == "Protocolo" ? $"Protocolo {lines[i].Value}" : lines[i].Value;
+            fy = Write(g, text, 5.8f, bold ? FontStyle.Bold : FontStyle.Regular, pad, fy, textWidth);
         }
+
+        // O símbolo do autor à direita, com a assinatura embaixo.
+        var signature = Measure(g, label.Signature, 4.6f, side + 2f);
+        var markSize = Math.Min(side, h - 2 * pad - signature - 2f);
+        var x = w - pad - side;
+        var top = (h - markSize - signature - 1.5f) / 2;
+        Mark(g, x + (side - markSize) / 2, top, markSize);
+        Centered(g, label.Signature, 4.6f, FontStyle.Regular, x - 1f, top + markSize + 1.5f, side + 2f);
     }
 
     private static void DrawFull(Graphics g, TestLabel label, float w, float h)
@@ -95,13 +95,13 @@ public static class TestLabelRenderer
 
         using (var keyFont = new Font(Face, 7.8f, FontStyle.Regular, GraphicsUnit.Point))
         using (var valueFont = new Font(Face, 7.8f, FontStyle.Bold, GraphicsUnit.Point))
+        using (var right = new StringFormat { Alignment = StringAlignment.Far })
         {
             foreach (var (key, value) in label.Facts)
             {
-                var keyWidth = 24f;
+                const float keyWidth = 24f;
                 var valueSize = g.MeasureString(value, valueFont, (int)Math.Ceiling(inner - keyWidth));
                 g.DrawString(key, keyFont, Brushes.Black, pad, y + 1f);
-                using var right = new StringFormat { Alignment = StringAlignment.Far };
                 g.DrawString(value, valueFont, Brushes.Black, new RectangleF(pad + keyWidth, y + 1f, inner - keyWidth, valueSize.Height + 0.5f), right);
                 y += Math.Max(valueSize.Height, 3.4f) + 1.6f;
                 g.FillRectangle(Brushes.Black, pad, y, inner, 2 * Dot);
@@ -109,34 +109,82 @@ public static class TestLabelRenderer
             }
         }
 
-        // 4. Faixa da cabeça e 4 linhas (1, 2, 3 e 5 pontos): risco branco = ponto queimado; linha sumida = temperatura.
+        // 2. A cabeça: faixa (risco branco = ponto queimado), 4 linhas de 1, 2, 3 e 5 pontos (temperatura) e um pente de traços
+        // verticais de 1 e 2 pontos (nitidez fina, o mesmo que um código de barras testaria).
         y += 4f;
         y = Write(g, "TESTE DA CABEÇA DE IMPRESSÃO", 6.2f, FontStyle.Bold, pad, y, inner) + 0.8f;
         g.FillRectangle(Brushes.Black, pad, y, inner, 3.4f);
         y += 4.6f;
-        var gap = 1.5f;
+        const float gap = 1.5f;
         var each = (inner - 3 * gap) / 4;
         int[] dots = [1, 2, 3, 5];
         for (var i = 0; i < dots.Length; i++)
             g.FillRectangle(Brushes.Black, pad + i * (each + gap), y + 5 * Dot - dots[i] * Dot, each, dots[i] * Dot);
-        y += 5 * Dot + 1.2f;
-        Write(g, "Faixa sem riscos brancos = cabeça inteira · as 4 linhas aparecem = nitidez boa", 6f, FontStyle.Regular, pad, y, inner);
-
-        // 5. O protocolo em código de barras, encostado embaixo, e o crédito do autor.
-        var creditHeight = Measure(g, label.Credit, 5.4f, inner);
-        var bottom = h - pad - creditHeight - 1.4f;
-        if (label.Protocol is { } protocol)
+        y += 5 * Dot + 1.6f;
+        var n = 0;
+        for (var x = pad; x < pad + inner - 2 * Dot; n++)
         {
-            var barHeight = Math.Min(17f, Math.Max(8f, (bottom - y) * 0.35f));
-            var top = bottom - 12.5f - barHeight;
-            var drawn = Barcode(g, protocol, pad + inner * 0.12f, top, inner * 0.76f, barHeight);
-            Centered(g, Spaced(protocol), 11f, FontStyle.Bold, drawn.X - 10f, top + barHeight + 1f, drawn.Width + 20f);
-            Centered(g, "Protocolo do atendimento · o suporte encontra tudo por este código", 6f, FontStyle.Regular, pad, top + barHeight + 6.6f, inner);
+            var thick = n % 2 == 0 ? 1 : 2;
+            g.FillRectangle(Brushes.Black, x, y, thick * Dot, 3.6f);
+            x += (thick + 3) * Dot;
         }
-        Centered(g, label.Credit, 5.4f, FontStyle.Regular, pad, h - pad - creditHeight, inner);
+        y += 3.6f + 1.2f;
+        Write(g, "Faixa sem riscos brancos = cabeça inteira · linhas e traços finos aparecem = nitidez boa", 6f, FontStyle.Regular, pad, y, inner);
+        y += 4f;
+
+        // 3. O símbolo do autor no espaço que sobra embaixo, centralizado, com a assinatura.
+        var signature = Measure(g, label.Signature, 6.4f, inner);
+        var room = h - pad - signature - 1.6f - y - 3f;
+        var markSize = Math.Max(12f, Math.Min(34f, room));
+        var top = y + (room - markSize) / 2 + 3f;
+        Mark(g, pad + (inner - markSize) / 2, top, markSize);
+        Centered(g, label.Signature, 6.4f, FontStyle.Regular, pad, top + markSize + 1.6f, inner);
     }
 
-    /// <summary>A marca: o quadradinho preto com a impressora vazada e "AUTOMAXION" ao lado; devolve onde termina.</summary>
+    /// <summary>O símbolo do autor (<see cref="AuthorMark"/>) num quadrado de lado <paramref name="size"/> mm, em preto.</summary>
+    private static void Mark(Graphics g, float x, float y, float size)
+    {
+        var scale = size / (float)AuthorMark.Grid;
+        var state = g.Save();
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TranslateTransform(x, y);
+        g.ScaleTransform(scale, scale);
+        using (var outline = PathOf(AuthorMark.Outline))
+        using (var pen = new Pen(Color.Black, (float)AuthorMark.OutlineWidth) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+            g.DrawPath(pen, outline);
+        foreach (var shape in new[] { AuthorMark.Speaker, AuthorMark.LowerBar })
+        {
+            using var path = PathOf(shape);
+            g.FillPath(Brushes.Black, path);
+        }
+        g.Restore(state);
+    }
+
+    private static GraphicsPath PathOf(string data)
+    {
+        var path = new GraphicsPath();
+        PointF at = default;
+        foreach (var segment in AuthorMark.Parse(data))
+        {
+            var to = new PointF((float)segment.To.X, (float)segment.To.Y);
+            switch (segment.Kind)
+            {
+                case AuthorMark.Kind.Move: path.StartFigure(); break;
+                case AuthorMark.Kind.Line: path.AddLine(at, to); break;
+                case AuthorMark.Kind.Quad:
+                    // A curva quadrática vira a cúbica equivalente (o System.Drawing só tem a cúbica).
+                    var q = new PointF((float)segment.Control!.Value.X, (float)segment.Control.Value.Y);
+                    path.AddBezier(at, new PointF(at.X + 2f / 3 * (q.X - at.X), at.Y + 2f / 3 * (q.Y - at.Y)),
+                        new PointF(to.X + 2f / 3 * (q.X - to.X), to.Y + 2f / 3 * (q.Y - to.Y)), to);
+                    break;
+                case AuthorMark.Kind.Close: path.CloseFigure(); break;
+            }
+            at = to;
+        }
+        return path;
+    }
+
+    /// <summary>A marca do Automaxion: o quadradinho preto com a impressora vazada e "AUTOMAXION" ao lado; devolve onde termina.</summary>
     private static float Brand(Graphics g, float x, float y, float size, float points, bool subtitle)
     {
         using (var path = Rounded(new RectangleF(x, y, size, size), size * 0.24f))
@@ -144,7 +192,7 @@ public static class TestLabelRenderer
         // Impressora vazada em branco: papel de cima, corpo e a folha saindo.
         using (var pen = new Pen(Color.White, Math.Max(2 * Dot, size * 0.09f)) { LineJoin = LineJoin.Round })
         {
-            float u = size / 24f;
+            var u = size / 24f;
             g.DrawLines(pen, new PointF[] { new(x + 7 * u, y + 9 * u), new(x + 7 * u, y + 4.5f * u), new(x + 17 * u, y + 4.5f * u), new(x + 17 * u, y + 9 * u) });
             g.DrawRectangle(pen, x + 4.5f * u, y + 9 * u, 15 * u, 7.5f * u);
             g.DrawRectangle(pen, x + 8 * u, y + 13.5f * u, 8 * u, 6.5f * u);
@@ -160,26 +208,6 @@ public static class TestLabelRenderer
             g.DrawString(Spaced("ETIQUETA DE TESTE"), small, Brushes.Black, x + size + 1.8f, textY + height - 0.6f);
         }
         return y + size;
-    }
-
-    /// <summary>Desenha o Code 128 dentro da largura dada, com módulos inteiros em pontos da cabeça; devolve o retângulo usado.</summary>
-    private static RectangleF Barcode(Graphics g, string text, float x, float y, float maxWidth, float height)
-    {
-        var modules = Code128.Modules(text);
-        var dotsPerModule = Math.Max(1, (int)Math.Floor(maxWidth / (modules.Length * Dot)));
-        var module = dotsPerModule * Dot;
-        var width = modules.Length * module;
-        var left = x + (maxWidth - width) / 2;
-        for (var i = 0; i < modules.Length; i++)
-        {
-            if (!modules[i]) continue;
-            var run = 1;
-            while (i + run < modules.Length && modules[i + run]) run++;
-            g.FillRectangle(Brushes.Black, left + i * module, y, run * module, height);
-            i += run - 1;
-        }
-        var quiet = Code128.QuietZone * module;
-        return new RectangleF(left + quiet, y, width - 2 * quiet, height);
     }
 
     private static float Write(Graphics g, string text, float points, FontStyle style, float x, float y, float width)
