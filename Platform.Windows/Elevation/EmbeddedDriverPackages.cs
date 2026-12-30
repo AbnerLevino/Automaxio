@@ -102,7 +102,14 @@ public sealed class EmbeddedDriverPackageExtractor(IEmbeddedPackageFiles files, 
         var root = Path.GetFullPath(folders.Create());
         try
         {
+            // O total de verdade, para a porcentagem da tela ser a dos bytes já gravados (não um palpite).
+            long total = 0, written = 0, lastReported = 0;
+            foreach (var name in names)
+                using (var probe = files.Open(package.Folder, name)) total += probe.CanSeek ? probe.Length : 0;
+            ElevatedActivity.Report(ActivityStage.Package, $"Tirando o pacote do driver de dentro do Automaxion ({total / (1024 * 1024)} MB)…");
+
             var packageRoot = Path.Combine(root, package.Folder) + Path.DirectorySeparatorChar;
+            var buffer = new byte[1 << 20];
             foreach (var name in names)
             {
                 if (!IsPlainRelative(name)) throw new InvalidDataException($"o arquivo embutido '{name}' tem um caminho que não é aceito.");
@@ -113,8 +120,19 @@ public sealed class EmbeddedDriverPackageExtractor(IEmbeddedPackageFiles files, 
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 using var source = files.Open(package.Folder, name);
                 using var target = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);   // nunca sobrescreve
-                source.CopyTo(target);
+                int read;
+                while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    target.Write(buffer, 0, read);
+                    written += read;
+                    if (total > 0 && written - lastReported >= (1 << 20))
+                    {
+                        lastReported = written;
+                        ElevatedActivity.ReportFraction(ActivityStage.Package, (double)written / total);
+                    }
+                }
             }
+            if (total > 0) ElevatedActivity.ReportFraction(ActivityStage.Package, 1);
             return new ExtractedPackage(root, folders);
         }
         catch

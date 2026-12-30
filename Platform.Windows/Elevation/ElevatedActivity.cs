@@ -4,7 +4,9 @@ namespace AutomationPlatform.Platform.Windows.Elevation;
 public enum ActivityStage { Package, Signature, Install, Queue, Done }
 
 /// <summary>Uma linha do que o executor acabou de fazer ou de ler (ex.: uma linha que o pnputil escreveu).</summary>
-public sealed record ActivityLine(ActivityStage Stage, string Text);
+/// <param name="Fraction">Quanto do passo já foi feito, de 0 a 1, quando dá para MEDIR (ex.: bytes do pacote já gravados);
+/// null = não se sabe. Uma linha só de fração não tem texto.</param>
+public sealed record ActivityLine(ActivityStage Stage, string Text, double? Fraction = null);
 
 /// <summary>
 /// O andamento da correção elevada, ao vivo, para a tela de progresso ("Corrigindo"): conferindo a assinatura, cada linha que o
@@ -23,4 +25,8 @@ public static class ElevatedActivity
     {
         if (!string.IsNullOrWhiteSpace(text)) Reported?.Invoke(new ActivityLine(stage, text.Trim()));
     }
+
+    /// <summary>Quanto do passo foi feito (só para o que é medido de verdade, como os bytes extraídos do pacote).</summary>
+    public static void ReportFraction(ActivityStage stage, double fraction) =>
+        Reported?.Invoke(new ActivityLine(stage, "", Math.Clamp(fraction, 0, 1)));
 }

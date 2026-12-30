@@ -207,6 +207,13 @@ public sealed class DemoPrintingProvider
     /// </summary>
     private async Task<ExecutionResult> DemoInstallArgoxAsync(CancellationToken ct)
     {
+        // A extração simulada também conta a fração (como a real conta os bytes), para a porcentagem andar.
+        ElevatedActivity.Report(ActivityStage.Package, "(demonstração) Tirando o pacote do driver de dentro do Automaxion (95 MB)…");
+        for (var part = 1; part <= 10; part++)
+        {
+            if (ElevatedActivity.HasListeners) await Task.Delay(220, ct);
+            ElevatedActivity.ReportFraction(ActivityStage.Package, part / 10.0);
+        }
         (ActivityStage Stage, string Text, int Wait)[] steps =
         [
             (ActivityStage.Package, "(demonstração) Pacote do driver da Argox OS-214 plus", 400),
