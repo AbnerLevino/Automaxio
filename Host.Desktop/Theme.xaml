@@ -333,86 +333,36 @@
         </Setter>
     </Style>
 
-    <!-- Menu "Mais": painel claro, cantos de 11 px, sombra macia; a linha destacada fica azul cheia com texto branco. -->
-    <Style x:Key="ContextMenu.Mac" TargetType="ContextMenu">
-        <Setter Property="OverridesDefaultStyle" Value="True" />
-        <Setter Property="HasDropShadow" Value="False" />
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ContextMenu">
-                    <Border Margin="14" Padding="5" CornerRadius="11" Background="#FAF8F8F8" BorderBrush="#1F000000" BorderThickness="1">
-                        <Border.Effect>
-                            <DropShadowEffect BlurRadius="26" ShadowDepth="6" Direction="270" Opacity="0.22" />
-                        </Border.Effect>
-                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
-                    </Border>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <Style x:Key="MenuItem.Mac" TargetType="MenuItem">
+    <!-- Linha dos menus do header (HoverMenu): destaque azul cheio com texto branco ao passar o mouse, como nos menus do macOS.
+         Tag "open" = o submenu desta linha está aberto, e ela continua destacada. -->
+    <Style x:Key="Button.MenuRow" TargetType="Button">
         <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
         <Setter Property="FontSize" Value="13" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="MenuItem">
-                    <Border x:Name="Row" Background="Transparent" CornerRadius="6" Padding="10,3,8,3" MinHeight="24" MinWidth="230">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="False" VerticalAlignment="Center" />
-                            <TextBlock x:Name="Hint" Grid.Column="1" Text="{TemplateBinding InputGestureText}" FontSize="12"
-                                       Foreground="{StaticResource Brush.TextMuted}" Margin="16,0,0,0" VerticalAlignment="Center" />
-                            <TextBlock x:Name="Shield" Grid.Column="2" Text="&#xEA18;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10"
-                                       Foreground="#FF9500" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                            <TextBlock x:Name="Arrow" Grid.Column="3" Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9"
-                                       Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                            <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="-6" VerticalOffset="-22" AllowsTransparency="True"
-                                   Focusable="False" PopupAnimation="Fade"
-                                   IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
-                                <Border Margin="14" Padding="5" CornerRadius="11" Background="#FAF8F8F8" BorderBrush="#1F000000" BorderThickness="1">
-                                    <Border.Effect>
-                                        <DropShadowEffect BlurRadius="26" ShadowDepth="6" Direction="270" Opacity="0.22" />
-                                    </Border.Effect>
-                                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
-                                </Border>
-                            </Popup>
-                        </Grid>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Row" Background="Transparent" CornerRadius="6" Padding="10,3,8,3" MinHeight="24">
+                        <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="Role" Value="SubmenuHeader">
-                            <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
-                        </Trigger>
-                        <Trigger Property="Tag" Value="admin">
-                            <Setter TargetName="Shield" Property="Visibility" Value="Visible" />
-                        </Trigger>
-                        <Trigger Property="IsHighlighted" Value="True">
+                        <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Row" Property="Background" Value="#0A64D9" />
                             <Setter Property="Foreground" Value="White" />
-                            <Setter TargetName="Hint" Property="Foreground" Value="#CCFFFFFF" />
-                            <Setter TargetName="Shield" Property="Foreground" Value="White" />
+                        </Trigger>
+                        <Trigger Property="Tag" Value="open">
+                            <Setter TargetName="Row" Property="Background" Value="#0A64D9" />
+                            <Setter Property="Foreground" Value="White" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="#0A64D9" />
+                            <Setter Property="Foreground" Value="White" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{StaticResource Brush.TextSubtle}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!-- Traço entre grupos do menu. -->
-    <Style x:Key="Separator.Mac" TargetType="Separator">
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Separator">
-                    <Border Height="1" Margin="10,5" Background="#17000000" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

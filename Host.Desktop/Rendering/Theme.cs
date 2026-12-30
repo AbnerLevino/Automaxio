@@ -58,9 +58,7 @@ public static class Theme
     public static Style BoardCard => (Style)Application.Current.FindResource("Border.BoardCard");
     public static Style CommentBox => (Style)Application.Current.FindResource("TextBox.Comment");
     public static Style ToolButton => (Style)Application.Current.FindResource("Button.Tool");
-    public static Style MacMenu => (Style)Application.Current.FindResource("ContextMenu.Mac");
-    public static Style MacMenuItem => (Style)Application.Current.FindResource("MenuItem.Mac");
-    public static Style MacSeparator => (Style)Application.Current.FindResource("Separator.Mac");
+    public static Style MenuRowButton => (Style)Application.Current.FindResource("Button.MenuRow");
 
     // Quadradinhos de ícone e traço fino das listas (estilo de app do macOS).
     public static Brush TileBlue => Get("Brush.Tile.Blue");

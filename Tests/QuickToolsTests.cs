@@ -24,12 +24,13 @@ public class QuickToolsTests
     }
 
     [Fact]
-    public void A_barra_mostra_cinco_atalhos_e_dois_abrem_como_administrador()
+    public void A_barra_mostra_tres_atalhos_diretos_e_as_ferramentas_de_administrador_ficam_no_grupo()
     {
         var toolbar = QuickTools.ToolbarFor(Windows11);
 
-        Assert.Equal(["Fila", "Propriedades", "Impressoras", "Dispositivos", "Serviços"], toolbar.Select(t => t.ToolbarLabel));
-        Assert.Equal([QuickTools.DeviceManager, QuickTools.Services], toolbar.Where(t => t.Admin).Select(t => t.Id));
+        Assert.Equal(["Fila", "Propriedades", "Impressoras"], toolbar.Select(t => t.ToolbarLabel));
+        Assert.DoesNotContain(toolbar, t => t.Admin);
+        Assert.All(QuickTools.All.Where(t => t.Group == QuickToolGroup.WindowsAdmin), t => Assert.True(t.Admin));
     }
 
     [Theory]
@@ -60,6 +61,13 @@ public class QuickToolsTests
         Assert.Equal(QuickTools.DevicesAndPrinters, printers.Id);
         Assert.Equal(@"C:\Windows\System32\control.exe", command.FileName);
         Assert.Equal(["printers"], command.Arguments);
+    }
+
+    [Fact]
+    public void No_Windows_11_Impressoras_oferece_Configuracoes_e_Painel_no_10_so_o_Painel()
+    {
+        Assert.Equal([QuickTools.PrintersSettings, QuickTools.DevicesAndPrinters], QuickTools.PrinterPanels(Windows11).Select(t => t.Id));
+        Assert.Equal([QuickTools.DevicesAndPrinters], QuickTools.PrinterPanels(Windows10).Select(t => t.Id));
     }
 
     [Fact]

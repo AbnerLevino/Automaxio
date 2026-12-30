@@ -49,8 +49,8 @@ public static class QuickTools
         new(WindowsTestPage, "Página de teste do Windows", null, QuickToolGroup.Printer, NeedsPrinter: true, Admin: false),
         new(PrintersSettings, "Impressoras e scanners", "Configurações", QuickToolGroup.Windows, NeedsPrinter: false, Admin: false, ToolbarLabel: "Impressoras"),
         new(DevicesAndPrinters, "Dispositivos e Impressoras", "Painel de Controle", QuickToolGroup.Windows, NeedsPrinter: false, Admin: false, ToolbarLabel: "Impressoras"),
-        new(DeviceManager, "Gerenciador de Dispositivos", null, QuickToolGroup.WindowsAdmin, NeedsPrinter: false, Admin: true, ToolbarLabel: "Dispositivos"),
-        new(Services, "Serviços", "Spooler", QuickToolGroup.WindowsAdmin, NeedsPrinter: false, Admin: true, ToolbarLabel: "Serviços"),
+        new(DeviceManager, "Gerenciador de Dispositivos", null, QuickToolGroup.WindowsAdmin, NeedsPrinter: false, Admin: true),
+        new(Services, "Serviços", "Spooler", QuickToolGroup.WindowsAdmin, NeedsPrinter: false, Admin: true),
         new(PrintManagement, "Gerenciamento de Impressão", null, QuickToolGroup.WindowsAdmin, NeedsPrinter: false, Admin: true),
         new(EventsOperational, "Eventos de impressão: operacional", "cada trabalho", QuickToolGroup.WindowsAdmin, NeedsPrinter: false, Admin: true),
         new(EventsAdmin, "Eventos de impressão: administrador", "erros do spooler", QuickToolGroup.WindowsAdmin, NeedsPrinter: false, Admin: true),
@@ -68,6 +68,13 @@ public static class QuickTools
     /// </summary>
     public static IReadOnlyList<QuickTool> ToolbarFor(int build) =>
         All.Where(t => t.ToolbarLabel is not null && t.Id != (IsWindows11(build) ? DevicesAndPrinters : PrintersSettings)).ToList();
+
+    /// <summary>
+    /// Onde o Windows gerencia impressoras, para o "Impressoras" da barra. No 11 são dois lugares (as Configurações e o painel
+    /// clássico), e a barra mostra os dois ao passar o mouse; no 10 e anteriores só o Painel de Controle, aberto direto.
+    /// </summary>
+    public static IReadOnlyList<QuickTool> PrinterPanels(int build) =>
+        IsWindows11(build) ? [Find(PrintersSettings)!, Find(DevicesAndPrinters)!] : [Find(DevicesAndPrinters)!];
 
     public static QuickTool? Find(string id) => All.FirstOrDefault(t => t.Id == id);
 

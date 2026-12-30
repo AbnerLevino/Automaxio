@@ -26,38 +26,74 @@ public partial class MainWindow
     /// <summary>A conversa do fim já abriu embaixo do quadro: a trilha fica em "Concluir".</summary>
     private bool _concluded;
 
-    private static readonly Dictionary<string, string> ToolGlyphs = new()
-    {
-        [QuickTools.Queue] = "", [QuickTools.Properties] = "", [QuickTools.PrintersSettings] = "",
-        [QuickTools.DevicesAndPrinters] = "", [QuickTools.DeviceManager] = "", [QuickTools.Services] = ""
-    };
+    private static int Build => WindowsToolLauncher.WindowsBuild;
 
+    /// <summary>
+    /// A barra: Impressoras · Fila · Propriedades | Ferramentas · Mais. "Impressoras" (no Windows 11), "Ferramentas" e "Mais"
+    /// abrem um menu só de passar o mouse; os outros abrem direto.
+    /// </summary>
     private void BuildToolBelt()
     {
-        var adminStarted = false;
-        foreach (var tool in QuickTools.ToolbarFor(WindowsToolLauncher.WindowsBuild))
-        {
-            // Um traço fino separa os atalhos comuns dos que abrem como administrador.
-            if (tool.Admin && !adminStarted)
-            {
-                ToolBelt.Children.Add(new Border { Width = 1, Height = 28, Background = Theme.Hairline, Margin = new Thickness(8, 0, 8, 0) });
-                adminStarted = true;
-            }
-            var button = ToolButton(ToolGlyphs.GetValueOrDefault(tool.Id, ""), tool.ToolbarLabel!, tool.Admin);
-            AutomationProperties.SetName(button, tool.Label);
-            AutomationProperties.SetAutomationId(button, tool.Id);
-            button.Click += (_, _) => Open(tool);
-            _toolButtons.Add((tool, button));
-            ToolBelt.Children.Add(button);
-        }
+        var panels = QuickTools.PrinterPanels(Build);
+        if (panels.Count == 1)
+            AddToolButton(panels[0], "", "Impressoras");   // Windows 10 e anteriores: um clique, direto no Painel de Controle
+        else
+            AddMenuButton("", "Impressoras", "Impressoras", admin: false,
+                () => panels.Select(t => Row(t, t.Id == QuickTools.PrintersSettings ? "Configurações" : "Painel de Controle", t.Label)).ToList());
 
-        var more = ToolButton("", "Mais", admin: false);
-        more.MinWidth = 60;
-        AutomationProperties.SetName(more, "Mais atalhos");
-        AutomationProperties.SetAutomationId(more, "tool-more");
-        more.Click += (_, _) => OpenMoreMenu(more);
-        ToolBelt.Children.Add(more);
+        AddToolButton(QuickTools.Find(QuickTools.Queue)!, "", "Fila");
+        AddToolButton(QuickTools.Find(QuickTools.Properties)!, "", "Propriedades");
+        ToolBelt.Children.Add(new Border { Width = 1, Height = 28, Background = Theme.Hairline, Margin = new Thickness(8, 0, 8, 0) });
+
+        AddMenuButton("", "Ferramentas", "Ferramentas do Windows", admin: true, WindowsToolRows);
+        AddMenuButton("", "Mais", "Mais atalhos", admin: false, MoreRows);
         RefreshTools();
+    }
+
+    private void AddToolButton(QuickTool tool, string glyph, string label)
+    {
+        var button = ToolButton(glyph, label, tool.Admin);
+        AutomationProperties.SetName(button, tool.Label);
+        AutomationProperties.SetAutomationId(button, tool.Id);
+        button.Click += (_, _) => Open(tool);
+        _toolButtons.Add((tool, button));
+        ToolBelt.Children.Add(button);
+    }
+
+    private void AddMenuButton(string glyph, string label, string name, bool admin, Func<IReadOnlyList<HoverMenuRow>> rows)
+    {
+        var button = ToolButton(glyph, label, admin);
+        button.MinWidth = 64;
+        AutomationProperties.SetName(button, name);
+        ToolBelt.Children.Add(button);
+        _ = new HoverMenu(ToolBelt, button, rows);
+    }
+
+    private HoverMenuRow Row(QuickTool tool, string? label = null, string? hint = null) =>
+        new(label ?? tool.Label, hint ?? tool.Hint, tool.Admin, ToolUnavailable(tool), () => Open(tool));
+
+    private IReadOnlyList<HoverMenuRow> WindowsToolRows()
+    {
+        var admin = QuickTools.All.Where(t => t.Group == QuickToolGroup.WindowsAdmin).ToList();
+        var events = new HoverMenuRow("Eventos de impressão", Admin: true, Children:
+        [
+            Row(QuickTools.Find(QuickTools.EventsOperational)!, "Operacional"),
+            Row(QuickTools.Find(QuickTools.EventsAdmin)!, "Administrador")
+        ]);
+        return [.. admin.Where(t => t.Id is not (QuickTools.EventsOperational or QuickTools.EventsAdmin)).Select(t => Row(t)), events];
+    }
+
+    private IReadOnlyList<HoverMenuRow> MoreRows()
+    {
+        var printer = QuickTools.All.Where(t => t.Group == QuickToolGroup.Printer).Select(t => Row(t)).ToList();
+        HoverMenuRow copy = new("Copiar protocolo", _protocol, DisabledReason: _protocol is null ? "O protocolo aparece quando o atendimento começa." : null,
+            OnClick: CopyProtocol);
+        return
+        [
+            new HoverMenuRow(_toolPrinter ?? "Impressora escolhida", _toolPrinter is null ? "nenhuma ainda" : null, Children: printer),
+            HoverMenuRow.Separator,
+            new HoverMenuRow("Automaxion", Children: [Row(QuickTools.Find(QuickTools.ReportsFolder)!), copy])
+        ];
     }
 
     private static Button ToolButton(string glyph, string label, bool admin)
@@ -99,54 +135,6 @@ public partial class MainWindow
     {
         var error = ToolUnavailable(tool) ?? _tools.Launch(tool, _toolPrinter);
         ToolStatus.Text = error is null ? $"Abri: {tool.Label}." : $"Não abri {tool.Label}: {error}";
-    }
-
-    /// <summary>O menu "Mais": grupos com submenus (abrem ao passar o mouse), no estilo dos menus do macOS.</summary>
-    private void OpenMoreMenu(Button anchor)
-    {
-        var menu = new ContextMenu
-        {
-            Style = Theme.MacMenu, PlacementTarget = anchor, Placement = PlacementMode.Bottom, HorizontalOffset = -150, VerticalOffset = -8
-        };
-
-        MenuItem Item(QuickTool tool, string? header = null)
-        {
-            var reason = ToolUnavailable(tool);
-            var item = new MenuItem
-            {
-                Header = header ?? tool.Label, InputGestureText = tool.Hint ?? "", Style = Theme.MacMenuItem,
-                Tag = tool.Admin ? "admin" : null, IsEnabled = reason is null, ToolTip = reason
-            };
-            ToolTipService.SetShowOnDisabled(item, true);
-            item.Click += (_, _) => Open(tool);
-            return item;
-        }
-        MenuItem Group(string header, string? hint, bool admin, params object[] children)
-        {
-            var group = new MenuItem { Header = header, InputGestureText = hint ?? "", Style = Theme.MacMenuItem, Tag = admin ? "admin" : null };
-            foreach (var child in children) group.Items.Add(child);
-            return group;
-        }
-        Separator Line() => new() { Style = Theme.MacSeparator };
-        IEnumerable<QuickTool> In(QuickToolGroup g) => QuickTools.All.Where(t => t.Group == g);
-
-        menu.Items.Add(Group(_toolPrinter ?? "Impressora escolhida", _toolPrinter is null ? "nenhuma ainda" : "escolhida", false,
-            In(QuickToolGroup.Printer).Select(t => (object)Item(t)).ToArray()));
-        foreach (var tool in In(QuickToolGroup.Windows)) menu.Items.Add(Item(tool));
-        menu.Items.Add(Line());
-
-        var events = Group("Eventos de impressão", null, true,
-            Item(QuickTools.Find(QuickTools.EventsOperational)!, "Operacional"), Item(QuickTools.Find(QuickTools.EventsAdmin)!, "Administrador"));
-        var admin = In(QuickToolGroup.WindowsAdmin).Where(t => t.Id is not (QuickTools.EventsOperational or QuickTools.EventsAdmin))
-            .Select(t => (object)Item(t)).Append(events).ToArray();
-        menu.Items.Add(Group("Ferramentas do Windows", null, true, admin));
-        menu.Items.Add(Line());
-
-        var copy = new MenuItem { Header = "Copiar protocolo", InputGestureText = _protocol ?? "", Style = Theme.MacMenuItem, IsEnabled = _protocol is not null };
-        copy.Click += (_, _) => CopyProtocol();
-        menu.Items.Add(Group("Automaxion", null, false, Item(QuickTools.Find(QuickTools.ReportsFolder)!), copy));
-
-        menu.IsOpen = true;
     }
 
     private void OnProtocolClick(object sender, RoutedEventArgs e) => CopyProtocol();
