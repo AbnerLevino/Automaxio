@@ -1,0 +1,5 @@
+﻿agora: 2026-12-30 09:50:56
+administrador: True
+SearchOrderConfig=1  (esperado: 1)
+log PrintService/Operational: IsEnabled=False  (esperado: False)
+pastas temporarias que sobraram (esperado: nenhuma):
