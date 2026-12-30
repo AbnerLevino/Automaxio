@@ -87,6 +87,19 @@ Desenho: `docs/superpowers/specs/2026-12-21-conexao-da-impressora-design.md`. A 
 - **Fatia compartilhada (ainda não construída):** vai fazer tráfego de rede a partir do computador do cliente (o servidor responde? o compartilhamento existe?). Esta seção será atualizada **antes** de ela ser escrita.
 - **Limite:** nada disso foi verificado em máquina real além da sonda de leitura de 2026-12-21; ver o ensaio com a impressora conectada e desconectada.
 
+## Cinto de utilidades no header (2026-12-30)
+
+Decisão do autor: o header da janela do cliente tem atalhos para ferramentas do Windows, **inclusive de administrador**
+(Gerenciador de Dispositivos, Serviços, Gerenciamento de Impressão, Visualizador de Eventos). No exe "sempre administrador"
+elas abrem **elevadas**: se o UAC foi aprovado por um técnico, quem estiver na frente do computador passa a ter essas
+ferramentas com poder de administrador enquanto a janela estiver aberta. O risco foi aceito pelo autor; as compensações:
+- **Lista fixa** (`QuickTools`): cada atalho é um executável com caminho completo em `System32` e argumentos fixos, passados
+  um a um (`ArgumentList`), nunca texto colado nem comando livre. Nenhum atalho abre prompt de comando, PowerShell ou regedit.
+- O único parâmetro variável é o **nome da fila**, validado por `ElevatedProtocol.IsValidPrinterName`.
+- Cada atalho aberto **vai para o relatório** (nota técnica na linha do tempo, com horário e nome do atalho).
+- O menu marca com um escudo os que abrem como administrador e diz que tudo fica registrado.
+Desenho: `docs/superpowers/specs/2026-12-30-redesenho-macos-design.md`.
+
 ## Dados que aparecem no relatório
 
 Nome e identificador de dispositivos de impressão e nomes de filas instaladas. O identificador pode conter o número de série de um dispositivo USB. O relatório inclui ainda as ações tentadas e, se o usuário avaliar, a nota e o **comentário livre** (até 500 letras), que pode conter dado pessoal. Trate o JSON como informação interna ao compartilhá-lo.
