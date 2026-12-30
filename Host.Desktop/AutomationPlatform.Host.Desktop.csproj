@@ -16,6 +16,12 @@
     <ApplicationManifest>app.admin.manifest</ApplicationManifest>
   </PropertyGroup>
 
+  <!-- Pacotes de driver DENTRO do exe: só no publicado de propósito (-p:AutomaxionDrivers=<pasta com argox-os-214-plus\...>).
+       Os arquivos (~95 MB por marca) não vão para o git; o executor extrai só o pacote pedido (EmbeddedDriverPackages.cs). -->
+  <ItemGroup Condition="'$(AutomaxionDrivers)' != ''">
+    <EmbeddedResource Include="$(AutomaxionDrivers)\**\*" LogicalName="drivers/$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\','/'))" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- Os nomes do Windows Forms (Button, Application...) colidem com os do WPF: nada de using automático deles. -->
     <Using Remove="System.Windows.Forms" />

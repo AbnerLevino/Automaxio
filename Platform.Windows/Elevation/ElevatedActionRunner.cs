@@ -91,7 +91,19 @@ public sealed class ElevatedActionRunner(
         if (drivers is null) return (ElevatedProtocol.Refused, null);
         if (drivers.Catalog.FindByAction(request.ActionId)?.Package is not { } package) return (ElevatedProtocol.Refused, null);
 
-        var root = Path.GetFullPath(drivers.Root);
+        // Sem o pacote na pasta ao lado, o de dentro do exe (só o desta ação), numa pasta nova e protegida, apagada no fim.
+        // Dali em diante vale tudo igual: pasta protegida, assinatura, pnputil.
+        ExtractedPackage? extracted = null;
+        if (!File.Exists(Path.Combine(drivers.Root, package.RelativeInfPath)) && drivers.Embedded is { } embedded)
+        {
+            try { extracted = embedded.Extract(package); }
+            catch (InvalidDataException) { return (ElevatedProtocol.PackageNotTrusted, null); }
+            catch (IOException) { return (ElevatedProtocol.Failed, null); }
+            catch (UnauthorizedAccessException) { return (ElevatedProtocol.Failed, null); }
+        }
+        using var cleanup = extracted;
+
+        var root = Path.GetFullPath(extracted?.Root ?? drivers.Root);
         var inf = Path.GetFullPath(Path.Combine(root, package.RelativeInfPath));
         var catalog = Path.GetFullPath(Path.Combine(root, package.RelativeCatalogPath));
         // O catálogo já só aceita nomes simples; esta é a segunda trava: nada fora da pasta drivers\.

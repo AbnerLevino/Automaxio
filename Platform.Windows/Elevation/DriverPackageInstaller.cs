@@ -70,14 +70,18 @@ public sealed class WindowsSetupLog : ISetupLog
 public sealed record DriverInstallParts(
     IDriverPackageSource Catalog, IDriverPackageInstaller Installer, IAclReader Acl, string Root,
     IPrintSystemProvider? Spooler = null, ISetupLog? SetupLog = null,
-    IPrinterConnectionProvider? Devices = null, IPrintQueueSetup? Queues = null, Func<TimeSpan, CancellationToken, Task>? Delay = null)
+    IPrinterConnectionProvider? Devices = null, IPrintQueueSetup? Queues = null, Func<TimeSpan, CancellationToken, Task>? Delay = null,
+    EmbeddedDriverPackageExtractor? Embedded = null)
 {
     /// <summary>A pasta <c>drivers\</c> mora ao lado do executor, que só roda de pasta protegida (<see cref="ExecutableTrust"/>).</summary>
     public static string DefaultRoot() => Path.Combine(AppContext.BaseDirectory, "drivers");
 
+    /// <summary>Sem <c>drivers\</c> ao lado, o pacote pode vir de dentro do exe (<paramref name="Embedded"/>, só no exe único).</summary>
     public static DriverInstallParts CreateDefault() =>
         new(DriverCatalog.Default, new WindowsDriverPackageInstaller(), new WindowsAclReader(), DefaultRoot(),
-            new WmiPrintSystemProvider(), new WindowsSetupLog(), new WindowsPrinterConnectionProvider(), new WindowsPrintQueueSetup());
+            new WmiPrintSystemProvider(), new WindowsSetupLog(), new WindowsPrinterConnectionProvider(), new WindowsPrintQueueSetup(),
+            Embedded: new EmbeddedDriverPackageExtractor(
+                new ManifestPackageFiles(System.Reflection.Assembly.GetEntryAssembly()), new WindowsProtectedFolderFactory()));
 }
 
 /// <summary>
