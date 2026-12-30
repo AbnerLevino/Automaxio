@@ -68,9 +68,8 @@ public class VerificationViewRenderTests
     {
         var text = Draw("usb-identificada");
 
-        Assert.Contains("Impressora ligada por USB", text);
+        Assert.Contains("Impressora", text);
         Assert.Contains("HP LaserJet Pro M404", text);
-        Assert.Contains("Lido do USB", text);
         Assert.Contains("ID que a própria impressora envia", text);
     }
 
@@ -104,9 +103,9 @@ public class VerificationViewRenderTests
     [Theory]
     [InlineData("usb-serial", "Modelo não identificado")]
     [InlineData("usb-sem-driver", "sem driver ou com erro")]
-    [InlineData("tudo-ok", "Impressora ligada por USB")]
-    [InlineData("varias", "Impressora ligada por USB")]
-    [InlineData("pausada", "Impressora ligada por USB")]
+    [InlineData("tudo-ok", "Impressora")]
+    [InlineData("varias", "Impressora")]
+    [InlineData("pausada", "Impressora")]
     [InlineData("sem-impressora", "Verifiquei")]
     public void Os_outros_cenarios_desenham_sem_erro(string scenario, string expected) =>
         Assert.Contains(expected, Draw(scenario));

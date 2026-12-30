@@ -6,6 +6,8 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using AutomationPlatform.Contracts;
 using AutomationPlatform.Diagnostics.Printing;
+using AutomationPlatform.Diagnostics.Printing.Drivers;
+using AutomationPlatform.Platform.Windows.Elevation;
 using AutomationPlatform.Host.Desktop.Guided;
 
 namespace AutomationPlatform.Host.Desktop.Rendering;
@@ -46,7 +48,8 @@ public sealed class VerificationView
     private Pending? _pending;
     private GuidedBoard? _board;
 
-    private sealed record Pending(QuestionSlot Slot, FrameworkElement Content);
+    /// <param name="Driver">A pergunta confirma a instalação deste driver (a tela 2 do desenho); null = outra pergunta.</param>
+    private sealed record Pending(QuestionSlot Slot, FrameworkElement Content, DriverModel? Driver = null);
 
     public VerificationView()
     {
@@ -91,6 +94,7 @@ public sealed class VerificationView
     public void Update(GuidedBoard board)
     {
         _board = board;
+        FinishWorkingIfDone(board);
         // A causa ativa mudou (ex.: depois de instalar o driver, a nova é "a padrão é virtual"): a resposta dada à anterior não é
         // dela. Só se compara com a ordem pronta; enquanto a conferência roda, a lista some por instantes e a resposta fica.
         if (board.HasRanking && _answered.ContainsKey(QuestionSlot.Cause) && ActiveCause(board) != _answeredCause)
@@ -103,9 +107,17 @@ public sealed class VerificationView
     /// <summary>A ação à esquerda e as verificações à direita quando cabe; em janela estreita, as verificações descem.</summary>
     private void Arrange(double width)
     {
+        _width = width;
+        // Tela 3 (corrigindo): um cartão só, centralizado; as verificações voltam quando a conferência termina.
+        var working = _working is not null;
+        _leftHost.Visibility = working ? Visibility.Collapsed : Visibility.Visible;
+        _rightHost.MaxWidth = working ? 640 : double.PositiveInfinity;
+        _rightHost.HorizontalAlignment = working ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+
         var stacked = width < StackBelow;
-        _grid.ColumnDefinitions[1].Width = stacked ? new GridLength(0) : new GridLength(AsideWidth);
-        _grid.ColumnDefinitions[1].MinWidth = stacked ? 0 : 280;
+        var noAside = stacked || working;
+        _grid.ColumnDefinitions[1].Width = noAside ? new GridLength(0) : new GridLength(AsideWidth);
+        _grid.ColumnDefinitions[1].MinWidth = noAside ? 0 : 280;
         _grid.ColumnDefinitions[0].MinWidth = stacked ? 0 : 380;
 
         Grid.SetRow(_rightHost, 0);
@@ -120,10 +132,14 @@ public sealed class VerificationView
         // As perguntas vivem fora do desenho (são criadas uma vez); antes de refazer a coluna, soltam-se do cartão antigo.
         if (_pending is { } p) Detach(p.Content);
 
+        Arrange(_width);
         RenderLeft();
         RenderRight();
         Changed?.Invoke();
     }
+
+    /// <summary>A última largura medida (o progresso muda o layout sem a janela mudar de tamanho).</summary>
+    private double _width = StackBelow + 1;
 
     // ---------- o que a janela mostra fora do quadro (trilha de etapas e cinto de utilidades) ----------
 
@@ -193,15 +209,25 @@ public sealed class VerificationView
             list.Children.Add(StepLine(ordered[i]));
         }
         if (ordered.Count == 0)
-            list.Children.Add(Text(choosing ? "Ainda não verifiquei nada: primeiro você escolhe a impressora." : "Começando…",
-                12.5, Theme.TextMuted, margin: new Thickness(14, 12, 14, 12)));
+            list.Children.Add(Text("Começando…", 12.5, Theme.TextMuted, margin: new Thickness(14, 12, 14, 12)));
         _left.Children.Add(Box(list));
 
-        // "Nada foi mudado" só vale até a primeira correção: depois dela, a leitura é a conferência.
-        var support = choosing ? null
-            : board?.HasApplied == true || recheck ? "Li o computador de novo para ver o que a correção mudou."
-            : "Só observei até aqui: nada foi mudado no seu computador.";
-        if (support is not null) _left.Children.Add(Text(support, 11.5, Theme.TextMuted, margin: new Thickness(2, -6, 2, 14)));
+        // Um link só, como no desenho: abre (ou fecha) o que foi lido em cada verificação.
+        if (!verifying && ordered.Any(s => s.Detail is not null))
+        {
+            var read = new Button
+            {
+                Style = Theme.LinkButton, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(2, 0, 4, 2), Margin = new Thickness(0, -8, 0, 12),
+                Content = Text(_showRead ? "Esconder o que foi lido" : "Ver o que foi lido de cada uma", 12, Theme.PrimaryText)
+            };
+            AutomationProperties.SetAutomationId(read, "btn-see-read");
+            read.Click += (_, _) =>
+            {
+                _showRead = !_showRead;
+                RenderLeft();
+            };
+            _left.Children.Add(read);
+        }
 
         AddConnections(board);
     }
@@ -264,7 +290,7 @@ public sealed class VerificationView
         {
             var sentence = new TextBlock
             {
-                Text = SentenceOf(step), FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 0),
+                Text = ShortProblem(step) ?? SentenceOf(step), FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 0),
                 Foreground = step.Status switch
                 {
                     StepStatus.Problem => Theme.Warning,
@@ -286,35 +312,15 @@ public sealed class VerificationView
         line.Children.Add(dot);
         line.Children.Add(text);
 
-        if (!running && step.Detail is { } detail)
+        // "Ver o que foi lido de cada uma" aberto: o comando equivalente e o valor lido, embaixo de cada verificação.
+        if (!running && _showRead && step.Detail is { } detail)
         {
-            var open = _open.Contains(step.Key);
-            var more = new Button
-            {
-                Content = new TextBlock { Text = open ? "" : "", FontFamily = Theme.Icons, FontSize = 10, Foreground = Theme.TextMuted },
-                Style = Theme.LinkButton, Padding = new Thickness(7, 5, 7, 5), VerticalAlignment = VerticalAlignment.Top,
-                Tag = step.Key, Margin = new Thickness(6, -2, 0, 0), ToolTip = open ? "Esconder o que foi lido" : "Ver o que foi lido"
-            };
-            AutomationProperties.SetAutomationId(more, $"btn-see-more-{step.Key}");
-            AutomationProperties.SetName(more, $"{(open ? "Ver menos" : "Ver mais")}: {step.Label}");
-            more.Click += (_, _) =>
-            {
-                if (!_open.Add(step.Key)) _open.Remove(step.Key);
-                RenderLeft();   // o botão é refeito: o foco volta para o novo, para o teclado não se perder
-                _leftHost.Dispatcher.BeginInvoke(() => FindTagged(_left, step.Key)?.Focus(), DispatcherPriority.Loaded);
-            };
-            Grid.SetColumn(more, 2);
-            line.Children.Add(more);
-
-            if (open)
-            {
-                var terminal = Terminal(step, detail).Root;
-                terminal.Margin = new Thickness(0, 8, 0, 2);
-                Grid.SetRow(terminal, 1);
-                Grid.SetColumn(terminal, 0);
-                Grid.SetColumnSpan(terminal, 3);
-                line.Children.Add(terminal);
-            }
+            var terminal = Terminal(step, detail).Root;
+            terminal.Margin = new Thickness(0, 8, 0, 2);
+            Grid.SetRow(terminal, 1);
+            Grid.SetColumn(terminal, 0);
+            Grid.SetColumnSpan(terminal, 3);
+            line.Children.Add(terminal);
         }
 
         // O problema ganha o fundo laranja-claro de destaque (como a linha selecionada de uma lista do macOS, em tom de alerta).
@@ -322,6 +328,20 @@ public sealed class VerificationView
     }
 
     private static readonly Brush ProblemRowBackground = Frozen(Color.FromArgb(0x14, 0xFF, 0x95, 0x00));
+
+    /// <summary>"Ver o que foi lido de cada uma" está aberto.</summary>
+    private bool _showRead;
+
+    /// <summary>
+    /// A frase curta da verificação com problema, quando a causa dela tem uma (ex.: "Argox conectada sem driver"); null = a
+    /// frase da verificação mesmo. O texto completo continua no "Ver o que foi lido".
+    /// </summary>
+    private string? ShortProblem(StepRow step) =>
+        step.Status == StepStatus.Problem
+        && _board?.Causes.FirstOrDefault(c => c.IsBlocking && c.StepKey == step.Key) is { Code: CauseCodes.ImpressoraNaoInstalada } cause
+        && DriverFor(cause.CandidateActionId) is { } driver
+            ? $"{driver.Manufacturer} conectada sem driver"
+            : null;
 
     private static string SentenceOf(StepRow step) => step.Status switch
     {
@@ -379,6 +399,13 @@ public sealed class VerificationView
         var board = _board;
         var placed = false;
 
+        // Tela 3: enquanto o driver instala e a conferência roda, só o progresso.
+        if (_working is { } working)
+        {
+            _right.Children.Add(ProgressCard(working));
+            return;
+        }
+
         if (board is null || !board.HasRanking)
         {
             var choosing = (board is null || board.Steps.Count == 0) && _pending is { Slot: QuestionSlot.Standalone };
@@ -432,10 +459,6 @@ public sealed class VerificationView
             _right.Children.Add(ClosingCard(ref placed));
 
         Standalone(ref placed);
-
-        if (board.Causes.Any(c => c.IsBlocking))
-            _right.Children.Add(Text("Se nada disso resolver, o atendimento vai ao suporte com tudo o que foi verificado.",
-                12, Theme.TextMuted, margin: new Thickness(2, 0, 0, 0)));
     }
 
     /// <summary>
@@ -446,27 +469,27 @@ public sealed class VerificationView
     {
         if (board is null || board.Connections.Count == 0) return;
 
-        _left.Children.Add(SectionLabel("Impressora ligada por USB"));
+        _left.Children.Add(SectionLabel("Impressora"));
         var list = new StackPanel();
         for (var i = 0; i < board.Connections.Count; i++)
         {
             var card = board.Connections[i];
-            var (fg, bg) = card.Tone switch
-            {
-                ConnectionTone.Confirmed => (Theme.StatusOk, Theme.StatusOkSoft),
-                ConnectionTone.Warning => (Theme.Warning, Theme.WarningSoft),
-                _ => (Theme.StatusUnknown, Theme.StatusUnknownSoft)
-            };
+            // O nome da "fila" de uma impressora sem fila é inventado (só para a escolha): mostra a porta, nunca "fila ...".
+            var hasQueue = board.Printers.Any(p => string.Equals(p.Name, card.PrinterName, StringComparison.OrdinalIgnoreCase));
+            var where = hasQueue ? $"Fila \"{card.PrinterName}\"" + (card.Port is null ? "" : $" · porta {card.Port}") : card.Port is null ? null : $"Porta {card.Port}";
 
             var info = new StackPanel();
             info.Children.Add(Text(card.Headline, 13, Theme.Text, FontWeights.SemiBold));
-            info.Children.Add(Text($"Fila \"{card.PrinterName}\"" + (card.Port is null ? "" : $" · porta {card.Port}"), 11.5, Theme.TextMuted, margin: new Thickness(0, 2, 0, 0)));
+            if (where is not null) info.Children.Add(Text(where, 11.5, Theme.TextMuted, margin: new Thickness(0, 2, 0, 0)));
             info.Children.Add(Text(card.Source, 11.5, Theme.TextMuted, margin: new Thickness(0, 3, 0, 0)));
-            if (card.Note is not null)
-                info.Children.Add(Text(card.Note, 11.5, card.Tone == ConnectionTone.Warning ? Theme.Warning : Theme.TextMuted, margin: new Thickness(0, 3, 0, 0)));
-            var tag = Pill(card.Tag, fg, bg);
-            tag.Margin = new Thickness(0, 6, 0, 0);
-            info.Children.Add(tag);
+            // Só o cuidado que importa (ex.: "Confira o driver"); o resto é detalhe de quem coletou.
+            if (card.Tone == ConnectionTone.Warning)
+            {
+                var caution = Pill(card.Tag, Theme.Warning, Theme.WarningSoft);
+                caution.Margin = new Thickness(0, 6, 0, 0);
+                info.Children.Add(caution);
+                if (card.Note is not null) info.Children.Add(Text(card.Note, 11.5, Theme.Warning, margin: new Thickness(0, 3, 0, 0)));
+            }
 
             var row = new DockPanel { Margin = new Thickness(14, 11, 14, 11) };
             var tile = Tile("", Theme.TileBlue, 28);
@@ -520,11 +543,18 @@ public sealed class VerificationView
 
         var body = new StackPanel();
         body.Children.Add(Text(eyebrow, 12, eyebrowColor, FontWeights.SemiBold));
-        var title = Text(cause.Title, 20, Theme.Text, FontWeights.SemiBold, new Thickness(0, 3, 0, 0));
+        // Instalação de driver (tela 2 do desenho): título curto e a frase de por que não imprime; os passos vêm na pergunta.
+        var driver = _pending is { Slot: QuestionSlot.Cause } asking ? asking.Driver : null;
+        var port = ActivePort();
+        var title = Text(driver is null ? cause.Title : $"Falta o driver da sua {driver.DisplayName}", 21, Theme.Text, FontWeights.SemiBold, new Thickness(0, 3, 0, 0));
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
         body.Children.Add(title);
+        if (driver is not null)
+            body.Children.Add(Text(
+                $"Ela está conectada{(port is null ? "" : $" na porta {port}")}, mas o Windows não tem o driver dela. Sem driver, não existe impressora para os programas mandarem a impressão.",
+                13, Theme.Text, margin: new Thickness(0, 6, 0, 0)));
         // A pergunta já repete a explicação ("... está pausada. Posso liberar?"): com ela na tela, a explicação sozinha seria texto dobrado.
-        if (!(_pending is { Slot: QuestionSlot.Cause }))
+        else if (!(_pending is { Slot: QuestionSlot.Cause }))
             body.Children.Add(Text(CauseWording.Plain(cause.Code, cause.PrinterName, cause.Description), 13, Theme.TextMuted, margin: new Thickness(0, 6, 0, 0)));
 
         FrameworkElement? slot = null;
@@ -701,12 +731,16 @@ public sealed class VerificationView
 
     // ---------- perguntas ----------
 
-    /// <summary>Pergunta com botões dentro do cartão do <paramref name="slot"/>. O primeiro botão já nasce com o foco.</summary>
-    public Task<T> AskAsync<T>(QuestionSlot slot, string text, IReadOnlyList<ChatButton<T>> options, CancellationToken cancellationToken)
+    /// <summary>Pergunta com botões dentro do cartão do <paramref name="slot"/>. O botão principal já nasce com o foco.</summary>
+    /// <param name="actionId">A correção que a pergunta confirma (null = outra pergunta). A instalação de driver ganha o
+    /// "O que eu vou fazer" da tela 2 do desenho, e o "sim" dela abre a tela de progresso.</param>
+    public Task<T> AskAsync<T>(QuestionSlot slot, string text, IReadOnlyList<ChatButton<T>> options, CancellationToken cancellationToken, string? actionId = null)
     {
         var answer = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         var content = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-        content.Children.Add(Text(text, 13, Theme.TextMuted));
+        var driver = DriverFor(actionId);
+        if (driver is null) content.Children.Add(Text(text, 13, Theme.TextMuted));
+        else content.Children.Add(WhatIWillDo(driver, text));
 
         // Como nos apps do macOS: botões à direita, o principal por último (o foco do teclado vai nele assim mesmo).
         var row = new WrapPanel { Margin = new Thickness(0, 16, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
@@ -723,20 +757,301 @@ public sealed class VerificationView
             button.Click += (_, _) =>
             {
                 foreach (var b in row.Children.OfType<Button>()) b.IsEnabled = false;
+                // "Sim" na instalação do driver: a tela vira o progresso (tela 3) até a conferência terminar.
+                if (option.Primary && driver is not null) StartWorking(driver);
                 Finish(slot, content, $"Você respondeu: {option.Label}");
                 answer.TrySetResult(option.Value);
             };
             row.Children.Add(button);
         }
-        content.Children.Add(row);
+        if (driver is null) content.Children.Add(row);
+        else
+        {
+            // Tela 2: "Nada será apagado · Cerca de 30 segundos" à esquerda, os botões à direita.
+            var footer = new DockPanel { Margin = new Thickness(0, 16, 0, 0) };
+            var hints = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            hints.Children.Add(Hint("", Theme.TileGreen, "Nada será apagado"));
+            hints.Children.Add(Hint("", Theme.TextMuted, "Cerca de 30 segundos"));
+            DockPanel.SetDock(hints, Dock.Left);
+            footer.Children.Add(hints);
+            row.Margin = new Thickness(0);
+            footer.Children.Add(row);
+            content.Children.Add(footer);
+        }
 
-        Begin(slot, content, () => primary is { IsEnabled: true } ? primary : row.Children.OfType<Button>().FirstOrDefault(b => b.IsEnabled));
+        Begin(slot, content, () => primary is { IsEnabled: true } ? primary : row.Children.OfType<Button>().FirstOrDefault(b => b.IsEnabled), driver);
         cancellationToken.Register(() =>
         {
             OnUi(() => Withdraw(content));
             answer.TrySetCanceled(cancellationToken);
         });
         return answer.Task;
+    }
+
+    // ---------- tela 3: corrigindo (o progresso da instalação do driver, com a saída real) ----------
+
+    /// <summary>A instalação em andamento: o que o executor já contou (<see cref="ElevatedActivity"/>) e quando começou.</summary>
+    private sealed class Working(DriverModel driver)
+    {
+        public DriverModel Driver { get; } = driver;
+        public List<ActivityLine> Lines { get; } = [];
+        public ActivityStage Stage { get; set; } = ActivityStage.Package;
+        public DateTime StageStarted { get; set; } = DateTime.UtcNow;
+        public bool DetailsOpen { get; set; }
+        /// <summary>A mesma barra o tempo todo: recriar a cada segundo reiniciaria a animação.</summary>
+        public FrameworkElement Bar { get; } = IndeterminateBar();
+    }
+
+    private Working? _working;
+    private readonly DispatcherTimer _workingClock = new() { Interval = TimeSpan.FromSeconds(1) };
+
+    private void StartWorking(DriverModel driver)
+    {
+        StopWorking();
+        _working = new Working(driver);
+        ElevatedActivity.Reported += OnActivity;
+        _workingClock.Tick -= OnWorkingClock;
+        _workingClock.Tick += OnWorkingClock;
+        _workingClock.Start();
+    }
+
+    private void StopWorking()
+    {
+        if (_working is null) return;
+        ElevatedActivity.Reported -= OnActivity;
+        _workingClock.Stop();
+        _working = null;
+    }
+
+    private void OnWorkingClock(object? sender, EventArgs e) => RenderRight();
+
+    /// <summary>Uma linha nova do executor (pode chegar de outra thread): guarda e redesenha.</summary>
+    private void OnActivity(ActivityLine line) => OnUi(() =>
+    {
+        if (_working is not { } w) return;
+        w.Lines.Add(line);
+        if (line.Stage > w.Stage)
+        {
+            w.Stage = line.Stage;
+            w.StageStarted = DateTime.UtcNow;
+        }
+        RenderRight();
+    });
+
+    /// <summary>A conferência depois da correção terminou (ou a correção falhou): o progresso dá lugar ao resultado.</summary>
+    private void FinishWorkingIfDone(GuidedBoard board)
+    {
+        if (_working is not { } w) return;
+        var failed = board.Actions.Any(a => a.ActionId == w.Driver.Package!.ActionId && a.Status != ActionStatus.Resolved);
+        if (failed || (board.HasApplied && board.IsRecheck && !board.IsVerifying && board.HasRanking)) StopWorking();
+    }
+
+    private FrameworkElement ProgressCard(Working w)
+    {
+        var board = _board;
+        var applied = board?.HasApplied == true;
+        var heard = w.Lines.Count > 0;   // o executor deste processo contou o andamento (no Host.Elevated separado, não conta)
+        var port = ActivePort() ?? board?.Connections.FirstOrDefault()?.Port;
+        var elapsed = (int)(DateTime.UtcNow - w.StageStarted).TotalSeconds;
+
+        // Cada passo: -1 feito, 0 agora, 1 ainda não.
+        int State(ActivityStage from, ActivityStage until) =>
+            applied || w.Stage > until ? -1 : (heard ? (w.Stage >= from ? 0 : 1) : 0);
+        var checking = applied ? (board!.IsVerifying ? 0 : -1) : 1;
+
+        var top = new StackPanel { Margin = new Thickness(18, 18, 18, 16) };
+        var head = new DockPanel();
+        var tile = Tile("", Theme.TileIndigo, 36);
+        tile.Margin = new Thickness(0, 0, 12, 0);
+        DockPanel.SetDock(tile, Dock.Left);
+        head.Children.Add(tile);
+        var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var title = Text($"Instalando o driver da {w.Driver.Manufacturer}", 15, Theme.Text, FontWeights.SemiBold);
+        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
+        titles.Children.Add(title);
+        titles.Children.Add(Text("Pode deixar comigo. Não feche esta janela.", 12, Theme.TextMuted, margin: new Thickness(0, 2, 0, 0)));
+        head.Children.Add(titles);
+        top.Children.Add(head);
+        Detach(w.Bar);
+        top.Children.Add(w.Bar);
+
+        var list = new StackPanel();
+        var package = w.Driver.Package!;
+        (string Done, string Doing, int State, string? Right)[] steps =
+        [
+            ("Assinatura do driver conferida", "Conferindo a assinatura do driver", State(ActivityStage.Package, ActivityStage.Signature), $"{package.Provider} · {package.Version}"),
+            ("Driver instalado no Windows", "Instalando o driver no Windows", State(ActivityStage.Install, ActivityStage.Install), null),
+            (port is null ? "Impressora pronta" : $"Impressora pronta na {port}", port is null ? "Deixando a impressora pronta" : $"Deixando a impressora pronta na {port}", State(ActivityStage.Queue, ActivityStage.Done), null),
+            ("7 pontos conferidos de novo", "Conferindo de novo os 7 pontos", checking, null)
+        ];
+        foreach (var step in steps)
+        {
+            list.Children.Add(Hairline(step == steps[0] ? 0 : 47));
+            var row = new DockPanel { Margin = new Thickness(18, 10, 18, 10) };
+            var mark = step.State switch
+            {
+                < 0 => StatusDot(StepStatus.Healthy),
+                0 => StatusDot(StepStatus.Running),
+                _ => new Border { Width = 17, Height = 17, CornerRadius = new CornerRadius(8.5), BorderBrush = Theme.Border, BorderThickness = new Thickness(1.5) }
+            };
+            if (step.State == 0) Motion.Pulse(mark);
+            mark.Margin = new Thickness(0, 0, 12, 0);
+            DockPanel.SetDock(mark, Dock.Left);
+            row.Children.Add(mark);
+            var right = step.State == 0 && heard ? $"{elapsed} s" : step.Right;
+            if (step.State == 0 && step.Doing.StartsWith("Conferindo de novo") && board is { ExpectedSteps: > 0 } b)
+                right = $"{b.Counts.Healthy + b.Counts.Problem + b.Counts.NotEvaluable} de {b.ExpectedSteps}";
+            if (right is not null)
+            {
+                var hint = Text(right, 12, Theme.TextMuted);
+                hint.VerticalAlignment = VerticalAlignment.Center;
+                DockPanel.SetDock(hint, Dock.Right);
+                row.Children.Add(hint);
+            }
+            var label = Text(step.State < 0 ? step.Done : step.Doing, 13, step.State > 0 ? Theme.TextMuted : Theme.Text,
+                step.State == 0 ? FontWeights.SemiBold : FontWeights.Normal);
+            label.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(label);
+            list.Children.Add(row);
+        }
+
+        // A saída real, como o Windows respondeu (fechada; é para o técnico).
+        list.Children.Add(Hairline(0));
+        var arrow = new TextBlock { Text = w.DetailsOpen ? "" : "", FontFamily = Theme.Icons, FontSize = 9, Foreground = Theme.TextSubtle, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        var header = new StackPanel { Orientation = Orientation.Horizontal };
+        header.Children.Add(arrow);
+        header.Children.Add(Text(heard ? $"Detalhes técnicos · {w.Lines.Count} linha{(w.Lines.Count == 1 ? "" : "s")}" : "Detalhes técnicos", 12, Theme.TextMuted));
+        var toggle = new Button { Style = Theme.LinkButton, Content = header, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(18, 8, 18, 8) };
+        AutomationProperties.SetName(toggle, "Detalhes técnicos");
+        toggle.Click += (_, _) =>
+        {
+            w.DetailsOpen = !w.DetailsOpen;
+            RenderRight();
+        };
+        list.Children.Add(toggle);
+        if (w.DetailsOpen)
+        {
+            var terminal = new TerminalBlock();
+            if (!heard) terminal.Line("(o executor desta instalação não envia o andamento ao vivo; o resultado aparece quando ele terminar)");
+            foreach (var line in w.Lines.TakeLast(40)) terminal.Line(line.Text);
+            terminal.Root.Margin = new Thickness(18, 0, 18, 14);
+            list.Children.Add(terminal.Root);
+        }
+
+        var body = new StackPanel();
+        body.Children.Add(top);
+        body.Children.Add(list);
+        var panel = new StackPanel();
+        panel.Children.Add(Box(body));
+        var note = new DockPanel { Margin = new Thickness(4, 0, 4, 0) };
+        var info = new TextBlock { Text = "", FontFamily = Theme.Icons, FontSize = 12, Foreground = Theme.TextMuted, Margin = new Thickness(0, 1, 8, 0), VerticalAlignment = VerticalAlignment.Top };
+        DockPanel.SetDock(info, Dock.Left);
+        note.Children.Add(info);
+        note.Children.Add(Text("O Windows pode mostrar por instantes \"Dispositivo de impressora genérico\" enquanto instala. É normal.", 12, Theme.TextMuted));
+        panel.Children.Add(note);
+        return panel;
+    }
+
+    /// <summary>Barra de progresso sem porcentagem (o pnputil não informa quanto falta): um trecho azul que corre da esquerda para a direita.</summary>
+    private static FrameworkElement IndeterminateBar()
+    {
+        var run = new TranslateTransform();
+        var segment = new Border { Width = 120, CornerRadius = new CornerRadius(3), Background = Theme.Primary, HorizontalAlignment = HorizontalAlignment.Left, RenderTransform = run };
+        var track = new Grid { Height = 6, Margin = new Thickness(0, 14, 0, 0), ClipToBounds = true, Background = Theme.SurfaceAlt };
+        track.Children.Add(segment);
+        track.Clip = null;
+        var shape = new Border { CornerRadius = new CornerRadius(3), ClipToBounds = true, Child = track };
+        track.Loaded += (_, _) =>
+        {
+            var animation = new System.Windows.Media.Animation.DoubleAnimation(-120, Math.Max(240, track.ActualWidth), TimeSpan.FromSeconds(1.4))
+            {
+                RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
+                EasingFunction = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut }
+            };
+            run.BeginAnimation(TranslateTransform.XProperty, animation);
+        };
+        AutomationProperties.SetName(shape, "Em andamento");
+        return shape;
+    }
+
+    /// <summary>O modelo do catálogo que a correção instala; null = a correção não é instalação de driver.</summary>
+    private static DriverModel? DriverFor(string? actionId) =>
+        actionId is null ? null : DriverCatalog.Default.FindByAction(actionId) is { Package: not null } model ? model : null;
+
+    /// <summary>A porta do equipamento da causa ativa (o que o USB mostrou); null = não se sabe.</summary>
+    private string? ActivePort()
+    {
+        if (_board is not { } board) return null;
+        var cause = board.ActiveCause ?? board.Causes.FirstOrDefault(c => c.IsBlocking);
+        // O cartão do USB pode ter outro nome que a causa (a impressora sem fila tem nome inventado): com um só, é ele.
+        return board.Connections.FirstOrDefault(c => c.PrinterName == cause?.PrinterName)?.Port
+            ?? (board.Connections.Count(c => c.Port is not null) == 1 ? board.Connections.First(c => c.Port is not null).Port : null);
+    }
+
+    /// <summary>"O que eu vou fazer" (tela 2): os três passos da instalação; o texto inteiro da confirmação fica em "Detalhes técnicos".</summary>
+    private FrameworkElement WhatIWillDo(DriverModel driver, string fullText)
+    {
+        var package = driver.Package!;
+        var port = ActivePort();
+        var list = new StackPanel();
+        (string Glyph, Brush Color, string Text, string? Hint)[] steps =
+        [
+            ("", Theme.TileBlue, "Conferir a assinatura do driver oficial", $"{package.Provider} · {package.Version}"),
+            ("", Theme.TileIndigo, "Instalar o driver no Windows", null),
+            ("", Theme.TileGreen, port is null ? "Deixar a impressora pronta e conferir de novo" : $"Deixar a impressora pronta na {port} e conferir de novo", null)
+        ];
+        foreach (var step in steps)
+        {
+            var line = new DockPanel { Margin = new Thickness(14, 10, 14, 10) };
+            var tile = Tile(step.Glyph, step.Color, 22);
+            tile.Margin = new Thickness(0, 0, 11, 0);
+            DockPanel.SetDock(tile, Dock.Left);
+            line.Children.Add(tile);
+            if (step.Hint is { } hint)
+            {
+                var right = Text(hint, 12, Theme.TextMuted);
+                right.VerticalAlignment = VerticalAlignment.Center;
+                DockPanel.SetDock(right, Dock.Right);
+                line.Children.Add(right);
+            }
+            var label = Text(step.Text, 13, Theme.Text);
+            label.VerticalAlignment = VerticalAlignment.Center;
+            line.Children.Add(label);
+            list.Children.Add(line);
+            list.Children.Add(Hairline(47));
+        }
+
+        // "Detalhes técnicos": o texto inteiro da confirmação (o que vai ser feito, com todas as letras), fechado.
+        var details = new TextBlock { Text = fullText, FontSize = 12, Foreground = Theme.TextMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(14, 0, 14, 10), Visibility = Visibility.Collapsed };
+        var arrow = new TextBlock { Text = "", FontFamily = Theme.Icons, FontSize = 9, Foreground = Theme.TextSubtle, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        var header = new StackPanel { Orientation = Orientation.Horizontal };
+        header.Children.Add(arrow);
+        header.Children.Add(Text("Detalhes técnicos", 12, Theme.TextMuted));
+        var toggle = new Button { Style = Theme.LinkButton, Content = header, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 8, 14, 8) };
+        AutomationProperties.SetName(toggle, "Detalhes técnicos");
+        toggle.Click += (_, _) =>
+        {
+            var open = details.Visibility != Visibility.Visible;
+            details.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            arrow.Text = open ? "" : "";
+        };
+        list.Children.Add(toggle);
+        list.Children.Add(details);
+
+        var panel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+        panel.Children.Add(SectionLabel("O que eu vou fazer"));
+        var box = Box(list);
+        box.Margin = new Thickness(0);
+        panel.Children.Add(box);
+        return panel;
+    }
+
+    private static StackPanel Hint(string glyph, Brush color, string text)
+    {
+        var hint = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 0) };
+        hint.Children.Add(new TextBlock { Text = glyph, FontFamily = Theme.Icons, FontSize = 11, Foreground = color, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) });
+        hint.Children.Add(Text(text, 12, Theme.TextMuted));
+        return hint;
     }
 
     /// <summary>
@@ -943,10 +1258,11 @@ public sealed class VerificationView
         return answer.Task;
     }
 
-    private void Begin(QuestionSlot slot, FrameworkElement content, Func<Control?> first)
+    private void Begin(QuestionSlot slot, FrameworkElement content, Func<Control?> first, DriverModel? driver = null)
     {
         _answered.Remove(slot);
-        _pending = new Pending(slot, content);
+        StopWorking();   // uma pergunta nova: o fluxo já passou da correção
+        _pending = new Pending(slot, content, driver);
         if (slot == QuestionSlot.Closing) _testing = true;
         Render();
         // Teclado e leitor de tela: o foco vai para o primeiro botão e o cartão entra na área visível.

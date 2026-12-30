@@ -61,6 +61,7 @@ public static class GuidedSpeech
     }
 
     public const string Yes = "Sim, pode fazer";
+    public const string InstallDriver = "Instalar o driver";
     public const string NotNow = "Agora não";
     public const string Cancel = "Cancelar";
     public const string Done = "Já fiz";
