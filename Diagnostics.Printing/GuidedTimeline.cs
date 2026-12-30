@@ -187,6 +187,8 @@ public sealed class GuidedTimeline(TimeProvider clock)
             {
                 ResolutionAnswer.Worked => "Funcionou",
                 ResolutionAnswer.StillNotWorking => "Continua sem funcionar",
+                ResolutionAnswer.PrintedBlankOrWrong => "Saiu em branco ou errada",
+                ResolutionAnswer.NothingPrinted => "Não saiu nada",
                 _ => "Não consegui testar"
             };
             timeline.Add(TimelineKind.Answer, text, D("type", "resolved", "answer", answer.ToString()));

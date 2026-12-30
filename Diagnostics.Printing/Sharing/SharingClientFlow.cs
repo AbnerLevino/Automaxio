@@ -58,7 +58,7 @@ public sealed class GuidedConnectFlow(
         {
             ResolutionAnswer.Worked => Done(FlowResult.Resolved, ClosingBasis.UserAnswer,
                 pageSent ? "Você confirmou que a página de teste saiu." : "Você confirmou que a impressão de teste saiu.", summary, OverallStatus.NoProblemDetected),
-            ResolutionAnswer.StillNotWorking => Done(FlowResult.NotResolved, ClosingBasis.UserAnswer,
+            ResolutionAnswer.StillNotWorking or ResolutionAnswer.PrintedBlankOrWrong or ResolutionAnswer.NothingPrinted => Done(FlowResult.NotResolved, ClosingBasis.UserAnswer,
                 "A impressora conectou, mas você informou que o teste de impressão não saiu. Procure o suporte.", summary, OverallStatus.ProblemConfirmed),
             _ => Done(FlowResult.Resolved, ClosingBasis.ObjectiveVerification, "A impressora conectou, mas você não conseguiu verificar a impressão.", summary, OverallStatus.NoProblemDetected)
         };

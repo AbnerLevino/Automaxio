@@ -352,6 +352,10 @@ public sealed class GuidedNotPrintingFlow(
         {
             ResolutionAnswer.Worked => new FlowClosing(FlowResult.Resolved, ClosingBasis.UserAnswer, texts.Worked),
             ResolutionAnswer.StillNotWorking => new FlowClosing(FlowResult.NotResolved, ClosingBasis.UserAnswer, texts.StillBroken),
+            ResolutionAnswer.PrintedBlankOrWrong => new FlowClosing(FlowResult.NotResolved, ClosingBasis.UserAnswer,
+                "Você informou que a página de teste saiu em branco ou errada. Procure o suporte."),
+            ResolutionAnswer.NothingPrinted => new FlowClosing(FlowResult.NotResolved, ClosingBasis.UserAnswer,
+                "Você informou que a página de teste não saiu (nem avançou papel). Procure o suporte."),
             _ => new FlowClosing(objective, ClosingBasis.ObjectiveVerification, objective switch
             {
                 FlowResult.Resolved => "Você não conseguiu verificar. Pelo que o computador mostra, o problema foi resolvido.",

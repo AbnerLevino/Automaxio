@@ -54,7 +54,7 @@ public sealed class GuidedShareServerFlow(
                 "A verificação do servidor falhou.", OverallStatus.ProblemConfirmed);
 
         var (answer, pageSent) = await TestPrintAsync(printer, events, ct);
-        if (answer == ResolutionAnswer.StillNotWorking)
+        if (answer is ResolutionAnswer.StillNotWorking or ResolutionAnswer.PrintedBlankOrWrong or ResolutionAnswer.NothingPrinted)
             return Done(FlowResult.NotResolved, ClosingBasis.UserAnswer,
                 $"A impressora \"{printer}\" está compartilhada, mas o teste de impressão aqui não saiu: confira a impressora antes de ir ao outro computador.",
                 "O teste no servidor não saiu.", OverallStatus.ProblemConfirmed);

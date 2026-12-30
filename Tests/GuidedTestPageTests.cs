@@ -76,6 +76,22 @@ public class GuidedTestPageTests
         Assert.Equal(PrinterCardState.Unknown, states["Microsoft Print to PDF"].State);
     }
 
+    [Theory]
+    [InlineData(ResolutionAnswer.PrintedBlankOrWrong, "em branco ou errada")]
+    [InlineData(ResolutionAnswer.NothingPrinted, "não saiu")]
+    public async Task Teste_que_saiu_errado_ou_nao_saiu_fecha_como_nao_resolvido_com_o_detalhe_no_relatorio(ResolutionAnswer answer, string detail)
+    {
+        var kit = new Kit();
+        kit.PauseX();
+        kit.User.WillConfirm(true, true).WillAnswerResolved(answer);
+
+        var report = await kit.RunAsync();
+
+        Assert.Equal(FlowResult.NotResolved, report.Closing!.Result);
+        Assert.Equal(ClosingBasis.UserAnswer, report.Closing.Basis);
+        Assert.Contains(detail, report.Closing.Message);
+    }
+
     // ---------- 2. o quadro muda enquanto corrige e confere ----------
 
     [Fact]

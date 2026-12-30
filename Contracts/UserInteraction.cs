@@ -25,6 +25,10 @@ public enum ResolutionAnswer
 {
     Worked,
     StillNotWorking,
+    /// <summary>A página (ou etiqueta) de teste saiu, mas em branco, cortada ou errada: não resolvido, com o detalhe no relatório.</summary>
+    PrintedBlankOrWrong,
+    /// <summary>A página de teste não saiu (nem avançou papel): não resolvido, com o detalhe no relatório.</summary>
+    NothingPrinted,
     /// <summary>O usuário não pôde testar (ou cancelou a pergunta): vale só a verificação objetiva.</summary>
     CannotTest
 }
