@@ -116,7 +116,22 @@ public sealed class VerificationView
 
         RenderLeft();
         RenderRight();
+        Changed?.Invoke();
     }
+
+    // ---------- o que a janela mostra fora do quadro (trilha de etapas e cinto de utilidades) ----------
+
+    /// <summary>O quadro mudou ou uma pergunta abriu/fechou: a janela atualiza a trilha e o cinto.</summary>
+    public event Action? Changed;
+
+    /// <summary>A página de teste já foi oferecida (no fechamento ou no cartão da impressora): a trilha fica em "Testar".</summary>
+    private bool _testing;
+
+    /// <param name="finished">A conversa do fim já abriu.</param>
+    public JourneyStage Stage(bool finished) => JourneyStages.Of(_board, _testing, finished);
+
+    /// <summary>A impressora física escolhida que já é fila no Windows (os atalhos da impressora abrem nela); null = nenhuma.</summary>
+    public string? ChosenPrinter => _board?.Printers.FirstOrDefault(p => !p.IsVirtual)?.Name;
 
     // ---------- coluna da esquerda: as verificações ----------
 
@@ -656,6 +671,7 @@ public sealed class VerificationView
         foreach (var button in new[] { save, testPage, close }) buttons.Children.Add(button);
         content.Children.Add(buttons);
 
+        _testing = true;
         Begin(QuestionSlot.Standalone, content, () => name);
         cancellationToken.Register(() =>
         {
@@ -669,6 +685,7 @@ public sealed class VerificationView
     {
         _answered.Remove(slot);
         _pending = new Pending(slot, content);
+        if (slot == QuestionSlot.Closing) _testing = true;
         Render();
         // Teclado e leitor de tela: o foco vai para o primeiro botão e o cartão entra na área visível.
         content.Dispatcher.BeginInvoke(() =>

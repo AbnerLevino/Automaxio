@@ -57,6 +57,23 @@ public static class Theme
     public static Style LinkButton => (Style)Application.Current.FindResource("Button.Link");
     public static Style BoardCard => (Style)Application.Current.FindResource("Border.BoardCard");
     public static Style CommentBox => (Style)Application.Current.FindResource("TextBox.Comment");
+    public static Style ToolButton => (Style)Application.Current.FindResource("Button.Tool");
+    public static Style MacMenu => (Style)Application.Current.FindResource("ContextMenu.Mac");
+    public static Style MacMenuItem => (Style)Application.Current.FindResource("MenuItem.Mac");
+    public static Style MacSeparator => (Style)Application.Current.FindResource("Separator.Mac");
+
+    // Quadradinhos de ícone e traço fino das listas (estilo de app do macOS).
+    public static Brush TileBlue => Get("Brush.Tile.Blue");
+    public static Brush TileIndigo => Get("Brush.Tile.Indigo");
+    public static Brush TileGreen => Get("Brush.Tile.Green");
+    public static Brush TileOrange => Get("Brush.Tile.Orange");
+    public static Brush TileRed => Get("Brush.Tile.Red");
+    public static Brush TilePurple => Get("Brush.Tile.Purple");
+    public static Brush TileGray => Get("Brush.Tile.Gray");
+    public static Brush Hairline => Get("Brush.Hairline");
+
+    /// <summary>Os ícones do Windows (Segoe Fluent Icons no Windows 11; MDL2 no 10).</summary>
+    public static FontFamily Icons { get; } = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
     private static Brush Get(string key) => (Brush)Application.Current.FindResource(key);
 }

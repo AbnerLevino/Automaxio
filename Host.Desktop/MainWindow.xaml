@@ -33,32 +33,68 @@
             </Canvas>
         </Grid>
 
-        <!-- Cabeçalho (telas 2 e 3): ícone, nome e a promessa do assistente. O selo só aparece no modo demonstração. -->
-        <Border Grid.Row="0" x:Name="Header" Visibility="Collapsed" Background="{StaticResource Brush.Header}" Padding="18,14"
-                BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,0,1">
-            <DockPanel>
-                <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" Background="{StaticResource Brush.Primary}"
-                        VerticalAlignment="Center" Margin="0,0,12,0">
-                    <TextBlock Text="&#xE749;" FontFamily="Segoe MDL2 Assets" FontSize="19" Foreground="White"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <!-- Cabeçalho (telas 2 e 3): um cartão flutuante e arredondado, solto das bordas (estilo de app do macOS). À esquerda o
+             nome e a ajuda; no meio o cinto de utilidades (atalhos do Windows, montados no MainWindow.ToolBelt.cs); à direita o
+             selo da demonstração e o protocolo (clique copia). Embaixo, no quadro de verificação, a trilha de etapas. -->
+        <StackPanel Grid.Row="0" x:Name="Header" Visibility="Collapsed" Margin="16,12,16,0">
+            <Grid MaxWidth="{StaticResource HeaderMaxWidth}">
+                <!-- A sombra fica numa camada só dela, para não borrar o texto do cartão. -->
+                <Border CornerRadius="14" Background="White" Opacity="0.9">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="20" ShadowDepth="3" Direction="270" Opacity="0.08" />
+                    </Border.Effect>
                 </Border>
-                <!-- O protocolo do atendimento (o que o usuário leva ao suporte): só no quadro de verificação. -->
-                <Border DockPanel.Dock="Right" x:Name="ProtocolBadge" Visibility="Collapsed" VerticalAlignment="Center"
-                        Background="{StaticResource Brush.PrimarySoft}" CornerRadius="10" Padding="10,4" Margin="12,0,0,0">
-                    <TextBlock x:Name="ProtocolText" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.PrimaryText}"
-                               AutomationProperties.AutomationId="protocol" />
+                <Border CornerRadius="14" Background="{StaticResource Brush.Header}" BorderBrush="{StaticResource Brush.Border}"
+                        BorderThickness="1" Padding="10,5,8,5">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                            <Border Width="30" Height="30" CornerRadius="8" Margin="0,0,9,0">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0.2,0" EndPoint="0.8,1">
+                                        <GradientStop Color="#5AC8FA" Offset="0" />
+                                        <GradientStop Color="#007AFF" Offset="0.6" />
+                                        <GradientStop Color="#5856D6" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <TextBlock Text="&#xE749;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Foreground="White"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Automaxion" Foreground="{StaticResource Brush.Text}" FontSize="13" FontWeight="SemiBold" />
+                                <TextBlock x:Name="HeaderSubtitle" Text="Assistente de impressão · só altero algo com a sua confirmação"
+                                           Foreground="{StaticResource Brush.HeaderText}" FontSize="11" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="DemoBadge" Visibility="Collapsed" VerticalAlignment="Center"
+                                    Background="{StaticResource Brush.WarningSoft}" CornerRadius="10" Padding="9,3" Margin="10,0,0,0">
+                                <TextBlock Text="Demonstração" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}" />
+                            </Border>
+                            <!-- O protocolo do atendimento (o que o usuário leva ao suporte): só no quadro de verificação. Clique copia. -->
+                            <Button x:Name="ProtocolBadge" Visibility="Collapsed" Style="{StaticResource Button.Tool}" MinWidth="0"
+                                    Padding="10,4" Margin="8,0,0,0" Background="#1F787880" Click="OnProtocolClick"
+                                    ToolTip="Copiar o protocolo" AutomationProperties.Name="Copiar o protocolo">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="ProtocolText" FontSize="12" FontWeight="Medium" FontFamily="Cascadia Mono, Consolas"
+                                               Foreground="{StaticResource Brush.Text}" AutomationProperties.AutomationId="protocol" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="ProtocolCopied" Text="&#xE8C8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11"
+                                               Foreground="{StaticResource Brush.TextMuted}" Margin="7,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                        <WrapPanel x:Name="ToolBelt" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   AutomationProperties.AutomationId="tool-belt" AutomationProperties.Name="Atalhos" />
+                    </DockPanel>
                 </Border>
-                <Border DockPanel.Dock="Right" x:Name="DemoBadge" Visibility="Collapsed" VerticalAlignment="Center"
-                        Background="{StaticResource Brush.WarningSoft}" CornerRadius="10" Padding="10,3" Margin="12,0,0,0">
-                    <TextBlock Text="Demonstração" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}" />
-                </Border>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="Automaxion" Foreground="{StaticResource Brush.Text}" FontSize="18" FontWeight="SemiBold" />
-                    <TextBlock x:Name="HeaderSubtitle" Text="Assistente de impressão · só altero algo com a sua confirmação"
-                               Foreground="{StaticResource Brush.HeaderText}" FontSize="12" Margin="0,1,0,0" TextWrapping="Wrap" />
-                </StackPanel>
-            </DockPanel>
-        </Border>
+            </Grid>
+            <!-- Trilha de etapas: compacta, à esquerda, sem fundo (só no quadro de verificação). -->
+            <Grid MaxWidth="{StaticResource HeaderMaxWidth}">
+                <StackPanel x:Name="StepsTrail" Orientation="Horizontal" HorizontalAlignment="Left" Visibility="Collapsed"
+                            Margin="6,14,0,0" AutomationProperties.AutomationId="steps-trail" AutomationProperties.Name="Etapas" />
+                <TextBlock x:Name="ToolStatus" HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="12"
+                           Foreground="{StaticResource Brush.TextMuted}" Margin="0,14,6,0" AutomationProperties.LiveSetting="Polite" />
+            </Grid>
+        </StackPanel>
 
         <!-- 1. Boas-vindas: a janela inteira é a apresentação. -->
         <Grid Grid.Row="0" Grid.RowSpan="4" x:Name="WelcomePanel">

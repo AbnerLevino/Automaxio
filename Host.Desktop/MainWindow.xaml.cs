@@ -104,6 +104,7 @@ public partial class MainWindow : Window
         _view = new ChatView(Scroll, ChatPanel, AppComposition.Pacing, _closing.Token);
         _tray = new TrayIcon(BringBack);
         SourceInitialized += (_, _) => LightTitleBar.Apply(this);
+        BuildToolBelt();
 
         // Cada cortina ondula bem devagar (de 25 a 50 s por trecho): muda de inclinação, de lugar e de largura ao
         // acaso. Elas se cruzam em lugares diferentes toda vez e as cores se misturam sem repetir o desenho.
@@ -235,6 +236,12 @@ public partial class MainWindow : Window
     {
         HeaderSubtitle.Text = DefaultSubtitle;
         ProtocolBadge.Visibility = Visibility.Collapsed;
+        _protocol = null;
+        _toolPrinter = null;
+        _concluded = false;
+        StepsTrail.Visibility = Visibility.Collapsed;
+        ToolStatus.Text = "";
+        RefreshTools();
     }
 
     /// <summary>Troca a conversa pelo quadro de verificação e dá a ele a largura das duas colunas.</summary>
@@ -264,7 +271,8 @@ public partial class MainWindow : Window
 
     private void ShowProtocol(string protocol)
     {
-        ProtocolText.Text = $"Protocolo {protocol}";
+        _protocol = protocol;
+        ProtocolText.Text = protocol;
         AutomationProperties.SetName(ProtocolText, $"Protocolo do atendimento: {protocol}");
         ProtocolBadge.Visibility = Visibility.Visible;
     }
@@ -272,6 +280,8 @@ public partial class MainWindow : Window
     /// <summary>O fim do atendimento: a conversa reaparece embaixo do quadro (conclusão, avaliação), sem esconder o que foi verificado.</summary>
     private void ShowConversationBelowBoard()
     {
+        _concluded = true;
+        ShowTrail(JourneyStage.Conclude);
         ChatPanel.Children.Clear();   // a saudação e a escolha do começo não interessam mais; fica só a conversa do fim
         Grid.SetRow(Scroll, 2);
         Scroll.MaxHeight = 300;
@@ -326,7 +336,9 @@ public partial class MainWindow : Window
             var board = new VerificationView();
             VerificationHost.Child = board.Root;
             frame = new VerificationFrame(board, text => HeaderSubtitle.Text = text, ShowProtocol, ShowConversationBelowBoard);
+            board.Changed += () => OnBoardChanged(board);
             EnterVerification();
+            ShowTrail(JourneyStage.Choose);
         }
 
         try
