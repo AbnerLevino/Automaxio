@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using AutomationPlatform.Diagnostics.Printing;
 using AutomationPlatform.Diagnostics.Printing.Tools;
 using AutomationPlatform.Host.Desktop.Composition;
 using AutomationPlatform.Host.Desktop.Guided;
@@ -32,8 +33,26 @@ public partial class MainWindow
     /// A barra: [A] impressora escolhida | Impressoras · Fila · Propriedades | Ferramentas. A impressora escolhida (a letra do nome,
     /// como um contato), "Impressoras" (no Windows 11) e "Ferramentas" abrem um menu só de passar o mouse; os outros abrem direto.
     /// </summary>
+    /// <summary>A identidade do autor no header: o símbolo azul da Arktall (o mesmo desenho da etiqueta de teste).</summary>
+    private void ShowAuthorMark()
+    {
+        var blue = (SolidColorBrush)new BrushConverter().ConvertFrom(AuthorMark.Blue)!;
+        var canvas = new Canvas { Width = AuthorMark.Grid, Height = AuthorMark.Grid };
+        canvas.Children.Add(new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse(AuthorMark.Outline), Stroke = blue, StrokeThickness = AuthorMark.OutlineWidth,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round
+        });
+        foreach (var shape in new[] { AuthorMark.Speaker, AuthorMark.LowerBar })
+            canvas.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse(shape), Fill = blue });
+        BrandMark.Child = new Viewbox { Child = canvas };
+        BrandMark.ToolTip = $"Automaxion · {AuthorMark.Signature}";
+        AutomationProperties.SetName(BrandMark, $"Automaxion, {AuthorMark.Signature}");
+    }
+
     private void BuildToolBelt()
     {
+        ShowAuthorMark();
         AddPrinterButton();
         var panels = QuickTools.PrinterPanels(Build);
         if (panels.Count == 1)
