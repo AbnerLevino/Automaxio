@@ -1507,7 +1507,8 @@ public sealed class VerificationView
             answer.TrySetResult(null);
         };
 
-        Begin(QuestionSlot.Standalone, content, () => rows.FirstOrDefault(r => r.Row.IsChecked == true).Row ?? rows.FirstOrDefault().Row);
+        // Sem foco inicial numa linha: o contorno azul do foco pareceria uma escolha já feita (nada vem selecionado).
+        Begin(QuestionSlot.Standalone, content, () => null);
         cancellationToken.Register(() =>
         {
             OnUi(() => Withdraw(content));
