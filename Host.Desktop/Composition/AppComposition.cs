@@ -44,9 +44,13 @@ public static class AppComposition
     /// <summary>A cada quanto tempo a caixa de saída tenta enviar o que ficou para trás.</summary>
     public static readonly TimeSpan RetryEvery = TimeSpan.FromMinutes(5);
 
+    /// <summary>O destino sem envio (exe levado ao cliente sozinho): o relatório fica numa pasta do perfil para o técnico copiar.</summary>
+    public static LocalReportSink? Local => ReportSink as LocalReportSink;
+
     private static IReportSink CreateSink()
     {
-        if (Config.Reporting is not { } reporting || Origin is not { } origin) return new InMemoryReportSink();
+        if (Config.Reporting is not { } reporting || Origin is not { } origin)
+            return DemoName is null ? new LocalReportSink(new ReportOutbox(LocalReportSink.DefaultFolder)) : new InMemoryReportSink();
 
         var outbox = new ReportOutbox(ReportOutbox.DefaultFolder);
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };

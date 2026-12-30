@@ -23,6 +23,9 @@ public partial class MainWindow : Window
 {
     public const string Sending = "Os detalhes deste atendimento serão enviados ao suporte.";
     public const string Sent = "Os detalhes deste atendimento foram enviados ao suporte.";
+    public const string NotSaved = "Não consegui guardar os detalhes deste atendimento neste computador.";
+
+    public static string SavedLocally(string path) => $"Os detalhes deste atendimento ficaram guardados neste computador: {path}";
 
     private readonly CancellationTokenSource _closing = new();
     private readonly ChatView _view;
@@ -128,6 +131,7 @@ public partial class MainWindow : Window
         greeting.Text = "Olá! Vou investigar o que está acontecendo com a sua impressora.";
 
         // A caixa de saída é esvaziada ao abrir e de tempos em tempos (o que ficou para trás por falta de conexão).
+        AppComposition.Local?.Tidy(AppComposition.Config.InactivityLimit + TimeSpan.FromMinutes(5), DateTime.UtcNow);
         if (AppComposition.Outbox is { } outbox)
         {
             outbox.Sender.Delivered += OnDelivered;
@@ -331,7 +335,8 @@ public partial class MainWindow : Window
             if (!verification) await _view.WaitAsync(_view.Pacing.AfterUserMessage);
             var presenter = new GuidedPresenter(_view.Pacing, AppComposition.ReportSink, AppComposition.Config.InactivityLimit)
             {
-                Drafts = AppComposition.Outbox is { } outbox ? partial => SaveDraft(outbox, partial) : null
+                Drafts = AppComposition.Outbox is { } outbox ? partial => SaveDraft(outbox.SaveDraft, partial)
+                    : AppComposition.Local is { } local ? partial => SaveDraft(local.SaveDraft, partial) : null
             };
             var report = await presenter.RunAsync(createFlow, new WpfGuidedScreen(_view, frame), _closing.Token);
             ShowDelivery(report);
@@ -347,16 +352,26 @@ public partial class MainWindow : Window
         if (!IsVisible && !_closing.IsCancellationRequested) await FinishHiddenAsync();
     }
 
-    private static void SaveDraft(Reporting.OutboxReportSink outbox, DiagnosticReport partial)
+    private static void SaveDraft(Action<DiagnosticReport> save, DiagnosticReport partial)
     {
         // O rascunho é proteção extra: se o disco recusar, o atendimento continua normalmente.
-        try { outbox.SaveDraft(partial); }
+        try { save(partial); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>A tela diz a verdade sobre o envio: "serão enviados" até o servidor confirmar, depois "foram enviados".</summary>
+    /// <summary>
+    /// A tela diz a verdade sobre o envio: "serão enviados" até o servidor confirmar, depois "foram enviados". Sem envio
+    /// configurado, diz onde o relatório ficou neste computador (ou que não deu para gravar).
+    /// </summary>
     private void ShowDelivery(DiagnosticReport report)
     {
+        if (AppComposition.Local is { } local && report.ReportId is { } localId)
+        {
+            _view.AddBubble(fromComputer: true, out var saved);
+            saved.Text = local.PathOf(localId) is { } path ? SavedLocally(path) : NotSaved;
+            saved.Foreground = Theme.TextMuted;
+            return;
+        }
         if (AppComposition.Outbox is null || report.ReportId is not { } id) return;
         _view.AddBubble(fromComputer: true, out var note);
         note.Text = _delivered.Contains(id) ? Sent : Sending;
