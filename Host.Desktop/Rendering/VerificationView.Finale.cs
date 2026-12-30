@@ -20,8 +20,12 @@ public sealed partial class VerificationView
     /// <summary>Largura da coluna da impressora no fim (à esquerda).</summary>
     private const double FinaleAsideWidth = 350;
 
-    /// <summary>A pessoa já respondeu como saiu o teste depois da correção: a tela vira a do fim.</summary>
-    public bool IsFinale => _pending is null && _answered.ContainsKey(QuestionSlot.Closing) && _board is { HasApplied: true };
+    /// <summary>
+    /// A pessoa já respondeu como saiu o teste, depois de uma correção ou sem nada que impedisse de imprimir: a tela vira a do
+    /// fim. Com um problema que ficou sem correção, o fim continua sendo a conversa (há o que explicar e encaminhar).
+    /// </summary>
+    public bool IsFinale => _pending is null && _answered.ContainsKey(QuestionSlot.Closing)
+        && _board is { HasRanking: true } board && (board.HasApplied || !board.Causes.Any(c => c.IsBlocking));
 
     /// <summary>O protocolo do atendimento (os 8 primeiros caracteres do relatório), para mostrar e copiar no fim.</summary>
     public string? Protocol { get; set; }
@@ -54,7 +58,7 @@ public sealed partial class VerificationView
         if (_foundAt is null && board.HasRanking && !board.IsRecheck && !board.IsVerifying)
         {
             _foundAt = now;
-            var cause = board.Causes.FirstOrDefault(c => c.IsBlocking) ?? board.Causes.FirstOrDefault();
+            var cause = board.Causes.FirstOrDefault(c => c.IsBlocking);
             // O título da causa é para o cartão (longo, com porta e modelo); na linha do tempo basta o essencial.
             _foundTitle = cause is null ? null : DriverFor(cause.CandidateActionId) is not null ? "faltava o driver" : cause.Title;
             _foundCounts = board.Counts;
@@ -235,6 +239,8 @@ public sealed partial class VerificationView
 
     private string DoneSentence(bool installedDriver, string noun)
     {
+        if (_board is { HasApplied: false } nothing)
+            return $"Verifiquei {nothing.Counts.Total} pontos, não encontrei nada que impedisse e você confirmou a {noun}.";
         var fix = installedDriver ? "instalei o driver" : "corrigi o que impedia";
         var lead = _choseAt is { } from && _answerAt is { } to
             ? (to - from).TotalMinutes < 1 ? "Em menos de um minuto: " : $"Em {Math.Ceiling((to - from).TotalMinutes):0} minutos: "
@@ -317,8 +323,8 @@ public sealed partial class VerificationView
         if (_choseAt is { } chose)
             items.Add((chose, usb is null ? "Você escolheu a impressora" : $"Você escolheu a {usb.Headline}", usb?.Port is { } port ? $"Porta {port}" : null, Theme.TileGray));
         if (_foundAt is { } found)
-            items.Add((found, _foundTitle is { } cause ? $"Encontrei: {LowerFirst(cause)}" : "Verifiquei os pontos",
-                _foundCounts is { } c ? $"{c.Healthy} de {c.Total} pontos estavam ok" : null, Theme.TileOrange));
+            items.Add((found, _foundTitle is { } cause ? $"Encontrei: {LowerFirst(cause)}" : "Verifiquei: nada impedia de imprimir",
+                _foundCounts is { } c ? $"{c.Healthy} de {c.Total} pontos estavam ok" : null, _foundTitle is null ? Theme.TileGreen : Theme.TileOrange));
         if (_appliedAt is { } applied)
         {
             var what = driver is not null ? $"Instalei o driver da {driver.Manufacturer} e conferi"
