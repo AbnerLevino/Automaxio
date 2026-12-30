@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using AutomationPlatform.Contracts;
 using AutomationPlatform.Diagnostics.Printing;
@@ -55,7 +55,15 @@ public sealed class WpfGuidedScreen(ChatView view, VerificationFrame? frame = nu
         UpdateSubtitle(board);
     }
 
-    public void SetProtocol(string protocol) => frame?.SetProtocol(protocol);
+    public void SetProtocol(string protocol)
+    {
+        if (frame is null) return;
+        frame.View.Protocol = protocol;
+        frame.SetProtocol(protocol);
+    }
+
+    /// <summary>A tela do fim do quadro está à vista: conclusão, avaliação e "encerrado" ficam nela, sem abrir a conversa.</summary>
+    private bool OnFinale => frame is not null && !_conversationOpen && frame.View.IsFinale;
 
     /// <summary>
     /// "Impressora não imprime · Impressora X": as impressoras que a pessoa marcou, depois que ela escolheu. Fica como estava
@@ -154,7 +162,8 @@ public sealed class WpfGuidedScreen(ChatView view, VerificationFrame? frame = nu
     public Task<PrinterCardReply> ReviewInstalledPrinterAsync(InstalledPrinterCard card, CancellationToken cancellationToken) =>
         OnBoard ? frame!.View.AskPrinterCardAsync(card, cancellationToken) : Task.FromResult(PrinterCardReply.Close);
 
-    public Task<ServiceFeedback> CollectFeedbackAsync(CancellationToken cancellationToken) => view.AskFeedbackAsync(cancellationToken);
+    public Task<ServiceFeedback> CollectFeedbackAsync(CancellationToken cancellationToken) =>
+        OnFinale ? frame!.View.AskFeedbackAsync(cancellationToken) : view.AskFeedbackAsync(cancellationToken);
 
     public Task<string?> AskTextAsync(TextPrompt prompt, CancellationToken cancellationToken) => view.AskTextAsync(prompt, cancellationToken);
 
@@ -171,11 +180,22 @@ public sealed class WpfGuidedScreen(ChatView view, VerificationFrame? frame = nu
         await view.ShowCardAsync(new ChatMessage(ChatKind.Conclusion, card.Title, ChatTone.Good, null, card.Lines, card.CopyText, GuidedSpeech.CopyData, Keep: true));
     }
 
-    public Task ShowClosedAsync(CancellationToken cancellationToken) => SpeakAsync(GuidedSpeech.Closed, cancellationToken);
+    public Task ShowClosedAsync(CancellationToken cancellationToken)
+    {
+        if (!OnFinale) return SpeakAsync(GuidedSpeech.Closed, cancellationToken);
+        frame!.View.ShowClosed();
+        return Task.CompletedTask;
+    }
 
     public async Task ShowConclusionAsync(ChatMessage conclusion, CancellationToken cancellationToken)
     {
-        // O fim do atendimento é conversa: a conclusão, a avaliação e o "encerrado" aparecem embaixo do quadro, que fica como estava.
+        // Depois do teste, o fim é a tela própria do quadro (resultado, história e avaliação).
+        if (OnFinale)
+        {
+            frame!.View.ShowConclusion(conclusion);
+            return;
+        }
+        // Nos outros fins, é conversa: a conclusão, a avaliação e o "encerrado" aparecem embaixo do quadro, que fica como estava.
         if (frame is not null && !_conversationOpen)
         {
             _conversationOpen = true;

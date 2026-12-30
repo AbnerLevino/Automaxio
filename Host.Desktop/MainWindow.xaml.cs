@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
@@ -337,7 +337,7 @@ public partial class MainWindow : Window
             VerificationHost.Child = board.Root;
             frame = new VerificationFrame(board, text => HeaderSubtitle.Text = text, ShowProtocol, ShowConversationBelowBoard);
             board.Changed += () => OnBoardChanged(board);
-            board.PrinterTools = PrinterToolRows;
+            board.PrinterTools = FinaleToolRows;
             EnterVerification();
             ShowTrail(JourneyStage.Choose);
         }

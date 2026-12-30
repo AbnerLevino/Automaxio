@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -28,7 +28,7 @@ public enum QuestionSlot
 /// uma e o "Ver mais" estilo terminal; à direita, as causas em ordem, e as perguntas viram botões DENTRO dos cartões. Só desenha
 /// o que o <see cref="GuidedBoard"/> diz; as regras ficam no fluxo e no quadro. Em janela estreita as colunas ficam uma sobre a outra.
 /// </summary>
-public sealed class VerificationView
+public sealed partial class VerificationView
 {
     private const double StackBelow = 900;
     private const string OkGlyph = "✓";
@@ -95,6 +95,7 @@ public sealed class VerificationView
     public void Update(GuidedBoard board)
     {
         _board = board;
+        NoteMoments(board);
         FinishWorkingIfDone(board);
         // A causa ativa mudou (ex.: depois de instalar o driver, a nova é "a padrão é virtual"): a resposta dada à anterior não é
         // dela. Só se compara com a ordem pronta; enquanto a conferência roda, a lista some por instantes e a resposta fica.
@@ -117,15 +118,19 @@ public sealed class VerificationView
 
         var stacked = width < StackBelow;
         var noAside = stacked || working;
-        _grid.ColumnDefinitions[1].Width = noAside ? new GridLength(0) : new GridLength(AsideWidth);
-        _grid.ColumnDefinitions[1].MinWidth = noAside ? 0 : 280;
-        _grid.ColumnDefinitions[0].MinWidth = stacked ? 0 : 380;
+        // No fim do atendimento as colunas trocam de lado: a impressora (estreita) à esquerda e o resultado no centro.
+        var finale = IsFinale && !stacked;
+        var star = new GridLength(1, GridUnitType.Star);
+        _grid.ColumnDefinitions[0].Width = finale ? new GridLength(FinaleAsideWidth) : star;
+        _grid.ColumnDefinitions[0].MinWidth = finale ? 300 : stacked ? 0 : 380;
+        _grid.ColumnDefinitions[1].Width = finale ? star : noAside ? new GridLength(0) : new GridLength(AsideWidth);
+        _grid.ColumnDefinitions[1].MinWidth = finale ? 380 : noAside ? 0 : 280;
 
         Grid.SetRow(_rightHost, 0);
-        Grid.SetColumn(_rightHost, 0);
+        Grid.SetColumn(_rightHost, finale ? 1 : 0);
         Grid.SetRow(_leftHost, stacked ? 1 : 0);
-        Grid.SetColumn(_leftHost, stacked ? 0 : 1);
-        _leftHost.Margin = stacked ? new Thickness(0, 16, 0, 0) : new Thickness(20, 0, 0, 0);
+        Grid.SetColumn(_leftHost, finale ? 0 : stacked ? 0 : 1);
+        _leftHost.Margin = finale ? new Thickness(0, 0, 24, 0) : stacked ? new Thickness(0, 16, 0, 0) : new Thickness(20, 0, 0, 0);
     }
 
     private void Render()
@@ -184,7 +189,7 @@ public sealed class VerificationView
     private bool _testing;
 
     /// <param name="finished">A conversa do fim já abriu.</param>
-    public JourneyStage Stage(bool finished) => JourneyStages.Of(_board, _testing, finished);
+    public JourneyStage Stage(bool finished) => JourneyStages.Of(_board, _testing, finished || IsFinale);
 
     /// <summary>A impressora física escolhida que já é fila no Windows (os atalhos da impressora abrem nela); null = nenhuma.</summary>
     public string? ChosenPrinter => _board?.Printers.FirstOrDefault(p => !p.IsVirtual)?.Name;
@@ -204,6 +209,13 @@ public sealed class VerificationView
         if (choosing)
         {
             HowItWorks();
+            return;
+        }
+
+        // Fim: a impressora como objeto, com os atalhos para vê-la no Windows.
+        if (IsFinale)
+        {
+            RenderFinalePrinter();
             return;
         }
 
@@ -547,37 +559,10 @@ public sealed class VerificationView
             return;
         }
 
-        // Depois da resposta da tela 5: só o que a pessoa disse; a conclusão e a avaliação aparecem embaixo.
-        if (_pending is null && _answered.TryGetValue(QuestionSlot.Closing, out var told) && board is { HasApplied: true })
+        // Depois da resposta da tela 5: a tela do fim (VerificationView.Finale.cs).
+        if (IsFinale)
         {
-            var tile = Tile("", Theme.TileGreen, 40);
-            tile.Margin = new Thickness(0, 2, 14, 0);
-            tile.VerticalAlignment = VerticalAlignment.Top;
-            var hero = new DockPanel { Margin = new Thickness(2, 0, 0, 18) };
-            DockPanel.SetDock(tile, Dock.Left);
-            hero.Children.Add(tile);
-            var words = new StackPanel();
-            words.Children.Add(Text("Atendimento concluído", 12, Theme.StatusOk, FontWeights.SemiBold));
-            // O resultado em palavras da pessoa: só "certinha" é "imprimindo"; o resto diz que ainda não saiu certo.
-            var printed = told.EndsWith("Saiu certinha", StringComparison.Ordinal);
-            var who = ChosenPrinter is { } chosen && DriverCatalog.Default.Models.FirstOrDefault(m => chosen.StartsWith(m.DisplayName, StringComparison.OrdinalIgnoreCase)) is { } m
-                ? m.Manufacturer : "impressora";
-            var end = Text(printed ? $"Sua {who} está instalada e imprimindo" : "Ainda não saiu certo", 21, Theme.Text, FontWeights.SemiBold, new Thickness(0, 3, 0, 0));
-            if (!printed)
-            {
-                tile = Tile("", Theme.TileOrange, 40);
-                tile.Margin = new Thickness(0, 2, 14, 0);
-                tile.VerticalAlignment = VerticalAlignment.Top;
-                hero.Children.Clear();
-                DockPanel.SetDock(tile, Dock.Left);
-                hero.Children.Add(tile);
-            }
-            AutomationProperties.SetHeadingLevel(end, AutomationHeadingLevel.Level2);
-            words.Children.Add(end);
-            words.Children.Add(Text("O resultado e a avaliação estão logo abaixo.", 13, Theme.TextMuted, margin: new Thickness(0, 6, 0, 0)));
-            hero.Children.Add(words);
-            _right.Children.Add(hero);
-            InstalledPrinterTile();
+            RenderFinale();
             return;
         }
 
@@ -1283,6 +1268,7 @@ public sealed class VerificationView
             button.Click += (_, _) =>
             {
                 foreach (var t in tiles) t.IsEnabled = false;
+                NoteTestAnswer(choice.Title, choice.Value);
                 Finish(QuestionSlot.Closing, content, $"Você respondeu: {choice.Title}");
                 answer.TrySetResult(choice.Value);
             };
@@ -1301,6 +1287,7 @@ public sealed class VerificationView
         };
         content.Children.Add(note);
 
+        NoteTestSent();
         Begin(QuestionSlot.Closing, content, () => tiles[0]);
         cancellationToken.Register(() =>
         {
@@ -1312,58 +1299,6 @@ public sealed class VerificationView
 
     /// <summary>Os atalhos da impressora escolhida (fila, propriedades...), os mesmos do header; a janela fornece.</summary>
     public Func<IReadOnlyList<HoverMenuRow>>? PrinterTools { get; set; }
-
-    /// <summary>
-    /// No fim do atendimento: a impressora como aparece no painel de impressoras do Windows (ícone grande, nome, "Pronta · porta",
-    /// "Padrão"), para a pessoa ver que ela está instalada. Clicar ou passar o mouse abre os mesmos atalhos da impressora do header.
-    /// </summary>
-    private void InstalledPrinterTile()
-    {
-        if (_board is not { } board || ChosenPrinter is not { } name) return;
-        var row = board.Printers.FirstOrDefault(p => p.Name == name);
-        var port = board.Connections.FirstOrDefault(c => c.PrinterName == name)?.Port ?? ActivePort();
-
-        var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        info.Children.Add(Text(name, 15, Theme.Text, FontWeights.SemiBold));
-        var state = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-        state.Children.Add(StatusDot(StepStatus.Healthy));
-        state.Children[^1].SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 6, 0));
-        state.Children.Add(Text(port is null ? "Pronta" : $"Pronta · Porta {port}", 12.5, Theme.TextMuted));
-        if (row?.IsDefault == true)
-        {
-            var standard = Pill("Padrão", Theme.PrimaryText, Theme.PrimarySoft);
-            standard.Margin = new Thickness(8, 0, 0, 0);
-            state.Children.Add(standard);
-        }
-        info.Children.Add(state);
-
-        var icon = new Border
-        {
-            Width = 56, Height = 56, CornerRadius = new CornerRadius(14), Margin = new Thickness(0, 0, 16, 0),
-            Background = new LinearGradientBrush(Color.FromRgb(0x5A, 0xC8, 0xFA), Color.FromRgb(0x00, 0x7A, 0xFF), 60),
-            Child = new TextBlock { Text = "", FontFamily = Theme.Icons, FontSize = 28, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
-        };
-        var more = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        more.Children.Add(Text("Opções", 12.5, Theme.PrimaryText));
-        more.Children.Add(new TextBlock { Text = "", FontFamily = Theme.Icons, FontSize = 9, Foreground = Theme.PrimaryText, Margin = new Thickness(5, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-
-        var line = new DockPanel();
-        DockPanel.SetDock(icon, Dock.Left);
-        line.Children.Add(icon);
-        DockPanel.SetDock(more, Dock.Right);
-        line.Children.Add(more);
-        line.Children.Add(info);
-
-        var tile = new Button { Style = Theme.TileButton, Content = line, Padding = new Thickness(16, 14, 16, 14) };
-        AutomationProperties.SetName(tile, $"{name}: pronta. Abre as opções da impressora.");
-        AutomationProperties.SetAutomationId(tile, "installed-printer");
-
-        var host = new StackPanel();
-        host.Children.Add(SectionLabel("Impressora instalada"));
-        host.Children.Add(tile);
-        if (PrinterTools is { } tools) _ = new HoverMenu(host, tile, tools);
-        _right.Children.Add(host);
-    }
 
     /// <summary>"Resumo do atendimento" e "Relatório" (tela 5): o que foi feito e conferido, e onde o relatório fica.</summary>
     private void AttendanceSummary(GuidedBoard? board)

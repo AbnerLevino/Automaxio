@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -86,6 +86,13 @@ public partial class MainWindow
     /// <summary>Os atalhos da impressora escolhida (o "Mais" do header e a impressora instalada no fim do atendimento).</summary>
     private IReadOnlyList<HoverMenuRow> PrinterToolRows() =>
         QuickTools.All.Where(t => t.Group == QuickToolGroup.Printer).Select(t => Row(t)).ToList();
+
+    /// <summary>"Ver no Windows" no fim do atendimento: onde o Windows mostra as impressoras (conforme a versão) e os atalhos da escolhida.</summary>
+    private IReadOnlyList<HoverMenuRow> FinaleToolRows() =>
+    [
+        .. QuickTools.PrinterPanels(Build).Select(t => Row(t, t.Id == QuickTools.PrintersSettings ? "Ver nas Configurações" : "Abrir no Painel de Controle")),
+        .. PrinterToolRows()
+    ];
 
     private IReadOnlyList<HoverMenuRow> MoreRows()
     {
