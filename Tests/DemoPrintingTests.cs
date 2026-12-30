@@ -40,7 +40,6 @@ public class DemoPrintingTests
     [InlineData("erro-dispositivo")]
     [InlineData("papel-atolado")]
     [InlineData("fila-presa")]
-    [InlineData("padrao-virtual")]
     [InlineData("varias")]
     public async Task Cenarios_de_problema_sao_apontados_como_problema(string scenario)
     {
@@ -48,6 +47,14 @@ public class DemoPrintingTests
 
         Assert.NotEqual(OverallStatus.NoProblemDetected, report.OverallStatus);
         Assert.NotEmpty(report.Findings);
+    }
+
+    [Fact]
+    public async Task Padrao_virtual_e_aviso_o_achado_fica_no_relatorio_mas_nao_e_problema()
+    {
+        var report = await RunAsync("padrao-virtual", FullPrintingDiagnostic.DiagnosticId);
+
+        Assert.Contains(report.Findings, f => f.Severity == Severity.Low);
     }
 
     [Fact]

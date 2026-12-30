@@ -154,8 +154,10 @@ public static class CauseAnalyzer
                     Ev("queue", s.Queue.Evidence, $"Fila '{q.PrinterName}'")));
         }
 
-        // 8. Padrão ausente ou virtual: o documento pode estar indo para o lugar errado.
-        if (s.DefaultPrinter is { Verdict: CheckVerdict.Problem, Facts: { } d0 })
+        // 8. Padrão ausente ou virtual: o documento enviado sem escolher pode ir para o lugar errado. É AVISO, não impede de
+        //    imprimir (decisão do autor, plano "ark"): o conserto é o "Usar como padrão" no cartão da impressora.
+        if (s.DefaultPrinter is { Verdict: CheckVerdict.Healthy, Facts: { } d0 }
+            && (d0.DefaultName is null || (d0.DefaultIsVirtual == true && d0.PhysicalQueueCount > 0)))
         {
             var physicalNames = assessments.Where(a => !a.IsVirtual).Select(a => a.Printer.Name).ToList();
             var suggestion = physicalNames.Count == 1 ? physicalNames[0] : null;
@@ -166,13 +168,13 @@ public static class CauseAnalyzer
                 causes.Add(new ProbableCause(CauseCodes.NoDefaultPrinter, 8,
                     "Nenhuma impressora está definida como padrão",
                     "O Windows não tem nenhuma fila marcada como padrão; programas que imprimem sem perguntar podem não achar destino.",
-                    Confidence.Confirmed, Severity.Medium, true, suggestion, PrinterActionIds.SetDefaultPrinter,
+                    Confidence.Confirmed, Severity.Low, false, suggestion, PrinterActionIds.SetDefaultPrinter,
                     $"Defina {which} como padrão em Configurações > Impressoras e scanners.", evidence));
             else
                 causes.Add(new ProbableCause(CauseCodes.DefaultIsVirtual, 8,
                     $"A impressora padrão é virtual ('{d0.DefaultName}'), mas há impressora física instalada",
                     $"Documentos enviados sem escolher a impressora vão para '{d0.DefaultName}', que não leva a um equipamento.",
-                    Confidence.Probable, Severity.Medium, true, suggestion, PrinterActionIds.SetDefaultPrinter,
+                    Confidence.Probable, Severity.Low, false, suggestion, PrinterActionIds.SetDefaultPrinter,
                     $"Defina {which} como padrão em Configurações > Impressoras e scanners.", evidence));
         }
 

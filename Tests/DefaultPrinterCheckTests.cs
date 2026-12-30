@@ -36,23 +36,25 @@ public class DefaultPrinterCheckTests
     }
 
     [Fact]
-    public async Task Nenhuma_marcada_como_padrao_e_problema_confirmado()
+    public async Task Nenhuma_marcada_como_padrao_e_aviso_confirmado_que_nao_impede_de_imprimir()
     {
         var result = await RunAsync(Queues(Queue("A", "USB001", false), Queue("B", "IP_1", false)));
 
-        Assert.Equal(CheckVerdict.Problem, result.Verdict);
+        Assert.Equal(CheckVerdict.Healthy, result.Verdict);
         Assert.Null(result.Facts!.DefaultName);
         Assert.Equal(Confidence.Confirmed, result.Findings.Single().Confidence);
+        Assert.Equal(Severity.Low, result.Findings.Single().Severity);
     }
 
     [Fact]
-    public async Task Padrao_virtual_com_fisica_instalada_e_problema_provavel()
+    public async Task Padrao_virtual_com_fisica_instalada_e_aviso_provavel_que_nao_impede_de_imprimir()
     {
         var result = await RunAsync(Queues(Queue("PDF", "PORTPROMPT:", true), Queue("Impressora X", "USB001", false)));
 
-        Assert.Equal(CheckVerdict.Problem, result.Verdict);
+        Assert.Equal(CheckVerdict.Healthy, result.Verdict);
         Assert.True(result.Facts!.DefaultIsVirtual);
         Assert.Equal(Confidence.Probable, result.Findings.Single().Confidence);
+        Assert.Equal(Severity.Low, result.Findings.Single().Severity);
         Assert.Contains("Impressora X", result.Recommendations.Single().Text + "Impressora X");
     }
 

@@ -12,10 +12,12 @@ public sealed record DefaultPrinterFacts(string? DefaultName, bool? DefaultIsVir
 /// Verifica a impressora padrão. Só lê. Regras:
 /// <list type="number">
 /// <item>Sem filas, ou nenhuma fila informa se é padrão → NotEvaluable.</item>
-/// <item>Nenhuma fila marcada como padrão → Problem (confirmado).</item>
-/// <item>Padrão virtual existindo fila física → Problem (provável): a impressão pode estar indo para o PDF.</item>
+/// <item>Nenhuma fila marcada como padrão → Healthy com aviso (confirmado).</item>
+/// <item>Padrão virtual existindo fila física → Healthy com aviso (provável): a impressão sem escolher pode ir para o PDF.</item>
 /// <item>Caso contrário → Healthy.</item>
 /// </list>
+/// Decisão do autor (plano "ark", 2026-12-29/30): padrão ausente ou virtual não impede de imprimir; vira aviso e o conserto é
+/// o "Usar como padrão" no cartão da impressora. O fato continua na evidência e no aviso (nada some do relatório).
 /// </summary>
 public sealed class DefaultPrinterCheck(IPrintSystemProvider provider) : ICheck<DefaultPrinterFacts>
 {
@@ -84,8 +86,8 @@ public sealed class DefaultPrinterCheck(IPrintSystemProvider provider) : ICheck<
         if (standard is null)
         {
             CheckProgress.Say(progress, "Nenhuma impressora está definida como padrão.");
-            return Problem(facts, "Nenhuma impressora está definida como padrão.",
-                Confidence.Confirmed, Severity.Medium,
+            return Warning(facts, "Nenhuma impressora está definida como padrão (aviso: não impede de imprimir).",
+                Confidence.Confirmed,
                 "O Windows não tem nenhuma fila marcada como padrão.",
                 "Defina a impressora desejada como padrão em Configurações > Impressoras e scanners.",
                 evidence, sources, limitations);
@@ -94,8 +96,8 @@ public sealed class DefaultPrinterCheck(IPrintSystemProvider provider) : ICheck<
         if (facts.DefaultIsVirtual == true && physical > 0)
         {
             CheckProgress.Say(progress, $"A padrão é virtual ('{standard.Name}') e existe impressora física instalada. Isso é um indício, não uma prova.");
-            return Problem(facts, $"A impressora padrão é virtual ('{standard.Name}'), mas há impressora física instalada.",
-                Confidence.Probable, Severity.Medium,
+            return Warning(facts, $"A impressora padrão é virtual ('{standard.Name}'), mas há impressora física instalada (aviso).",
+                Confidence.Probable,
                 $"A padrão '{standard.Name}' não leva a um equipamento; documentos enviados sem escolher a impressora não sairão no papel.",
                 "Defina a impressora física como padrão em Configurações > Impressoras e scanners.",
                 evidence, sources, limitations);
@@ -110,13 +112,14 @@ public sealed class DefaultPrinterCheck(IPrintSystemProvider provider) : ICheck<
         };
     }
 
-    private static CheckResult<DefaultPrinterFacts> Problem(
-        DefaultPrinterFacts facts, string summary, Confidence confidence, Severity severity,
+    /// <summary>Está ok para imprimir, mas com um aviso sobre a padrão (fica no achado, com severidade baixa).</summary>
+    private static CheckResult<DefaultPrinterFacts> Warning(
+        DefaultPrinterFacts facts, string summary, Confidence confidence,
         string description, string recommendation,
-        List<Evidence> evidence, DataSourceResult[] sources, List<string> limitations) =>
+        List<Evidence> evidence, DataSourceResult[] sources, List<string> limitations, Severity severity = Severity.Low) =>
         new()
         {
-            Verdict = CheckVerdict.Problem,
+            Verdict = CheckVerdict.Healthy,
             Summary = summary,
             Facts = facts,
             Findings =

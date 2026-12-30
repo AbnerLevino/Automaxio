@@ -305,8 +305,9 @@ public class GuidedFlowTests
         await kit.RunAsync();
 
         Assert.Single(kit.User.Questions);
-        // A pausada não entra na análise de B: a causa que sobra é a do padrão virtual.
-        Assert.Equal(CauseCodes.DefaultIsVirtual, kit.Events.Of<CauseFound>().Single().Code);
+        // A pausada não entra na análise de B: o que sobra é só o aviso do padrão virtual, que não impede de imprimir.
+        Assert.Empty(kit.Events.Of<CauseFound>());
+        Assert.Contains(kit.Events.Of<CausesRanked>().Last().Causes, c => c.Code == CauseCodes.DefaultIsVirtual && !c.IsBlocking);
         Assert.DoesNotContain(kit.Events.Of<PrinterStateChanged>(), c => c.Name == "Impressora A" && c.State == PrinterCardState.Problem);
     }
 

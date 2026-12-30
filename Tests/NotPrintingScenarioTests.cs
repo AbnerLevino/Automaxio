@@ -145,15 +145,16 @@ public class NotPrintingScenarioTests
     }
 
     [Fact]
-    public async Task Padrao_virtual_com_fisica_instalada_e_causa_provavel_com_sugestao()
+    public async Task Padrao_virtual_com_fisica_instalada_e_aviso_com_sugestao_que_nao_impede_de_imprimir()
     {
         var analysis = await new World().Printers(World.Pdf(isDefault: true), World.Usb("Impressora X")).AnalyzeAsync();
 
-        var primary = analysis.Primary!;
-        Assert.Equal(CauseCodes.DefaultIsVirtual, primary.Code);
-        Assert.Equal(Confidence.Probable, primary.Confidence);
-        Assert.Equal("Impressora X", primary.PrinterName);
-        Assert.Equal(PrinterActionIds.SetDefaultPrinter, primary.CandidateActionId);
+        Assert.Null(analysis.Primary);   // nada impede de imprimir
+        var warning = analysis.Causes.Single(c => c.Code == CauseCodes.DefaultIsVirtual);
+        Assert.False(warning.IsBlocking);
+        Assert.Equal(Confidence.Probable, warning.Confidence);
+        Assert.Equal("Impressora X", warning.PrinterName);
+        Assert.Equal(PrinterActionIds.SetDefaultPrinter, warning.CandidateActionId);
     }
 
     [Fact]
@@ -291,11 +292,13 @@ public class NotPrintingScenarioTests
     }
 
     [Fact]
-    public async Task Causa_provavel_gera_relatorio_provavel_nao_confirmado()
+    public async Task Padrao_virtual_sozinha_nao_marca_o_relatorio_como_problema_mas_o_achado_fica()
     {
         var report = await new World().Printers(World.Pdf(isDefault: true), World.Usb("Impressora X")).RunAsync();
 
-        Assert.Equal(OverallStatus.ProblemProbable, report.OverallStatus);
+        Assert.NotEqual(OverallStatus.ProblemConfirmed, report.OverallStatus);
+        Assert.NotEqual(OverallStatus.ProblemProbable, report.OverallStatus);
+        Assert.Contains(report.Findings, f => f.Severity == Severity.Low);
     }
 
     [Fact]
