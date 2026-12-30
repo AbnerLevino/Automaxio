@@ -24,6 +24,7 @@ Até a versão 1.3 do relatório, nada saía da máquina. Agora, **por decisão 
 
 - Com um atendimento aberto, o X **esconde** a janela (ícone na área de notificação) em vez de encerrar. Abrir o programa de novo traz a mesma janela (instância única por sessão do Windows).
 - Uma pergunta sem resposta por 15 minutos (configurável) encerra o atendimento como **abandonado**. Nada mais é alterado no computador, e o relatório parcial vai para o suporte.
+- **Sem envio configurado (2026-12-30):** o exe único levado ao cliente sem `automaxion.config.json` guardava o relatório só na memória (perdido ao fechar). Agora ele é gravado em `%LOCALAPPDATA%\Automaxion\relatorios` (mesma gravação atômica e mesmos rascunhos da caixa de saída), **sem origem** (sem cliente nem nome da máquina) e **nunca enviado**: é para o técnico copiar no fim do acesso remoto. A tela mostra o caminho. Relatórios com mais de 30 dias são apagados ao abrir. No modo demonstração nada é gravado. Atenção: no exe "sempre administrador", se o UAC foi aprovado com **outra conta**, a pasta é a do perfil dessa conta (por isso o caminho aparece na tela).
 - A cada passo, um rascunho do atendimento fica na caixa de saída. Se o computador desligar no meio, o rascunho vira relatório de abandono na próxima abertura (depois do limite de inatividade mais 5 minutos).
 - Uma correção cuja confirmação demorou 1 minuto ou mais **confere a condição de novo** antes de executar: o computador pode ter mudado enquanto a pergunta esperava.
 
