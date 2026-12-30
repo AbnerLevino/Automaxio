@@ -1,4 +1,4 @@
-﻿agora: 2026-12-30 09:39:05
+﻿agora: 2026-12-30 13:23:42
 administrador: True
 == 0. fecha o Automaxion, se estiver aberto
 == 1. fila
@@ -20,7 +20,7 @@ Pacote de driver desinstalado.
 Pacote de drivers excluÝdo com Ûxito.
 == 5. reinicia o Spooler DEPOIS da remocao (no 23/12 o reinicio tinha sido antes)
 Realizando a operação "Restart-Service" no destino "Spooler de Impressão (Spooler)".
-Spooler PID: 13240
+Spooler PID: 4360
 == 6. busca automatica de drivers do Windows
 SearchOrderConfig anterior: 1  (o 9-encerrar volta a este valor)
 SearchOrderConfig agora: 0

@@ -49,3 +49,69 @@ gravado na Argox).
 3. "Pode aparecer um aviso do Windows pedindo a aprovação de um administrador" no exe que já é administrador.
 4. O comando equivalente da página de teste mostra `Out-Printer`, mas a ação usa `PrintDocument`.
 5. Erro físico (ribbon) não detectado: camadas D/C do plano "ark".
+
+## 2º teste real, à tarde (2026-12-30, exe `Automaxion-2026-12-30-tarde.exe`, commit `d4e20e1`; protocolo EC56A895)
+Preparo com `1-preparar.ps1` (fila, driver, USBPRINT e `argox.inf` removidos; busca automática de drivers desligada). Argox religada:
+`USBPRINT` OK como dispositivo genérico, sem fila nem driver. Janela conduzida por automação de um terminal de administrador; a
+resposta "Saiu certinha" e o fim foram do autor, olhando a etiqueta. Monitor: `monitor-tarde.log`.
+
+| Hora | Fonte | O que aconteceu |
+|---|---|---|
+| 13:37:46 | janela | verificação: 6 ok, 1 problema ("Argox conectada sem driver"), o passo ficou no 4º lugar |
+| 13:38:22.8 | janela | "Instalar o driver" |
+| 13:38:24.8 | monitor | pasta `Automaxion-driver-25aa7092…` criada (extração em menos de 2,5 s; a tela já mostrava 45%) |
+| 13:38:31 a 50 | monitor | `pnputil` + `drvinst`; a tela parada em 45% com o aviso "o Windows não informa quanto falta" |
+| 13:38:37.1 | monitor | **fila "Argox OS-214 plus series PPLA" na USB002 com o driver certo** |
+| 13:38:40 / 55 | monitor | o dispositivo passa por "Dispositivo de impressora genérico" e vira "Argox OS-214 plus series PPLA" |
+| 13:38:57.4 | monitor | `pnputil` termina e **a pasta temporária some** |
+| 13:39:33.9 | janela | "Imprimir etiqueta de teste" (o nosso `TestPagePrinter`, como usuário) |
+| 13:39:37 a 41 | monitor | trabalho "Automaxion - página de teste" (1 pg) entra e sai da fila |
+| 13:40 | autor | **a etiqueta saiu**, com o texto do Automaxion; "Saiu certinha"; tela do fim com os horários vistos |
+
+Diferença para a manhã: desta vez a etiqueta **imprimiu** (de manhã as luzes alternavam: ribbon). Header: "A · Argox" e Fila/Propriedades
+ativas com a impressora real (o autor abriu Propriedades pelo cinto). A Argox ficou padrão.
+
+**Conferido na tela (fotos da janela do Automaxion em `fotos-tarde/`, só por PrintWindow):**
+- `1` e `2`: progresso parado em **45%** com "O Windows está instalando o driver; ele não informa quanto falta…" aos 4 s e aos 9 s
+  do `pnputil` (a extração dos ~95 MB levou menos de 2,5 s, por isso de 0 a 40% não aparece em foto).
+- `3`: "Sua impressora está no Windows" (a tela abriu rolada para baixo, com "o que foi lido" aberto à direita: **não explicado**;
+  pode ter sido clique; observar no próximo teste).
+- `4`: "Como saiu a etiqueta?" com as 3 respostas; o trabalho foi aceito pelo Windows.
+- `5`: o fim como no canvas: impressora desenhada "Pronta", "Padrão", driver "Seagull 2024.3.0.0 · assinado", "Instalada hoje às
+  13:38", "1 etiqueta · saiu certinha"; "Ver no Windows" com os 6 atalhos ativos; linha do tempo 13:37 → 13:40 ("Em 3 minutos").
+
+**O que saiu no papel:** a etiqueta de teste do Automaxion (`TestPageContent`): "Automaxion - teste de impressão", "Impressora: Argox
+OS-214 plus series PPLA" e a data e hora, no canto superior esquerdo. Papel padrão do driver: **104 × 152 mm (4×6), 203 dpi, preto**;
+o rolo real não foi medido.
+
+**Relatório:** enquanto a avaliação está aberta só existe o rascunho `%LOCALAPPDATA%\Automaxion\relatorios\ec56a895-….rascunho.json`
+(fechamento `Abandoned`, como todo rascunho; ações: `printing.driver.install.argox` Resolved, `printing.testpage.print`
+Inconclusive, que é o certo: só a pessoa vê o papel). O definitivo é gravado no "Concluir atendimento".
+
+**Ferramentas do ensaio:** o `winshot.ps1` pegou uma janela pequena do processo (491×32); o `winshot2.ps1` (scratchpad) usa a janela
+maior achada pela automação. `Start-Process` falhou nesta sessão (0xffffffff); o monitor rodou como tarefa de fundo.
+
+**Monitor da tarde, na íntegra** (`monitor-tarde.log` fica fora do git pelo `.gitignore`):
+```text
+13:36:45.049 monitor iniciado
+13:36:52.279 [filas] Microsoft Print to PDF|PORTPROMPT:|Microsoft Print To PDF|Normal
+13:36:52.556 [drivers-argox] 
+13:36:58.551 [usbprint-argox] OK|ARGOX OS-214 plus PPLA  203dpi
+13:36:59.129 [trabalhos] 
+13:37:09.464 [spooler] PID 4360
+13:37:09.896 [processos] Automaxion-2026-12-30-tarde#5216
+13:37:09.978 [pasta-temporaria] 
+13:38:24.792 [pasta-temporaria] Automaxion-driver-25aa70925b154fa2b919d8182f40235e
+13:38:31.650 [processos] Automaxion-2026-12-30-tarde#5216 ;; drvinst#24452 ;; pnputil#11928
+13:38:36.018 [processos] Automaxion-2026-12-30-tarde#5216 ;; drvinst#12904 ;; pnputil#11928
+13:38:37.095 [filas] Argox OS-214 plus series PPLA|USB002|Argox OS-214 plus series PPLA|Normal ;; Microsoft Print to PDF|PORTPROMPT:|Microsoft Print To PDF|Normal
+13:38:37.175 [drivers-argox] Argox OS-214 plus series PPLA
+13:38:40.038 [usbprint-argox] OK|Dispositivo de impressora genérico
+13:38:50.941 [processos] Automaxion-2026-12-30-tarde#5216 ;; pnputil#11928
+13:38:55.612 [usbprint-argox] OK|Argox OS-214 plus series PPLA
+13:38:57.397 [processos] Automaxion-2026-12-30-tarde#5216
+13:38:57.410 [pasta-temporaria] 
+13:39:37.468 [trabalhos] Argox OS-214 plus series PPLA#2|Automaxion - página de teste|Spooling|1pg
+13:39:41.359 [trabalhos] 
+```
+
