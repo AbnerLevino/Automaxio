@@ -147,6 +147,7 @@ public sealed partial class VerificationView
         Arrange(_width);
         RenderLeft();
         RenderRight();
+        Flatten(_left);
         if (changed) Motion.ScreenIn(_grid);
         Changed?.Invoke();
     }
@@ -872,7 +873,8 @@ public sealed partial class VerificationView
 
     /// <summary>
     /// A caixa das listas agrupadas: branca sobre o cinza da janela, cantos de 12 px, traço fino e uma sombra bem leve embaixo
-    /// (a profundidade do desenho). Só a lista é caixa; título e explicação ficam direto sobre o fundo.
+    /// (a profundidade do desenho). Só a lista é caixa; título e explicação ficam direto sobre o fundo. Na coluna de informações
+    /// (<see cref="_left"/>) a sombra sai e fica só o traço (<see cref="Flatten"/>): sombra só onde há o que fazer.
     /// </summary>
     private static Border Box(UIElement child, Thickness? padding = null) => new()
     {
@@ -886,10 +888,27 @@ public sealed partial class VerificationView
 
     private static System.Windows.Media.Effects.DropShadowEffect FrozenShadow()
     {
-        // Profundidade sem exagero: uma sombra larga e baixa, como as caixas do macOS sobre o fundo da janela.
-        var shadow = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 16, ShadowDepth = 3, Direction = 270, Opacity = 0.10 };
+        // Profundidade sem exagero: uma sombra curta e clara, como as caixas do macOS sobre o fundo da janela.
+        var shadow = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 8, ShadowDepth = 1, Direction = 270, Opacity = 0.06 };
         shadow.Freeze();
         return shadow;
+    }
+
+    /// <summary>O traço das caixas sem sombra: um pouco mais claro que o das caixas com sombra.</summary>
+    private static readonly Brush FlatBorder = Frozen(Color.FromArgb(0x10, 0, 0, 0));
+
+    /// <summary>Tira a sombra das caixas de um painel (a coluna de informações), deixando só o traço fino; o resto não muda.</summary>
+    private static void Flatten(DependencyObject root)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        {
+            if (child is Border { Effect: var effect } box && ReferenceEquals(effect, BoxShadow))
+            {
+                box.Effect = null;
+                if (ReferenceEquals(box.BorderBrush, BoxBorder)) box.BorderBrush = FlatBorder;
+            }
+            Flatten(child);
+        }
     }
 
     private static TextBlock SectionLabel(string text) => Text(text, 12, Theme.TextMuted, FontWeights.SemiBold, new Thickness(2, 2, 0, 7));
