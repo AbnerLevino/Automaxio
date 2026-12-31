@@ -71,7 +71,8 @@ public partial class MainWindow
         AddToolButton(QuickTools.Find(QuickTools.Properties)!, "", "Propriedades");
         ToolBelt.Children.Add(new Border { Width = 1, Height = 28, Background = Theme.Hairline, Margin = new Thickness(8, 0, 8, 0) });
 
-        AddMenuButton("", "Ferramentas", "Ferramentas do Windows", admin: true, WindowsToolRows);
+        AddMenuButton("", "Ferramentas", "Ferramentas do Windows", admin: true, WindowsToolRows,
+            note: "Abrem como administrador: o Windows pode pedir a aprovação.");
         RefreshTools();
     }
 
@@ -85,13 +86,13 @@ public partial class MainWindow
         ToolBelt.Children.Add(button);
     }
 
-    private void AddMenuButton(string glyph, string label, string name, bool admin, Func<IReadOnlyList<HoverMenuRow>> rows)
+    private void AddMenuButton(string glyph, string label, string name, bool admin, Func<IReadOnlyList<HoverMenuRow>> rows, string? note = null)
     {
         var button = ToolButton(glyph, label, admin);
-        button.MinWidth = 64;
+        button.Width = 84;   // largura fixa: o cinto não se mexe
         AutomationProperties.SetName(button, name);
         ToolBelt.Children.Add(button);
-        _ = new HoverMenu(ToolBelt, button, rows);
+        _ = new HoverMenu(ToolBelt, button, rows, () => name, note);
     }
 
     private HoverMenuRow Row(QuickTool tool, string? label = null, string? hint = null) =>
@@ -130,15 +131,15 @@ public partial class MainWindow
     {
         _printerLetter = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         _printerBadge = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), HorizontalAlignment = HorizontalAlignment.Center, Child = _printerLetter };
-        _printerCaption = new TextBlock { FontSize = 10.5, Foreground = Theme.TextMuted, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0), MaxWidth = 92, TextTrimming = TextTrimming.CharacterEllipsis };
+        _printerCaption = new TextBlock { FontSize = 10.5, Foreground = Theme.TextMuted, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0), MaxWidth = 76, TextTrimming = TextTrimming.CharacterEllipsis };
         var content = new StackPanel();
         content.Children.Add(_printerBadge);
         content.Children.Add(_printerCaption);
-        _printerButton = new Button { Style = Theme.ToolButton, Content = content, MinWidth = 64 };
+        _printerButton = new Button { Style = Theme.ToolButton, Content = content, Width = 84 };   // largura fixa: o nome da impressora não empurra o resto do cinto
         AutomationProperties.SetAutomationId(_printerButton, "tools.printer");
         ToolTipService.SetShowOnDisabled(_printerButton, true);
         ToolBelt.Children.Add(_printerButton);
-        _ = new HoverMenu(ToolBelt, _printerButton, PrinterToolRows);
+        _ = new HoverMenu(ToolBelt, _printerButton, PrinterToolRows, () => _toolPrinter ?? "Impressora");
         ToolBelt.Children.Add(new Border { Width = 1, Height = 28, Background = Theme.Hairline, Margin = new Thickness(8, 0, 8, 0) });
         UpdatePrinterButton();
     }
@@ -233,6 +234,8 @@ public partial class MainWindow
     private void OnBoardChanged(VerificationView board)
     {
         ShowTrail(board.Stage(_concluded));
+        // Enquanto uma correção roda (o driver instalando), não dá para sair no meio: o Windows continuaria sem o programa ver.
+        if (_leave is { IsCancellationRequested: false }) BackToChoice.IsEnabled = !board.IsWorking;
         _toolPrinter = board.ChosenPrinter;
         RefreshTools();
     }

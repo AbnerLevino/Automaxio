@@ -1,4 +1,4 @@
-using AutomationPlatform.Contracts;
+﻿using AutomationPlatform.Contracts;
 using AutomationPlatform.Diagnostics.Printing;
 using AutomationPlatform.Engine;
 using AutomationPlatform.Host.Desktop.Chat;
@@ -21,10 +21,65 @@ public class GuidedPresenterTests
         public void JamX() => World.Printers(GuidedWorld.Usb("Impressora X", isDefault: true, error: 8));
         public void FixX() => World.Printers(GuidedWorld.Usb("Impressora X", isDefault: true));
 
-        public Task<DiagnosticReport> RunAsync(CancellationToken ct = default) =>
+        public Task<DiagnosticReport> RunAsync(CancellationToken ct = default, CancellationToken leave = default) =>
             new GuidedPresenter(ChatPacing.Instant, Sink)
-                .RunAsync(user => new GuidedNotPrintingFlow(World.Scenario(), Catalog, new RemediationPipeline(new InMemoryAuditLog()), user), Screen, ct)
+                .RunAsync(user => new GuidedNotPrintingFlow(World.Scenario(), Catalog, new RemediationPipeline(new InMemoryAuditLog()), user), Screen, ct, leave)
                 .WaitAsync(Limit);
+    }
+
+    [Fact]
+    public async Task Voltar_para_as_ajudas_no_meio_encerra_como_abandonado_e_entrega_o_que_houve_ao_suporte()
+    {
+        var kit = new Kit();
+        kit.JamX();
+        using var leave = new CancellationTokenSource();
+        // A pessoa clica em "‹ Ajudas" enquanto a pergunta (tirar o papel atolado) está aberta.
+        kit.Screen.FailOnPhysical = () => { leave.Cancel(); return new OperationCanceledException(leave.Token); };
+
+        var report = await kit.RunAsync(leave: leave.Token);
+
+        var delivered = Assert.Single(kit.Sink.Reports);
+        Assert.Equal(delivered, report);
+        Assert.Equal(FlowResult.Abandoned, report.Closing!.Result);
+        Assert.Equal(GuidedPresenter.LeftReason, report.Closing.Message);
+        Assert.NotEmpty(report.Findings);   // o que já tinha sido verificado vai junto
+        Assert.False(kit.Screen.FeedbackAsked);
+        Assert.Null(kit.Screen.Conclusion);
+    }
+
+    [Fact]
+    public async Task Voltar_para_as_ajudas_na_escolha_da_impressora_vai_como_abandonado_e_nao_como_cancelado_pelo_fluxo()
+    {
+        var kit = new Kit();
+        kit.World.Printers(GuidedWorld.Pdf(isDefault: true), GuidedWorld.Usb("Impressora A"), GuidedWorld.Usb("Impressora B"));
+        using var leave = new CancellationTokenSource();
+        // Parado no meio, o fluxo termina sozinho com um relatório "cancelado" sem fechamento: não é esse que pode ir.
+        kit.Screen.FailOnChoose = () => { leave.Cancel(); return new OperationCanceledException(leave.Token); };
+
+        var report = await kit.RunAsync(leave: leave.Token);
+
+        Assert.Equal(report, Assert.Single(kit.Sink.Reports));
+        Assert.Equal(FlowResult.Abandoned, report.Closing!.Result);
+        Assert.Equal(GuidedPresenter.LeftReason, report.Closing.Message);
+    }
+
+    [Fact]
+    public async Task Voltar_para_as_ajudas_na_avaliacao_entrega_o_relatorio_de_verdade_sem_avaliacao()
+    {
+        var kit = new Kit();
+        kit.PauseX();
+        kit.Screen.IgnoreFeedback = true;
+        using var leave = new CancellationTokenSource();
+
+        var running = kit.RunAsync(leave: leave.Token);
+        while (!kit.Screen.FeedbackAsked) await Task.Delay(10);
+        await leave.CancelAsync();
+        var report = await running;
+
+        var delivered = Assert.Single(kit.Sink.Reports);
+        Assert.Equal(delivered, report);
+        Assert.NotEqual(FlowResult.Abandoned, report.Closing!.Result);   // o atendimento já tinha terminado
+        Assert.Null(report.Feedback);
     }
 
     [Fact]

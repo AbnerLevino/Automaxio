@@ -76,6 +76,7 @@ public partial class MainWindow
 
         ChoiceBack.Visibility = parent is null ? Visibility.Collapsed : Visibility.Visible;
         ChoiceTitle.Text = parent?.Title ?? "Com o que eu posso ajudar?";
+        HeaderSubtitle.Text = parent?.Title ?? DefaultSubtitle;
         ChoiceSubtitle.Text = parent is null ? "Escolha uma opção. Eu começo a verificar na hora." : "Escolha o que você quer fazer neste computador.";
         ShowChoiceAside(parent);
         ArrangeChoice(ChoiceColumns.ActualWidth);

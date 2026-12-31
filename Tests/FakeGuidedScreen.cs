@@ -1,4 +1,4 @@
-using AutomationPlatform.Contracts;
+﻿using AutomationPlatform.Contracts;
 using AutomationPlatform.Host.Desktop.Chat;
 using AutomationPlatform.Host.Desktop.Guided;
 
@@ -28,6 +28,8 @@ internal sealed class FakeGuidedScreen : IGuidedScreen
     public bool FeedbackAsked { get; private set; }
     /// <summary>Faz a tela falhar em um tipo de pergunta, para provar que o fluxo não fica esperando.</summary>
     public Func<Exception?>? FailOnPhysical { get; set; }
+    /// <summary>O mesmo, na escolha (das impressoras, por exemplo).</summary>
+    public Func<Exception?>? FailOnChoose { get; set; }
 
     public FakeGuidedScreen WillConfirm(params bool[] a) { foreach (var x in a) _confirm.Enqueue(x); return this; }
     public FakeGuidedScreen WillChoose(params string?[] a) { foreach (var x in a) _choose.Enqueue(x); return this; }
@@ -69,6 +71,7 @@ internal sealed class FakeGuidedScreen : IGuidedScreen
     public Task<IReadOnlyList<Choice>?> ChooseManyAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken)
     {
         Log.Add("choose");
+        if (FailOnChoose?.Invoke() is { } failure) throw failure;
         if (_choose.TryDequeue(out var id))
             return Task.FromResult<IReadOnlyList<Choice>?>(id is null ? null : [options.Single(o => o.Id == id)]);
         return Task.FromResult<IReadOnlyList<Choice>?>(options);
@@ -77,6 +80,7 @@ internal sealed class FakeGuidedScreen : IGuidedScreen
     public Task<Choice?> ChooseAsync(string question, IReadOnlyList<Choice> options, CancellationToken cancellationToken)
     {
         Log.Add("choose");
+        if (FailOnChoose?.Invoke() is { } failure) throw failure;
         var id = Next(_choose, "escolha");
         return Task.FromResult(id is null ? null : options.Single(o => o.Id == id));
     }

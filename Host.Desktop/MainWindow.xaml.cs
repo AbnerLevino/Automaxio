@@ -150,6 +150,8 @@ public partial class MainWindow : Window
         Header.Visibility = screen == Screen.Welcome ? Visibility.Collapsed : Visibility.Visible;
         ChoicePanel.Visibility = screen == Screen.Choice ? Visibility.Visible : Visibility.Collapsed;
         Scroll.Visibility = Footer.Visibility = screen == Screen.Chat ? Visibility.Visible : Visibility.Collapsed;
+        BackToChoice.Visibility = screen == Screen.Chat ? Visibility.Visible : Visibility.Collapsed;
+        BackToChoice.IsEnabled = true;
         if (screen != Screen.Chat) VerificationHost.Visibility = Visibility.Collapsed;
         ResetHeader();
         // A aurora é só das boas-vindas; da escolha em diante o fundo é o mesmo do atendimento.
@@ -165,6 +167,31 @@ public partial class MainWindow : Window
         ShowScreen(Screen.Choice);
     }
 
+    /// <summary>O atendimento aberto agora pode ser deixado pelo "‹ Ajudas"; null = nenhum atendimento rodando.</summary>
+    private CancellationTokenSource? _leave;
+
+    /// <summary>
+    /// "‹ Ajudas" no topo do atendimento. Com o atendimento rodando, ele é encerrado (abandonado, com o motivo no relatório, que
+    /// vai ao suporte) e a escolha aparece quando o fluxo parar; já terminado, volta direto.
+    /// </summary>
+    private void OnBackToChoiceClick(object sender, RoutedEventArgs e)
+    {
+        if (_leave is { } leave)
+        {
+            BackToChoice.IsEnabled = false;
+            leave.Cancel();
+            return;
+        }
+        GoToChoice();
+    }
+
+    private void GoToChoice()
+    {
+        _view.ClearPinned();
+        ShowChoice(null);
+        ShowScreen(Screen.Choice);
+    }
+
     private void OnOtherHelpClick(object sender, RoutedEventArgs e)
     {
         _view.ClearPinned();   // dados que só apareciam uma vez (a senha gerada) saem da tela
@@ -172,7 +199,8 @@ public partial class MainWindow : Window
         ShowScreen(Screen.Choice);
     }
 
-    private const string DefaultSubtitle = "Assistente de impressão · só altero algo com a sua confirmação";
+    /// <summary>O título do header na escolha; depois dela, o nome da ajuda aberta (StartAsync, submenu).</summary>
+    private const string DefaultSubtitle = "Assistente de impressão";
 
     /// <summary>Largura em que as duas colunas do quadro cabem sem apertar (a tela pequena usa o que tem).</summary>
     private const double BoardWidth = 1080;
@@ -285,9 +313,11 @@ public partial class MainWindow : Window
         Grid.SetRow(Scroll, 1);
         Scroll.MaxHeight = double.PositiveInfinity;
         ShowScreen(Screen.Chat);
+        HeaderSubtitle.Text = chosen;   // o header diz qual ajuda está aberta
         _view.AddBubble(fromComputer: false, out var choice);
         choice.Text = chosen;
 
+        var left = false;
         VerificationFrame? frame = null;
         if (verification)
         {
@@ -309,15 +339,21 @@ public partial class MainWindow : Window
                 Drafts = AppComposition.Outbox is { } outbox ? partial => SaveDraft(outbox.SaveDraft, partial)
                     : AppComposition.Local is { } local ? partial => SaveDraft(local.SaveDraft, partial) : null
             };
-            var report = await presenter.RunAsync(createFlow, new WpfGuidedScreen(_view, frame), _closing.Token);
-            ShowDelivery(report);
+            using var leave = new CancellationTokenSource();
+            _leave = leave;
+            var report = await presenter.RunAsync(createFlow, new WpfGuidedScreen(_view, frame), _closing.Token, leave.Token);
+            if (leave.IsCancellationRequested) left = true;   // saiu pelo "‹ Ajudas": o relatório já foi entregue
+            else ShowDelivery(report);
         }
         catch (OperationCanceledException) { /* o programa está fechando de verdade */ }
         finally
         {
             _inService = false;
+            _leave = null;
             OtherHelpButton.IsEnabled = true;
         }
+
+        if (left) { GoToChoice(); return; }
 
         // Terminou (por inatividade) com a janela escondida: tenta entregar e encerra, sem deixar processo invisível.
         if (!IsVisible && !_closing.IsCancellationRequested) await FinishHiddenAsync();

@@ -34,8 +34,9 @@
         </Grid>
 
         <!-- Cabeçalho (telas 2 e 3): um cartão flutuante e arredondado, solto das bordas (estilo de app do macOS). À esquerda o
-             nome e a ajuda; no meio o cinto de utilidades (atalhos do Windows, montados no MainWindow.ToolBelt.cs); à direita o
-             selo da demonstração e o protocolo (clique copia). Embaixo, no quadro de verificação, a trilha de etapas. -->
+             nome e a ajuda escolhida; no CENTRO EXATO o cinto de utilidades (atalhos do Windows, montados no MainWindow.ToolBelt.cs),
+             numa coluna própria entre duas colunas iguais, para não se mover quando o protocolo aparece ou o título muda; à direita
+             o selo da demonstração e o protocolo (clique copia). Embaixo, no quadro de verificação, a trilha de etapas. -->
         <StackPanel Grid.Row="0" x:Name="Header" Visibility="Collapsed" Margin="16,16,16,10">
             <Grid MaxWidth="{StaticResource HeaderMaxWidth}">
                 <!-- A sombra fica numa camada só dela, para não borrar o texto do cartão. -->
@@ -46,18 +47,24 @@
                 </Border>
                 <Border CornerRadius="14" Background="{StaticResource Brush.Header}" BorderBrush="{StaticResource Brush.Border}"
                         BorderThickness="1" Padding="10,5,8,5">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
                             <!-- O símbolo do autor (Arktall); desenhado no código a partir de AuthorMark, o mesmo da etiqueta de teste. -->
                             <Border x:Name="BrandMark" Width="30" Height="30" CornerRadius="8" Margin="0,0,9,0" Background="White"
                                     BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" Padding="4" />
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Automaxion" Foreground="{StaticResource Brush.Text}" FontSize="13" FontWeight="SemiBold" />
-                                <TextBlock x:Name="HeaderSubtitle" Text="Assistente de impressão · só altero algo com a sua confirmação"
+                                <!-- O que está aberto agora: "Assistente de impressão" na escolha, o nome da ajuda depois dela. -->
+                                <TextBlock x:Name="HeaderSubtitle" Text="Assistente de impressão"
                                            Foreground="{StaticResource Brush.HeaderText}" FontSize="11" TextTrimming="CharacterEllipsis" MaxWidth="260" />
                             </StackPanel>
                         </StackPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="14,0,0,0">
                             <Border x:Name="DemoBadge" Visibility="Collapsed" VerticalAlignment="Center"
                                     Background="{StaticResource Brush.WarningSoft}" CornerRadius="10" Padding="9,3" Margin="10,0,0,0">
                                 <TextBlock Text="Demonstração" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}" />
@@ -74,15 +81,28 @@
                                 </StackPanel>
                             </Button>
                         </StackPanel>
-                        <WrapPanel x:Name="ToolBelt" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   AutomationProperties.AutomationId="tool-belt" AutomationProperties.Name="Atalhos" />
-                    </DockPanel>
+                        <StackPanel Grid.Column="1" x:Name="ToolBelt" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    AutomationProperties.AutomationId="tool-belt" AutomationProperties.Name="Atalhos" />
+                    </Grid>
                 </Border>
             </Grid>
             <!-- Trilha de etapas: compacta, à esquerda, sem fundo (só no quadro de verificação). -->
             <Grid MaxWidth="{StaticResource HeaderMaxWidth}">
-                <StackPanel x:Name="StepsTrail" Orientation="Horizontal" HorizontalAlignment="Left" Visibility="Collapsed"
-                            Margin="6,22,0,6" AutomationProperties.AutomationId="steps-trail" AutomationProperties.Name="Etapas" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="6,22,0,6">
+                    <!-- "‹ Ajudas" durante o atendimento: volta à escolha da ajuda (o atendimento é encerrado como abandonado, com o
+                         motivo no relatório). Apagado enquanto uma correção está rodando (OnBoardChanged). -->
+                    <Button x:Name="BackToChoice" AutomationProperties.AutomationId="btn-back-to-choice" Style="{StaticResource Button.Tool}"
+                            Visibility="Collapsed" MinWidth="0" Padding="6,3,10,3" Margin="0,0,16,0" VerticalAlignment="Center"
+                            Background="#14007AFF" Click="OnBackToChoiceClick" ToolTip="Voltar para a escolha da ajuda">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE76B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="{StaticResource Brush.Primary}"
+                                       VerticalAlignment="Center" Margin="0,1,5,0" />
+                            <TextBlock Text="Ajudas" FontSize="13" Foreground="{StaticResource Brush.Primary}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <StackPanel x:Name="StepsTrail" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="steps-trail" AutomationProperties.Name="Etapas" />
+                </StackPanel>
                 <TextBlock x:Name="ToolStatus" HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="12"
                            Foreground="{StaticResource Brush.TextMuted}" Margin="0,22,6,6" AutomationProperties.LiveSetting="Polite" />
             </Grid>

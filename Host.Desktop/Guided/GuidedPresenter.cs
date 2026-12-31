@@ -30,11 +30,21 @@ public sealed class GuidedPresenter(ChatPacing pacing, IReportSink sink, TimeSpa
     public string InactivityReason =>
         $"O atendimento ficou {Minutes(_limit)} sem resposta e foi encerrado. Nada mais foi alterado.";
 
+    /// <summary>O motivo registrado quando a pessoa sai do atendimento pelo "‹ Ajudas" antes de ele terminar.</summary>
+    public const string LeftReason = "A pessoa voltou para a escolha da ajuda antes de o atendimento terminar. Nada mais foi alterado.";
+
+    /// <param name="leave">
+    /// A pessoa saiu pelo "‹ Ajudas": o fluxo para (nada mais é alterado) e o relatório vai como abandonado, com
+    /// <see cref="LeftReason"/>. Se o fluxo já tinha terminado (só faltava a avaliação), vai o relatório de verdade, sem avaliação.
+    /// Diferente de <paramref name="cancellationToken"/> (a janela fechando de vez), que não entrega nada.
+    /// </param>
     public async Task<DiagnosticReport> RunAsync(
-        Func<IUserInteraction, IGuidedFlow> createFlow, IGuidedScreen screen, CancellationToken cancellationToken)
+        Func<IUserInteraction, IGuidedFlow> createFlow, IGuidedScreen screen, CancellationToken cancellationToken,
+        CancellationToken leave = default)
     {
         var queue = Channel.CreateUnbounded<ScreenItem>(new UnboundedChannelOptions { SingleReader = true });
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, leave);
+        var submitted = false;
         var flow = createFlow(new WindowInteraction(queue.Writer));
         screen.SetProtocol(ReportToChat.Protocol(flow.ReportId));
 
@@ -43,6 +53,10 @@ public sealed class GuidedPresenter(ChatPacing pacing, IReportSink sink, TimeSpa
             try { return await flow.RunAsync(new QueueProgress(queue.Writer), linked.Token); }
             finally { queue.Writer.TryComplete(); }
         }, CancellationToken.None);
+        // No instante do "‹ Ajudas": o fluxo já tinha terminado sozinho? (Parado, ele também termina, mas com um relatório
+        // "cancelado" sem fechamento, que não é o que aconteceu.)
+        var finishedBeforeLeave = false;
+        using var leaving = leave.Register(() => finishedBeforeLeave = running.IsCompletedSuccessfully);
 
         try
         {
@@ -55,7 +69,21 @@ public sealed class GuidedPresenter(ChatPacing pacing, IReportSink sink, TimeSpa
 
             var report = await running;
             await screen.ShowConclusionAsync(ReportToChat.GuidedConclusion(report), linked.Token);
-            return await EndServiceAsync(report, screen, linked.Token);
+            return await EndServiceAsync(report, screen, linked.Token, () => submitted = true);
+        }
+        catch (OperationCanceledException) when (leave.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            // Saiu pelo "‹ Ajudas": o fluxo para e o que aconteceu até aqui vai para o suporte, sem tela de conclusão.
+            // Só vale o relatório do fluxo se ele já tinha terminado ANTES do clique (faltava só a avaliação); parado no meio,
+            // ele devolve um relatório "cancelado" sem fechamento, e o que vai é o de abandono.
+            await linked.CancelAsync();
+            var finished = finishedBeforeLeave ? await running : null;
+            try { await running; } catch { /* o fluxo só estava esperando a resposta */ }
+            if (submitted && finished is not null) return finished;
+
+            var report = finished ?? flow.AbandonedReport(LeftReason);
+            await sink.SubmitAsync(report, cancellationToken);
+            return report;
         }
         catch (InactivityException)
         {
@@ -82,7 +110,7 @@ public sealed class GuidedPresenter(ChatPacing pacing, IReportSink sink, TimeSpa
     /// O fim do atendimento: pede a avaliação (a não ser que o usuário tenha cancelado ou a execução tenha falhado,
     /// casos em que não há o que avaliar), entrega o relatório ao destino e mostra que terminou.
     /// </summary>
-    private async Task<DiagnosticReport> EndServiceAsync(DiagnosticReport report, IGuidedScreen screen, CancellationToken ct)
+    private async Task<DiagnosticReport> EndServiceAsync(DiagnosticReport report, IGuidedScreen screen, CancellationToken ct, Action submitted)
     {
         var worthRating = report.ExecutionStatus == ExecutionStatus.Completed && report.Closing is { Result: not FlowResult.Cancelled };
         if (worthRating)
@@ -102,6 +130,7 @@ public sealed class GuidedPresenter(ChatPacing pacing, IReportSink sink, TimeSpa
         }
 
         await sink.SubmitAsync(report, ct);
+        submitted();
         await screen.ShowClosedAsync(ct);
         return report;
     }

@@ -192,6 +192,9 @@ public sealed partial class VerificationView
     /// <param name="finished">A conversa do fim já abriu.</param>
     public JourneyStage Stage(bool finished) => JourneyStages.Of(_board, _testing, finished || IsFinale);
 
+    /// <summary>A tela de "corrigindo" está aberta: uma correção (a instalação do driver) está rodando agora.</summary>
+    public bool IsWorking => _working is not null;
+
     /// <summary>A impressora física escolhida que já é fila no Windows (os atalhos da impressora abrem nela); null = nenhuma.</summary>
     public string? ChosenPrinter => _board?.Printers.FirstOrDefault(p => !p.IsVirtual)?.Name;
 
