@@ -9,7 +9,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>AutomationPlatform.Host.Desktop</RootNamespace>
+    <!-- O símbolo do autor (Arktall) sobre o quadrado branco como ícone do exe (área de trabalho, Explorer).
+         Os dois ícones são gerados por tools\icone\gerar-icone.ps1. -->
+    <ApplicationIcon>Assets\automaxion.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Só o símbolo, sem fundo: barra de título e barra de tarefas (Window.Icon) e a bandeja (TrayIcon). -->
+    <Resource Include="Assets\automaxion-janela.ico" />
+  </ItemGroup>
 
   <!-- "Sempre administrador": só no exe publicado de propósito (-p:AutomaxionAdmin=true). Ver app.admin.manifest. -->
   <PropertyGroup Condition="'$(AutomaxionAdmin)' == 'true'">

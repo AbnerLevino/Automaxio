@@ -41,11 +41,17 @@ public sealed class TrayIcon : IDisposable
         _icon.Dispose();
     }
 
-    /// <summary>O ícone do próprio programa; se não der para ler, o ícone padrão de aplicativo do Windows.</summary>
+    /// <summary>
+    /// O símbolo sem fundo (o mesmo da barra de tarefas), no tamanho dos ícones pequenos deste Windows; se não der para ler, o
+    /// ícone do exe e, por último, o ícone padrão de aplicativo do Windows.
+    /// </summary>
     private static Icon AppIcon()
     {
         try
         {
+            if (System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assets/automaxion-janela.ico")) is { } resource)
+                using (var stream = resource.Stream)
+                    return new Icon(stream, Forms.SystemInformation.SmallIconSize);
             if (Environment.ProcessPath is { } exe && Icon.ExtractAssociatedIcon(exe) is { } icon) return icon;
         }
         catch (Exception ex) when (ex is ArgumentException or IOException) { }
