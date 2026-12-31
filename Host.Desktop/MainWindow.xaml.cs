@@ -96,7 +96,13 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => LightTitleBar.Apply(this);
         BuildToolBelt();
         BuildWelcome();
-        SourceInitialized += (_, _) => FitBoard(centered: true);
+        // Abre sempre maximizada (decisão do autor). O tamanho do quadro, centralizado, fica para quando a pessoa restaurar.
+        SourceInitialized += (_, _) =>
+        {
+            FitBoard(centered: true);
+            WindowState = WindowState.Maximized;
+        };
+        StateChanged += (_, _) => { if (WindowState != WindowState.Minimized) _shownState = WindowState; };
 
         // Cada cortina ondula bem devagar (de 25 a 50 s por trecho): muda de inclinação, de lugar e de largura ao
         // acaso. Elas se cruzam em lugares diferentes toda vez e as cores se misturam sem repetir o desenho.
@@ -243,9 +249,12 @@ public partial class MainWindow : Window
     {
         _tray.Hide();
         Show();
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        if (WindowState == WindowState.Minimized) WindowState = _shownState;   // volta como estava: maximizada ou não
         Activate();
     }
+
+    /// <summary>Como a janela estava antes de minimizar (abre maximizada).</summary>
+    private WindowState _shownState = WindowState.Maximized;
 
     /// <summary>O Windows está desligando ou encerrando a sessão: a janela pode fechar mesmo com atendimento aberto.</summary>
     public void AllowExit() => _exitAllowed = true;
