@@ -13,7 +13,7 @@ namespace AutomationPlatform.Host.Desktop;
 
 /// <summary>
 /// Janela do assistente: o usuário não digita, só escolhe botões. Ao abrir, ela NÃO inicia nada: mostra as
-/// boas-vindas; "Iniciar verificação" leva à escolha da ajuda, e só o cartão escolhido começa o atendimento.
+/// boas-vindas; "Começar" leva à escolha da ajuda, e só o cartão escolhido começa o atendimento.
 /// Quem conduz o fluxo é o <see cref="GuidedPresenter"/>; quem desenha é o <see cref="WpfGuidedScreen"/>.
 /// Sem regra de negócio aqui.
 /// <para>Com um atendimento aberto, o X esconde a janela (ícone na área de notificação) em vez de encerrar: fechar
@@ -36,61 +36,51 @@ public partial class MainWindow : Window
     private bool _exitAllowed;
 
     /// <summary>
-    /// Uma opção da tela "Com o que eu posso ajudar?": um cartão, e o que acontece ao escolhê-lo.
-    /// Sem <c>Start</c> e sem <c>Children</c> = ainda não existe: o cartão aparece com o selo "Em breve" e o clique não faz nada.
+    /// Uma opção da tela "Com o que eu posso ajudar?": uma linha da lista, e o que acontece ao escolhê-la.
+    /// Sem <c>Start</c> e sem <c>Children</c> = ainda não existe: a linha aparece apagada, com o selo "Em breve", e não leva a nada.
     /// Com <c>Children</c>, o clique abre um submenu com essas opções.
     /// </summary>
+    /// <param name="Section">O grupo da lista em que a linha entra (o título pequeno acima da caixa); linhas seguidas do mesmo grupo
+    /// ficam na mesma caixa.</param>
+    /// <param name="Tile">A cor do quadradinho do ícone (um tom do tema).</param>
     private sealed record HelpOption(
-        string AutomationId, string Glyph, string Title, string Description, Func<Task>? Start, IReadOnlyList<HelpOption>? Children = null);
+        string AutomationId, string Glyph, string Title, string Description, Func<Task>? Start, IReadOnlyList<HelpOption>? Children = null,
+        string? Section = null, string Tile = "Brush.Tile.Blue");
 
     /// <summary>
-    /// As ajudas que a janela oferece, na ordem dos cartões. Uma ajuda nova entra aqui, sem mexer no desenho.
-    /// "Compartilhamento" é um cartão que abre um submenu (<see cref="HelpOption.Children"/>) com as ajudas do assunto.
+    /// As ajudas que a janela oferece, na ordem da lista. Uma ajuda nova entra aqui, sem mexer no desenho.
+    /// "Compartilhamento" é uma linha que abre um submenu (<see cref="HelpOption.Children"/>) com as ajudas do assunto.
     /// </summary>
     private IReadOnlyList<HelpOption> HelpOptions =>
     [
         new("btn-not-printing", "", "Impressora não imprime",
             "Descubro por que a impressão não sai e corrijo o que eu puder, com a sua confirmação.",
-            () => StartAsync("Impressora não imprime", AppComposition.CreateGuidedFlow, verification: true)),
-        new("btn-sharing", "", "Compartilhamento",
+            () => StartAsync("Impressora não imprime", AppComposition.CreateGuidedFlow, verification: true),
+            Section: "Impressão"),
+        // Próximo passo do projeto. Até o fluxo existir, a linha só ocupa o lugar dela, sem levar a nada.
+        new("btn-install-drivers", "", "Instalar drivers",
+            "Instalo o driver certo para a sua impressora.",
+            null, Section: "Impressão", Tile: "Brush.Tile.Green"),
+        new("btn-sharing", "", "Compartilhamento",
             "Compartilhar uma impressora com outros computadores da rede, ou conectar a uma que já está compartilhada.",
             null,
             Children:
             [
-                new("btn-share-server", "", "Compartilhar impressora",
-                    "Este computador tem a impressora: eu a compartilho e preparo o computador para receber conexões.",
-                    () => StartAsync("Compartilhar impressora", AppComposition.CreateShareServerFlow)),
+                new("btn-share-server", "", "Compartilhar impressora",
+                    "Eu compartilho a impressora e preparo o computador para receber conexões.",
+                    () => StartAsync("Compartilhar impressora", AppComposition.CreateShareServerFlow),
+                    Section: "A impressora está ligada neste computador", Tile: "Brush.Tile.Indigo"),
                 new("btn-share-connect", "", "Conectar a uma impressora compartilhada",
-                    "Este computador vai imprimir: eu conecto à impressora de outro computador e resolvo os erros no caminho.",
-                    () => StartAsync("Conectar a uma impressora compartilhada", AppComposition.CreateConnectFlow)),
-                new("btn-share-restore", "", "Restaurar proteções",
+                    "Eu conecto à impressora de outro computador e resolvo os erros no caminho.",
+                    () => StartAsync("Conectar a uma impressora compartilhada", AppComposition.CreateConnectFlow),
+                    Section: "Este computador vai imprimir em outro", Tile: "Brush.Tile.Teal"),
+                new("btn-share-restore", "", "Restaurar proteções",
                     "Mostro cada ajuste que fiz neste computador para o compartilhamento e desfaço um deles ou todos.",
-                    () => StartAsync("Restaurar proteções", AppComposition.CreateRestoreFlow))
-            ]),
-        // Próximo passo do projeto. Até o fluxo existir, o cartão só ocupa o lugar dele, sem levar a nada.
-        new("btn-install-drivers", "", "Instalar drivers",
-            "Instalo o driver certo para a sua impressora.",
-            null)
+                    () => StartAsync("Restaurar proteções", AppComposition.CreateRestoreFlow),
+                    Section: "Desfazer", Tile: "Brush.Tile.Orange")
+            ],
+            Section: "Rede", Tile: "Brush.Tile.Indigo")
     ];
-
-    /// <summary>
-    /// Mostra a lista de cartões: a principal (<paramref name="parent"/> nulo) ou o submenu de um cartão que tem
-    /// <see cref="HelpOption.Children"/>. O submenu ganha o título do assunto e o botão "Voltar".
-    /// </summary>
-    private void ShowChoice(HelpOption? parent)
-    {
-        ChoiceList.Children.Clear();
-        foreach (var option in parent?.Children ?? HelpOptions) ChoiceList.Children.Add(OptionCard(option));
-        ChoiceBack.Visibility = parent is null ? Visibility.Collapsed : Visibility.Visible;
-        ChoiceTitle.Text = parent?.Title ?? "Com o que eu posso ajudar?";
-        ChoiceSubtitle.Text = parent is null ? "Escolha uma opção. Eu começo a verificar na hora." : "Escolha o que você quer fazer.";
-    }
-
-    private void OnChoiceBackClick(object sender, RoutedEventArgs e)
-    {
-        ShowChoice(null);
-        Motion.Enter(ChoicePanel);
-    }
 
     /// <summary>O texto do aviso de configuração: o atendimento funciona, mas o suporte não recebe o relatório.</summary>
     public static string ConfigWarningMessage(string problem) =>
@@ -105,6 +95,8 @@ public partial class MainWindow : Window
         _tray = new TrayIcon(BringBack);
         SourceInitialized += (_, _) => LightTitleBar.Apply(this);
         BuildToolBelt();
+        BuildWelcome();
+        SourceInitialized += (_, _) => FitBoard(centered: true);
 
         // Cada cortina ondula bem devagar (de 25 a 50 s por trecho): muda de inclinação, de lugar e de largura ao
         // acaso. Elas se cruzam em lugares diferentes toda vez e as cores se misturam sem repetir o desenho.
@@ -154,7 +146,8 @@ public partial class MainWindow : Window
         Scroll.Visibility = Footer.Visibility = screen == Screen.Chat ? Visibility.Visible : Visibility.Collapsed;
         if (screen != Screen.Chat) VerificationHost.Visibility = Visibility.Collapsed;
         ResetHeader();
-        AuroraLayer.Visibility = Visibility.Visible;   // o quadro de verificação a desliga (EnterVerification)
+        // A aurora é só das boas-vindas; da escolha em diante o fundo é o mesmo do atendimento.
+        AuroraLayer.Visibility = screen == Screen.Welcome ? Visibility.Visible : Visibility.Collapsed;
         Background = (System.Windows.Media.Brush)FindResource("Brush.Background");
 
         Motion.Enter(screen switch { Screen.Welcome => WelcomePanel, Screen.Choice => ChoicePanel, _ => Scroll });
@@ -171,58 +164,6 @@ public partial class MainWindow : Window
         _view.ClearPinned();   // dados que só apareciam uma vez (a senha gerada) saem da tela
         ShowChoice(null);      // volta sempre à lista principal, nunca a um submenu
         ShowScreen(Screen.Choice);
-    }
-
-    /// <summary>O cartão de uma ajuda: ícone num círculo, título, uma linha explicando e a seta. Clicável inteiro.</summary>
-    private Button OptionCard(HelpOption option)
-    {
-        var icon = new Border
-        {
-            Width = 44, Height = 44,
-            CornerRadius = new CornerRadius(22),
-            Background = Theme.Primary,
-            Margin = new Thickness(0, 0, 14, 0),
-            Child = new TextBlock
-            {
-                Text = option.Glyph, FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"), FontSize = 20,
-                Foreground = Theme.OnPrimary, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-            }
-        };
-        var arrow = new TextBlock
-        {
-            Text = "", FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"), FontSize = 14,
-            Foreground = Theme.TextMuted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0)
-        };
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var title = new StackPanel { Orientation = Orientation.Horizontal };
-        title.Children.Add(new TextBlock { Text = option.Title, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Theme.Text });
-        if (option.Start is null && option.Children is null)
-            title.Children.Add(new Border
-            {
-                Background = Theme.WarningSoft, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 1, 8, 2),
-                Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-                Child = new TextBlock { Text = "Em breve", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Theme.Warning }
-            });
-        text.Children.Add(title);
-        text.Children.Add(new TextBlock
-        {
-            Text = option.Description, FontSize = 13, Foreground = Theme.TextMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0)
-        });
-
-        var row = new DockPanel();
-        DockPanel.SetDock(icon, Dock.Left);
-        DockPanel.SetDock(arrow, Dock.Right);
-        row.Children.Add(icon);
-        row.Children.Add(arrow);
-        row.Children.Add(text);
-
-        var card = new Button { Style = Theme.CardButton, Content = row, Margin = new Thickness(0, 0, 0, 10) };
-        System.Windows.Automation.AutomationProperties.SetAutomationId(card, option.AutomationId);
-        System.Windows.Automation.AutomationProperties.SetName(card, option.Title);
-        if (option.Children is not null) card.Click += (_, _) => { ShowChoice(option); Motion.Enter(ChoicePanel); };
-        else if (option.Start is { } start) card.Click += (_, _) => _ = start();
-        else card.Cursor = System.Windows.Input.Cursors.Arrow;   // ainda não leva a nada: nem a mãozinha de clique
-        return card;
     }
 
     private const string DefaultSubtitle = "Assistente de impressão · só altero algo com a sua confirmação";
@@ -253,21 +194,27 @@ public partial class MainWindow : Window
         AuroraLayer.Visibility = Visibility.Collapsed;   // o quadro não tem aurora: fundo cinza-claro, cartões brancos
         Background = Theme.BoardCanvas;
         HeaderSubtitle.Text = "Impressora não imprime";
+        FitBoard(centered: false);
+        Motion.Enter(VerificationHost);
+    }
 
+    /// <summary>
+    /// Dá à janela o tamanho do quadro (o que couber na tela). Já ao abrir: as boas-vindas e a escolha têm o mesmo desenho do
+    /// atendimento, e assim a janela não pula de tamanho quando ele começa.
+    /// </summary>
+    private void FitBoard(bool centered)
+    {
+        if (WindowState != WindowState.Normal) return;
         var area = SystemParameters.WorkArea;
         var wanted = Math.Min(BoardWidth, area.Width - 40);
-        if (WindowState == WindowState.Normal)
-        {
-            var center = Left + Width / 2;
-            if (Width < wanted) Width = wanted;
-            Left = Math.Max(area.Left, Math.Min(center - Width / 2, area.Right - Width));
+        var center = centered ? area.Left + area.Width / 2 : Left + Width / 2;
+        if (Width < wanted) Width = wanted;
+        Left = Math.Max(area.Left, Math.Min(center - Width / 2, area.Right - Width));
 
-            // O quadro e, no fim, a conversa embaixo dele precisam de altura.
-            var tall = Math.Min(BoardHeight, area.Height - 20);
-            if (Height < tall) Height = tall;
-            Top = Math.Max(area.Top, Math.Min(Top, area.Bottom - Height));
-        }
-        Motion.Enter(VerificationHost);
+        // O quadro e, no fim, a conversa embaixo dele precisam de altura.
+        var tall = Math.Min(BoardHeight, area.Height - 20);
+        if (Height < tall) Height = tall;
+        Top = centered ? Math.Max(area.Top, area.Top + (area.Height - Height) / 2) : Math.Max(area.Top, Math.Min(Top, area.Bottom - Height));
     }
 
     private void ShowProtocol(string protocol)

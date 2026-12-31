@@ -36,7 +36,7 @@
         <!-- Cabeçalho (telas 2 e 3): um cartão flutuante e arredondado, solto das bordas (estilo de app do macOS). À esquerda o
              nome e a ajuda; no meio o cinto de utilidades (atalhos do Windows, montados no MainWindow.ToolBelt.cs); à direita o
              selo da demonstração e o protocolo (clique copia). Embaixo, no quadro de verificação, a trilha de etapas. -->
-        <StackPanel Grid.Row="0" x:Name="Header" Visibility="Collapsed" Margin="16,12,16,0">
+        <StackPanel Grid.Row="0" x:Name="Header" Visibility="Collapsed" Margin="16,16,16,10">
             <Grid MaxWidth="{StaticResource HeaderMaxWidth}">
                 <!-- A sombra fica numa camada só dela, para não borrar o texto do cartão. -->
                 <Border CornerRadius="14" Background="White" Opacity="0.9">
@@ -82,54 +82,91 @@
             <!-- Trilha de etapas: compacta, à esquerda, sem fundo (só no quadro de verificação). -->
             <Grid MaxWidth="{StaticResource HeaderMaxWidth}">
                 <StackPanel x:Name="StepsTrail" Orientation="Horizontal" HorizontalAlignment="Left" Visibility="Collapsed"
-                            Margin="6,14,0,0" AutomationProperties.AutomationId="steps-trail" AutomationProperties.Name="Etapas" />
+                            Margin="6,22,0,6" AutomationProperties.AutomationId="steps-trail" AutomationProperties.Name="Etapas" />
                 <TextBlock x:Name="ToolStatus" HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="12"
-                           Foreground="{StaticResource Brush.TextMuted}" Margin="0,14,6,0" AutomationProperties.LiveSetting="Polite" />
+                           Foreground="{StaticResource Brush.TextMuted}" Margin="0,22,6,6" AutomationProperties.LiveSetting="Polite" />
             </Grid>
         </StackPanel>
 
-        <!-- 1. Boas-vindas: a janela inteira é a apresentação. -->
+        <!-- 1. Boas-vindas: a única tela com a aurora, que fica de papel de parede atrás de um cartão de vidro (canvas
+             https://claude.ai/artifact/9CTPGxTNuvkWJo573PwMpU, prancheta 1). No cartão: o símbolo do autor num ícone de app, o título,
+             as três promessas numa lista agrupada e o "Começar". -->
         <Grid Grid.Row="0" Grid.RowSpan="4" x:Name="WelcomePanel">
             <Border x:Name="WelcomeDemoBadge" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,16,0"
                     Background="{StaticResource Brush.WarningSoft}" CornerRadius="10" Padding="10,3">
                 <TextBlock Text="Demonstração" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}" />
             </Border>
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Margin="24">
-                <Border Width="96" Height="96" CornerRadius="48" Background="{StaticResource Brush.Primary}" HorizontalAlignment="Center"
-                        BorderBrush="{StaticResource Brush.GlassBorder}" BorderThickness="1">
-                    <TextBlock Text="&#xE749;" FontFamily="Segoe MDL2 Assets" FontSize="44" Foreground="White"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Grid VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="440" Margin="16,24">
+                <!-- A sombra numa camada só dela, para não borrar o texto do cartão. -->
+                <Border CornerRadius="22" Background="White" Opacity="0.85">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="40" ShadowDepth="12" Direction="270" Opacity="0.12" Color="#1E1450" />
+                    </Border.Effect>
                 </Border>
-                <TextBlock Text="Automaxion" FontSize="32" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" HorizontalAlignment="Center" Margin="0,20,0,0" />
-                <TextBlock Text="Assistente de impressão. Eu verifico o que está acontecendo e só altero algo com a sua confirmação."
-                           FontSize="15" Foreground="{StaticResource Brush.TextMuted}" TextWrapping="Wrap" TextAlignment="Center"
-                           LineHeight="22" Margin="0,10,0,0" />
-                <Border x:Name="ConfigWarning" Visibility="Collapsed" Background="{StaticResource Brush.WarningSoft}" CornerRadius="10"
-                        Padding="12,8" Margin="0,20,0,0" AutomationProperties.AutomationId="config-warning">
-                    <TextBlock x:Name="ConfigWarningText" FontSize="12" Foreground="{StaticResource Brush.Warning}" TextWrapping="Wrap" />
+                <Border CornerRadius="22" Background="#A6FFFFFF" BorderBrush="#BFFFFFFF" BorderThickness="1" Padding="34,36,34,24">
+                    <StackPanel>
+                        <Border x:Name="WelcomeMark" Width="92" Height="92" CornerRadius="23" HorizontalAlignment="Center" Padding="17"
+                                BorderBrush="#0F000000" BorderThickness="1">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#FFFFFF" Offset="0" />
+                                    <GradientStop Color="#F2F4F8" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                        <TextBlock Text="Boas-vindas ao Automaxion" FontSize="28" FontWeight="Bold" Foreground="{StaticResource Brush.Text}"
+                                   HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,20,0,0" />
+                        <TextBlock Text="Seu assistente de impressão. Eu verifico o que está acontecendo e só altero algo com a sua confirmação."
+                                   FontSize="14" Foreground="{StaticResource Brush.TextMuted}" TextWrapping="Wrap" TextAlignment="Center"
+                                   LineHeight="20" Margin="0,8,0,0" MaxWidth="340" />
+                        <Border x:Name="ConfigWarning" Visibility="Collapsed" Background="{StaticResource Brush.WarningSoft}" CornerRadius="10"
+                                Padding="12,8" Margin="0,18,0,0" AutomationProperties.AutomationId="config-warning">
+                            <TextBlock x:Name="ConfigWarningText" FontSize="12" Foreground="{StaticResource Brush.Warning}" TextWrapping="Wrap" />
+                        </Border>
+                        <!-- As três promessas: preenchidas no código (WelcomePromises), cada uma com o seu quadradinho colorido. -->
+                        <Border Background="#B3FFFFFF" BorderBrush="#0F000000" BorderThickness="1" CornerRadius="12" Margin="0,22,0,0">
+                            <StackPanel x:Name="WelcomePromises" />
+                        </Border>
+                        <Button x:Name="StartButton" AutomationProperties.AutomationId="btn-start" Style="{StaticResource Button.Primary}"
+                                Content="Começar" FontSize="15" FontWeight="SemiBold" Padding="20,10" HorizontalAlignment="Stretch" Margin="0,22,0,0"
+                                Click="OnStartClick" />
+                        <TextBlock x:Name="WelcomeSignature" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" HorizontalAlignment="Center" Margin="0,14,0,0" />
+                    </StackPanel>
                 </Border>
-                <Button x:Name="StartButton" AutomationProperties.AutomationId="btn-start" Style="{StaticResource Button.Primary}"
-                        Content="Iniciar verificação" FontSize="15" Padding="36,12" HorizontalAlignment="Center" Margin="0,32,0,0"
-                        Click="OnStartClick" />
-            </StackPanel>
+            </Grid>
         </Grid>
 
-        <!-- 2. Escolha da ajuda: os cartões são montados no código, a partir da lista de opções. -->
-        <ScrollViewer Grid.Row="1" Grid.RowSpan="3" x:Name="ChoicePanel" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden" Padding="18,22">
-            <StackPanel MaxWidth="{StaticResource ContentMaxWidth}">
-                <!-- "Voltar": só aparece dentro de um submenu (ex.: Compartilhamento), para voltar à lista principal. -->
-                <Button x:Name="ChoiceBack" AutomationProperties.AutomationId="btn-choice-back" Style="{StaticResource Button.Secondary}"
-                        Visibility="Collapsed" HorizontalAlignment="Left" Padding="12,5" Margin="0,0,0,12" Click="OnChoiceBackClick">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,1,8,0" />
-                        <TextBlock Text="Voltar" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <TextBlock x:Name="ChoiceTitle" Text="Com o que eu posso ajudar?" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" />
-                <TextBlock x:Name="ChoiceSubtitle" Text="Escolha uma opção. Eu começo a verificar na hora."
-                           FontSize="13" Foreground="{StaticResource Brush.TextMuted}" Margin="0,4,0,16" />
-                <StackPanel x:Name="ChoiceList" AutomationProperties.AutomationId="choice-list" />
-            </StackPanel>
+        <!-- 2. Escolha da ajuda, no mesmo desenho do atendimento (canvas https://claude.ai/artifact/9CTPGxTNuvkWJo573PwMpU, pranchetas
+             2 e 2b): sem aurora, as opções numa lista agrupada à esquerda (montada no código, a partir da lista de opções) e o
+             "Como funciona" à direita, só com o traço, sem sombra. Em janela estreita a coluna da direita desce (OnChoiceSizeChanged). -->
+        <ScrollViewer Grid.Row="1" Grid.RowSpan="3" x:Name="ChoicePanel" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden" Padding="16,0,16,22">
+            <Grid x:Name="ChoiceColumns" MaxWidth="{StaticResource HeaderMaxWidth}" SizeChanged="OnChoiceSizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="0" />
+                    <ColumnDefinition x:Name="ChoiceAsideColumn" Width="320" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Grid.Column="0" Margin="6,0,0,0">
+                    <!-- "‹ Ajudas": só aparece dentro de um submenu (ex.: Compartilhamento), para voltar à lista principal. -->
+                    <Button x:Name="ChoiceBack" AutomationProperties.AutomationId="btn-choice-back" Style="{StaticResource Button.Tool}"
+                            Visibility="Collapsed" HorizontalAlignment="Left" MinWidth="0" Padding="6,4,10,4" Margin="0,0,0,10"
+                            Background="#14007AFF" Click="OnChoiceBackClick">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE76B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="{StaticResource Brush.Primary}"
+                                       VerticalAlignment="Center" Margin="0,1,5,0" />
+                            <TextBlock Text="Ajudas" FontSize="13" Foreground="{StaticResource Brush.Primary}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock x:Name="ChoiceTitle" Text="Com o que eu posso ajudar?" FontSize="21" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" />
+                    <TextBlock x:Name="ChoiceSubtitle" Text="Escolha uma opção. Eu começo a verificar na hora."
+                               FontSize="13" Foreground="{StaticResource Brush.TextMuted}" Margin="0,4,0,18" />
+                    <StackPanel x:Name="ChoiceList" AutomationProperties.AutomationId="choice-list" />
+                </StackPanel>
+                <StackPanel x:Name="ChoiceAside" Grid.Column="1" Margin="24,62,6,0" />
+            </Grid>
         </ScrollViewer>
 
         <!-- 3. Conversa. O registro fica colado na base da área: a mensagem nova nasce embaixo e empurra as anteriores

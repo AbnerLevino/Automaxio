@@ -46,6 +46,7 @@
     <SolidColorBrush x:Key="Brush.Tile.Red" Color="#FF3B30" />
     <SolidColorBrush x:Key="Brush.Tile.Purple" Color="#AF52DE" />
     <SolidColorBrush x:Key="Brush.Tile.Gray" Color="#8E8E93" />
+    <SolidColorBrush x:Key="Brush.Tile.Teal" Color="#30B0C7" />
     <!-- Traço fino entre as linhas de uma lista agrupada. -->
     <SolidColorBrush x:Key="Brush.Hairline" Color="#E5E5EA" />
 
@@ -361,6 +362,41 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{StaticResource Brush.TextSubtle}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Linha clicável de lista agrupada (a escolha da ajuda): sem caixa própria, um realce cinza bem leve e arredondado por dentro da
+         caixa ao passar o mouse, como nas listas do macOS. Apagada (IsEnabled=False) não realça nem mostra a mãozinha. -->
+    <Style x:Key="Button.ListRow" TargetType="Button">
+        <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Padding" Value="12,10" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="9"
+                            Margin="4" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="#0A000000" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="#14000000" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource Brush.FocusRing}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Cursor" Value="Arrow" />
+                            <Setter TargetName="Row" Property="Background" Value="Transparent" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

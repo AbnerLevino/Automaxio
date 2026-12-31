@@ -36,6 +36,14 @@ public partial class MainWindow
     /// <summary>A identidade do autor no header: o símbolo azul da Arktall (o mesmo desenho da etiqueta de teste).</summary>
     private void ShowAuthorMark()
     {
+        BrandMark.Child = AuthorMarkDrawing();
+        BrandMark.ToolTip = $"Automaxion · {AuthorMark.Signature}";
+        AutomationProperties.SetName(BrandMark, $"Automaxion, {AuthorMark.Signature}");
+    }
+
+    /// <summary>O símbolo desenhado (cabe em qualquer tamanho): no header e no ícone das boas-vindas.</summary>
+    private static Viewbox AuthorMarkDrawing()
+    {
         var blue = (SolidColorBrush)new BrushConverter().ConvertFrom(AuthorMark.Blue)!;
         var canvas = new Canvas { Width = AuthorMark.Grid, Height = AuthorMark.Grid };
         canvas.Children.Add(new System.Windows.Shapes.Path
@@ -45,9 +53,7 @@ public partial class MainWindow
         });
         foreach (var shape in new[] { AuthorMark.Speaker, AuthorMark.LowerBar })
             canvas.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse(shape), Fill = blue });
-        BrandMark.Child = new Viewbox { Child = canvas };
-        BrandMark.ToolTip = $"Automaxion · {AuthorMark.Signature}";
-        AutomationProperties.SetName(BrandMark, $"Automaxion, {AuthorMark.Signature}");
+        return new Viewbox { Child = canvas };
     }
 
     private void BuildToolBelt()

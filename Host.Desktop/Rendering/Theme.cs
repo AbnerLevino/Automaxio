@@ -60,6 +60,7 @@ public static class Theme
     public static Style ToolButton => (Style)Application.Current.FindResource("Button.Tool");
     public static Style MenuRowButton => (Style)Application.Current.FindResource("Button.MenuRow");
     public static Style ListRowRadio => (Style)Application.Current.FindResource("RadioButton.ListRow");
+    public static Style ListRowButton => (Style)Application.Current.FindResource("Button.ListRow");
     public static Style SwitchCheckBox => (Style)Application.Current.FindResource("CheckBox.Switch");
     public static Style TileButton => (Style)Application.Current.FindResource("Button.Tile");
 
