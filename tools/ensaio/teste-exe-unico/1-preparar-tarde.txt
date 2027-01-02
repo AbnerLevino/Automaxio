@@ -1,0 +1,36 @@
+﻿agora: 2026-12-30 13:23:42
+administrador: True
+== 0. fecha o Automaxion, se estiver aberto
+== 1. fila
+Excluindo a impressora Argox OS-214 plus series PPLA
+Realizando a operação "Restart-Service" no destino "Spooler de Impressão (Spooler)".
+Aguardando que o serviço 'Spooler de Impressão (Spooler)' seja iniciado...
+== 2. driver de impressao
+Excluindo driver Argox OS-214 plus series PPLA
+== 3. dispositivo USBPRINT da Argox
+Utilitßrio PnP da Microsoft
+
+Removendo o dispositivo:           USBPRINT\ARGOX_OS-214_plus_PPLA_203dpi\6&17105c67&0&USB002
+Dispositivo removido com Ûxito.
+
+== 4. pacote no repositorio de drivers (argox.inf)
+Utilitßrio PnP da Microsoft
+
+Pacote de driver desinstalado.
+Pacote de drivers excluÝdo com Ûxito.
+== 5. reinicia o Spooler DEPOIS da remocao (no 23/12 o reinicio tinha sido antes)
+Realizando a operação "Restart-Service" no destino "Spooler de Impressão (Spooler)".
+Spooler PID: 4360
+== 6. busca automatica de drivers do Windows
+SearchOrderConfig anterior: 1  (o 9-encerrar volta a este valor)
+SearchOrderConfig agora: 0
+== 7. log PrintService/Operational
+IsEnabled anterior: False  (o 9-encerrar volta a este valor)
+IsEnabled agora: True
+== conferencia final (tudo vazio; 'pacotes' False; nenhuma pasta Automaxion-driver-*)
+filas:
+drivers:
+dispositivos:
+pacotes:
+False
+pastas temporarias:

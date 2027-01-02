@@ -1,0 +1,4 @@
+﻿agora: 2026-12-23 13:23:22
+administrador: True
+log PrintService/Operational: IsEnabled=False  (esperado: False)
+SearchOrderConfig=1  (esperado: 1)

@@ -1,0 +1,4 @@
+﻿agora: 2026-12-23 13:13:17
+administrador: True
+estado anterior: IsEnabled=False  (voltar a este valor no fim)
+estado agora:    IsEnabled=True

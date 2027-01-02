@@ -1,0 +1,5 @@
+﻿agora: 2026-12-23 13:02:45
+administrador: True
+spooler antes: Running, PID 7392, iniciou 12/23/2026 12:56:56
+Restart-Service: ok
+spooler depois: Running, PID 20712, iniciou 12/23/2026 13:02:46
